@@ -18,6 +18,29 @@ public sealed partial class McpToolGenerator
     internal const string ForbiddenText = "Forbidden";
 
     private const string AuthorizerType = "Neemle.ApiLite.IAuthorizer";
+
+    // McpHost.RefusedTool, which the generator cannot reference; the tests of both surfaces of a refusal hold them equal.
+    internal const string RefusedTool = "mcp.tool";
+
+    // A refusal the library decides itself, handed to the [assembly: ApiLiteDenialAudit] method by parameter name. It
+    // names no entity and no id of a model: the entity id is Guid.Empty and a model token is left at its default.
+    internal static CsExpression RefusalRecord(
+        AuditDeclaration audit, CsExpression services, CsExpression actor, CsExpression entityType,
+        CsExpression attempted)
+    {
+        var arguments = audit.Parameters.Select(p => p.Kind switch
+        {
+            AuditParameterKind.Actor => actor,
+            AuditParameterKind.EntityType => entityType,
+            AuditParameterKind.EntityId => Gen.TypeRef("System.Guid").Member("Empty"),
+            AuditParameterKind.Attempted => attempted,
+            _ => CsEmit.Unnamed(p),
+        }).ToArray();
+        return Gen.Generic(
+                Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(audit.Service)))
+            .Call(services).Member(audit.Method).Call(arguments);
+    }
+
     private const string RefusalType = "Neemle.ApiLite.AdmissionRefusal";
     private const string McpCallerType = "Neemle.ApiLite.McpCaller";
     private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
@@ -32,7 +55,7 @@ public sealed partial class McpToolGenerator
     private sealed record SecurityInputs(
         Reporter Reporter, Compilation Compilation, ActionSecurity.Security Security,
         IReadOnlyDictionary<string, (string Expr, string Helper, bool Optional)> Slots,
-        ModelDeclarations Declarations, DeclaredPlan Declared);
+        ModelDeclarations Declarations, DeclaredPlan Declared, string Tool);
 
     private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -104,8 +127,55 @@ public sealed partial class McpToolGenerator
         };
     }
 
+    private const string PatBindingType = "Neemle.ApiLite.PatBinding";
+    private const string PatMapperType = "Neemle.ApiLite.IPatMapper";
+
+    // A [CurrentPat] parameter the application's mapper fills: a class or an interface of the host's own.
+    private static bool Mapped(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.None
+        && type.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Interface;
+
+    private static string TokenName(ITypeSymbol token) => token.WithNullableAnnotation(NullableAnnotation.None)
+        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    // Written from the symbol, whole: the arguments of a generic class that holds the token type stay where they belong.
+    private static CsType TokenCsType(ITypeSymbol token) => Cs.RawType(TokenName(token));
+
+    internal static string MapperName(ITypeSymbol token) => PatMapperType + "<" + TokenName(token) + ">";
+
+    internal static CsType MapperType(ITypeSymbol token) =>
+        Cs.Generic("global::" + PatMapperType, TokenCsType(token));
+
+    // The mapper is read after every gate of the tool. A parameter that takes no null answers Unauthorized when there is
+    // nothing to hand it, and the action does not run; that refusal is handed to the declared denial audit.
+    private CsExpression MappedToken(
+        IParameterSymbol p, int position, List<CsStatement> reads, (AuditDeclaration? Audit, string Tool) refusal)
+    {
+        var local = $"__mapped{position}";
+        reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), TokenCsType(p.Type))
+            .Call(Cs.Id("__pat"), Cs.Id(Scope))));
+        if (p.NullableAnnotation == NullableAnnotation.Annotated) return Cs.Id(local);
+        var held = $"__held{position}";
+        var refused = new List<CsStatement>();
+        if (refusal.Audit is { } audit)
+            refused.Add(Cs.Statement(Cs.Await(RefusalRecord(
+                audit, Cs.Id(Scope), Cs.Id("__uid"), Cs.Literal(RefusedTool), Cs.Literal(refusal.Tool)))));
+        refused.Add(Cs.Return(Refusal(UnauthorizedText)));
+        reads.Add(Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(held)), [.. refused]));
+        return Cs.Id(held);
+    }
+
+    // The token types a tool cannot run without a mapper for: one for each parameter the mapper fills that takes no null.
+    internal static IEnumerable<ITypeSymbol> RequiredTokens(IMethodSymbol tool) =>
+        tool.Parameters
+            .Where(p => Carries(p, CurrentPatAttribute) && p.NullableAnnotation != NullableAnnotation.Annotated
+                && p.Type.OriginalDefinition.ToDisplayString() != McpCallerType && Mapped(p.Type))
+            .Select(p => p.Type);
+
     internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
-        new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));
+        new(
+            tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action),
+            security.Schemes);
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {

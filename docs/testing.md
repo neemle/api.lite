@@ -130,7 +130,7 @@ The files in `docker/test/curl/`:
   template, kind, the use cases of the route). Kind is `generated` (an action of a controller, so also in
   `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`; its last column is the
   call as the sources spell it, which the check matches against every `Map` call).
-- `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
+- `tools.txt`: the MCP tools of the demo, served on R9.
 - `lib.sh`, `lifecycle.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`), the life of a case and the journals
   of the subshells (`lifecycle.sh`, sourced by `lib.sh`), and the demo process (address ownership, readiness). A case is
   `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*` assertions and
@@ -149,7 +149,7 @@ The files in `docker/test/curl/`:
   `suite_status` the run errors, and `outside_case_failures` both (status 1 for a run error too). A journal that cannot
   be read is a run error and keeps what it holds.
 - `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
-  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
+  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9, R12 and the six tools.
 - `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
   scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
   `plumbing-selftest.sh`, `round4-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`
@@ -263,8 +263,10 @@ call and a security case.
 `prod`, in that order, then the security stages `8 sast` (after `1 unit`), `9 leak` (after `3 curl-dev`) and `10 dast`
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
 `dast-evidence` whatever the verdict. Each of these stage jobs runs `docker/test/run.sh <stage>` on an `ubuntu-latest`
-runner and nothing else: it installs no .NET SDK and runs no `dotnet` command on the runner. A stage job `needs` the one
-before it, so the first failing stage stops the run and the later stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
+runner, and `curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the
+two scripts of `tests/AotPatternProbe`), which use docker only: no stage job installs a .NET SDK or runs a `dotnet`
+command on the runner. A stage job `needs` the one before it, so the first failing stage stops the run and the later
+stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
 inside `unit` and `integration`, so it has no job. The first two job names (`1 unit`, `2 integration`) replace
@@ -770,6 +772,13 @@ sources they build are in `tests/PackConsumer`.
   refuses, so an empty list on either side fails too). With `ApiLiteRuntimeOnly=true`, and with the package
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
   generated ApiLite file, or no peer tree at all, which would make the silence an empty build).
+
+- **Consumer V, the validation rules.** `ValidationBodies.cs` uses every validation attribute. It is built in the
+  compiler and with `ApiLitePreCompile=true`, without and with `ApiLiteValidationErrors=list` and
+  `ApiLitePublishValidation=true`. Codes: `CONSUMER_V_DIAGNOSTIC` (an ApiLite diagnostic), `CONSUMER_V_EQUAL` (the
+  runner's files and the compiler's differ), `CONSUMER_V_LIST` and `CONSUMER_V_PUBLISH` (the property did not reach the
+  generators) and `CONSUMER_V_PEER`: a second peer generator adds a validation attribute to an existing member and a new
+  property, the build must report the property alone and the program must accept a value the added rules would refuse.
 
 The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
 is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is

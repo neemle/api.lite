@@ -184,7 +184,11 @@ public sealed class McpToolAccessTableTests
         var fields = host.GetFields(all).Select(f => f.Name)
             .Where(n => n.StartsWith("ApiLite", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["Catalogue", "Dispatch", "OutputSchemas", "RequiresAuthentication", "ToolAccess"], overrides);
+        // ApiLiteRefused: the fixture declares a denial audit, so its host hands the library's refusals to it
+        // (APIL-137).
+        Assert.Equal(
+            ["ApiLiteRefused", "Catalogue", "Dispatch", "OutputSchemas", "RequiresAuthentication", "ToolAccess"],
+            overrides);
         Assert.Equal(["ApiLiteCatalogue", "ApiLiteOutputSchemas", "ApiLiteToolAccess"], fields);
     }
 }

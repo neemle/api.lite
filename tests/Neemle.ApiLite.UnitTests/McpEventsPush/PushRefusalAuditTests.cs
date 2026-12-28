@@ -1,0 +1,106 @@
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
+
+namespace Neemle.ApiLite.Tests;
+
+// APIL-116: a stream opened with no user id on a public type ends when the type comes to need one. The library decides
+// that itself, so the fact is handed to the [assembly: ApiLiteDenialAudit] method before the stream is told.
+[Collection("McpSecurity")]
+[Trait("Layer", "Unit")]
+public sealed class PushRefusalAuditTests
+{
+    private const string Private = "[McpEvent(\"private\")] [Authorize] public sealed record PrivateEvent(string Id);";
+
+    private static readonly Lazy<McpSecurityHarness.Built> Declared = new(() =>
+        McpSecurityHarness.Compile(McpSecurityHarness.DeclaredVariant(Private), loaded: true));
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116] a stream ended for want of a user id is handed to the declared denial "
+                        + "audit once: no actor, no entity, the event type's name")]
+    public async Task A_stream_ended_for_want_of_a_user_is_handed_over()
+    {
+        McpSecurityFixtures.Reset();
+        using var rig = new PushRig(
+            services: services => services.AddSingleton<McpSecurityFixtures.DeclaredAudit>());
+        rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(Declared.Value.Registration);
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { User = null });
+        Assert.Empty(McpSecurityFixtures.Denials);
+
+        rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
+        rig.Registry.Add(EventsCoreFixtures.Type(
+            PollRig.Orders, new McpToolSecurity(McpToolAccess.Authenticated), McpEventDelivery.Push));
+        await rig.PublishAsync("evt_1");
+        await rig.TickAsync();
+
+        await call.TerminatedAsync(PushRig.Revoked);
+        Assert.Equal(
+            new PermissionDenialAudit(Guid.Empty, Guid.Empty, null, "mcp.event", Guid.Empty, PollRig.Orders),
+            Assert.Single(McpSecurityFixtures.Denials));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116] [APIL-118] a denial audit that throws at a re-check is asked once: the "
+                        + "stream is told it was revoked and ends, and the audit's exception is not caught")]
+    public async Task A_throwing_audit_ends_the_stream()
+    {
+        var asked = 0;
+        using var rig = new PushRig();
+        Bind(rig, () =>
+        {
+            asked++;
+            throw new InvalidOperationException("audit down");
+        });
+        var call = await TightenedAsync(rig);
+
+        Assert.Equal(PushRig.Revoked, await call.NextAsync());
+        await call.CompletedAsync();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(call.EndedAsync);
+
+        Assert.Equal("audit down", failure.Message);
+        Assert.Equal((1, 0, 0, 0), (asked, call.Sink.Unread, rig.Streams.Count, rig.Budget.Taken));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-118] a caller that leaves while the denial audit is running does not end "
+                        + "the request under it: the request and its services last until the audit has returned")]
+    public async Task A_slow_audit_is_awaited_through_a_disconnect()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var rig = new PushRig();
+        Bind(rig, () =>
+        {
+            entered.SetResult();
+            return release.Task;
+        });
+        var call = await TightenedAsync(rig);
+        await entered.Task.WaitAsync(McpListenRig.Detector);
+
+        call.Lifetime.Disconnect();
+        await Assert.ThrowsAsync<TimeoutException>(() => call.Run.WaitAsync(TimeSpan.FromSeconds(1)));
+
+        release.SetResult();
+        await call.EndedAsync();
+        Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
+    }
+
+    private static void Bind(PushRig rig, Func<Task> record) =>
+        rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(
+            new ApiLiteMcpHostRegistration("tests", "audit", _ => new AuditHost(record)));
+
+    // A stream opened with no user id on a public type, which then comes to need one.
+    private static async Task<PushCall> TightenedAsync(PushRig rig)
+    {
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { User = null });
+        rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
+        rig.Registry.Add(EventsCoreFixtures.Type(
+            PollRig.Orders, new McpToolSecurity(McpToolAccess.Authenticated), McpEventDelivery.Push));
+        await rig.PublishAsync("evt_1");
+        await rig.TickAsync();
+        return call;
+    }
+
+    private sealed class AuditHost(Func<Task> record) : McpHost
+    {
+        protected override Task ApiLiteRefused(
+            IServiceProvider services, Guid actor, string entityType, string attempted) => record();
+    }
+}

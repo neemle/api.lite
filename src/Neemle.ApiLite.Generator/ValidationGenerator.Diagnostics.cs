@@ -32,6 +32,23 @@ public sealed partial class ValidationGenerator
         "The [{0}] on '{1}' names a method that cannot be resolved for a call. {2} The rule is not emitted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    internal static readonly DiagnosticDescriptor PropertyValueRefused = new(
+        "APILITE046", "A validation build property holds a value it does not accept",
+        "{0} is '{1}'; it must be {2}. '{3}' is used.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor ApiParamContradictsRule = new(
+        "APILITE047", "A body member states one constraint twice with two values",
+        "'{0}.{1}' states '{2}' by a validation attribute and by [ApiParam], and they differ. The validation "
+        + "attribute is what is checked and published; remove the constraint from [ApiParam], or make the two agree.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor ApiParamRepeatsRule = new(
+        "APILITE048", "A body member states one constraint twice",
+        "'{0}.{1}' states '{2}' both by a validation attribute and by [ApiParam]. The validation attribute is what "
+        + "is checked and published; remove the constraint from [ApiParam].",
+        "ApiLite", DiagnosticSeverity.Warning, true);
+
     internal static readonly DiagnosticDescriptor NestedCycle = new(
         "APILITE045", "A [Valid] member is on a cycle of nested objects",
         "The [Valid] on '{0}' is on a cycle of nested objects ({1}), so the generated validator does not follow it. "

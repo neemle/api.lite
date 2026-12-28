@@ -15,6 +15,10 @@ public abstract class McpHost
 
     internal static readonly UnknownTool LegacyUnknownTool = new(-32601, "Unknown MCP tool");
 
+    // The entity types of a refused tool call and of a refused use of an event type, as ApiLiteRefused is handed them.
+    internal const string RefusedTool = "mcp.tool";
+    internal const string RefusedEvent = "mcp.event";
+
     private static readonly IReadOnlyDictionary<string, string> NoSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
 
     private static readonly IReadOnlyDictionary<string, McpGeneratedToolAccess> NoToolAccess =
@@ -28,6 +32,10 @@ public abstract class McpHost
     protected virtual IReadOnlyDictionary<string, string> OutputSchemas => NoSchemas;
 
     protected virtual IReadOnlyDictionary<string, McpGeneratedToolAccess> ToolAccess => NoToolAccess;
+
+    // The event types the host declares, registered when the MCP path is mapped. The generated host overrides this from
+    // the [McpEvent] types.
+    protected virtual IReadOnlyList<McpEventType> EventTypes => [];
 
     protected virtual Task<string>? Dispatch(
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments) => null;
@@ -45,9 +53,20 @@ public abstract class McpHost
     // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.
     protected virtual bool RequiresAuthentication(string tool) => false;
 
+    // A refusal the library decides itself, no check of the application having refused: the fact, for the application to
+    // record. The actor is the caller's user id, Guid.Empty for a caller that has none. The library records and decides
+    // nothing here. The generated host overrides this when the project declares [assembly: ApiLiteDenialAudit].
+    protected virtual Task ApiLiteRefused(IServiceProvider services, Guid actor, string entityType, string attempted) =>
+        Task.CompletedTask;
+
+    internal Task HandRefusalAsync(McpToolInvocation call, string entityType) =>
+        ApiLiteRefused(call.Services, McpVisibility.UserOf(call.Caller), entityType, call.Name);
+
     internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
     internal IReadOnlyDictionary<string, McpGeneratedToolAccess> AccessRows => ToolAccess;
+
+    internal IReadOnlyList<McpEventType> DeclaredEventTypes => EventTypes;
 
     // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
     // that is not an object (an array, a scalar, null, the default element) is -32600, for every method and before
@@ -111,9 +130,20 @@ public abstract class McpHost
     private async Task<string?> RefusalAsync(
         McpToolIndex declared, McpVisibleRequest visible, McpToolInvocation call, McpRuntimeTool? runtime)
     {
+        // A caller of a provider the tool does not allow is answered as a call with no credential is.
+        if (runtime is null && !McpVisibleTools.SchemePermits(visible.Rows, call))
+        {
+            await HandRefusalAsync(call, RefusedTool);
+            return McpGateAdapter.Unauthorized(call.RpcId);
+        }
+
         if (McpVisibility.UserOf(call.Caller) == Guid.Empty
             && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
+        {
+            await HandRefusalAsync(call, RefusedTool);
             return McpGateAdapter.NoUser(call);
+        }
+
         var invalid = declared.ValidateShape(call.Name, call.Arguments)
             ?? declared.ValidateValues(call.Name, call.Arguments);
         if (await McpHiddenCall.RefusedAsync(visible, call, invalid is not null) is { } hidden) return hidden;

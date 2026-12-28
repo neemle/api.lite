@@ -170,7 +170,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
             .Form;
     }
 
-    private static bool IsAnyJson(ITypeSymbol type) =>
+    internal static bool IsAnyJson(ITypeSymbol type) =>
         type.SpecialType == SpecialType.System_Object
         || type.OriginalDefinition.ToDisplayString()
             is McpEnvelopeSchema.JsonLiteValueType or "System.Text.Json.JsonElement";
@@ -182,7 +182,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         _ => null,
     };
 
-    private static bool IsFieldObject(ITypeSymbol type) =>
+    internal static bool IsFieldObject(ITypeSymbol type) =>
         type.OriginalDefinition.ToDisplayString()
             is McpEnvelopeSchema.ConfiguredFieldMapType or "Neemle.ApiLite.FieldObjectValue";
 
@@ -204,7 +204,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         && converter.OriginalDefinition.ToDisplayString()
             is StringConverter or StringConverter + "<TEnum>";
 
-    private static bool Converted(IEnumerable<AttributeData> attributes) =>
+    internal static bool Converted(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => a.ClassName() == Converter && !IsStringConverter(a));
 
     private static bool Numbers(ITypeSymbol type, IEnumerable<AttributeData> attributes) =>
@@ -241,7 +241,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         return Typed(names && !(numbered && wire.SystemTextJson) ? "string" : "integer");
     }
 
-    private static string? Scalar(ITypeSymbol type) => type switch
+    internal static string? Scalar(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte } => "string",
         _ => type.SpecialType switch
@@ -268,13 +268,13 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
     private static IEnumerable<INamedTypeSymbol> Contracts(ITypeSymbol type) =>
         type is INamedTypeSymbol named ? named.AllInterfaces.Concat([named]) : type.AllInterfaces;
 
-    private static ITypeSymbol? DictionaryValue(ITypeSymbol type) => Contracts(type)
+    internal static ITypeSymbol? DictionaryValue(ITypeSymbol type) => Contracts(type)
         .FirstOrDefault(i => i.OriginalDefinition.ToDisplayString()
             is "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>"
                 or "System.Collections.Generic.IDictionary<TKey, TValue>")
         ?.TypeArguments[1];
 
-    private static ITypeSymbol? Item(ITypeSymbol type) =>
+    internal static ITypeSymbol? Item(ITypeSymbol type) =>
         type is IArrayTypeSymbol array
             ? array.ElementType
             : Contracts(type)

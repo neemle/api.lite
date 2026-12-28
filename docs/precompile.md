@@ -47,6 +47,11 @@ pre-compile too: the standalone `Neemle.JsonLite` generator is told to stand dow
 it both generators emit the JSON codecs (`CS0101`, `CS0111`). The check runs in every project where the generators run
 (a direct reference to the package and not `ApiLiteRuntimeOnly`); a project that does not run them is not checked.
 
+The target hands the runner the build properties as a file with one property a line. A line break inside the value of
+an `ApiLite*` or `JsonLite*` property would make the text after it a further property that the project never set, so it
+fails the build with `PRECOMPILE009` (raised by the targets, not by the runner). A break that only ends a value adds
+nothing and is accepted.
+
 ## How the runner finds the compiler
 
 The runner ships as its own assembly and runtimeconfig only. It carries no copy of the compiler, of

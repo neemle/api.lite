@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityHarness;
@@ -59,13 +60,17 @@ public sealed class McpAuthorizationRegistrationTests
         Assert.Equal("T.Perm (MCP tool t.perm)", needs[ModelService]);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a host of public tools adds no requirement and its registration is unchanged")]
+    [Fact(DisplayName = "[SEC][APIL-27] a host of public tools adds no requirement and its registration is unchanged, "
+        + "unless its project declares a denial audit: then it needs that service alone (APIL-111)")]
     public void A_public_host_adds_none()
     {
-        var built = Compile(DeclaredVariant(Public), loaded: true);
+        var unaudited = Regex.Replace(DeclaredVariant(Public), @"\[assembly: ApiLiteDenialAudit\([^\]]*\]", "");
+        var built = Compile(unaudited, loaded: true);
 
         Assert.Null(built.Registration.Requires);
         Assert.DoesNotContain("ApiLiteRequirement", built.RegistrationText, StringComparison.Ordinal);
+        var need = Assert.Single(Compile(DeclaredVariant(Public), loaded: true).Registration.Requires!);
+        Assert.Equal((DenialAudit, "Sec.SecMcp (MCP refusals)"), (need.Service.FullName, need.NeededBy));
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] the start-up check names each missing service once, with the private "

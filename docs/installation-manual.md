@@ -254,7 +254,10 @@ options.McpPath = "/mcp";
   from the given directories.
 - A build with `PRECOMPILE007`: `ApiLitePreCompile` is stated in a `.globalconfig` or `.editorconfig`.
 - A build with `PRECOMPILE008`: `GenerateMSBuildEditorConfigFile` is set to a value other than `true`.
+- A build with `PRECOMPILE009`: a build property the generators read holds a line break with text after it, under
+  `ApiLitePreCompile=true`; write its value on one line.
 - `APILITE029`: `ApiLiteJson` names neither `jsonlite` nor `stj`; the `jsonlite` path is used.
+- `APILITE046`: `ApiLitePublishValidation` or `ApiLiteValidationErrors` holds a value it does not accept.
 - `CS0101` or `CS0111` on the JSON codecs: the standalone `Neemle.JsonLite` generator and this package's both emit,
   which is the `PRECOMPILE008` case above.
 - `MapApiLite()` throws at start: a service an action or controller needs is not registered, or no generated API is

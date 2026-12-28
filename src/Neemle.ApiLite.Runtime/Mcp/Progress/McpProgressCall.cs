@@ -13,18 +13,10 @@ internal static class McpProgressCall
     internal static async Task<IResult> ServeAsync(McpModernCall call, string token)
     {
         var services = call.Http.RequestServices;
-        using var lease = services.GetRequiredService<McpStreamBudget>().TryAcquire(call.Caller.UserId ?? "");
-        if (lease is null) return Refused(call);
+        using var lease = McpStreamSlot.TryAcquire(services.GetRequiredService<McpStreamBudget>(), call.Caller);
+        if (lease is null) return McpStreamSlot.Refused(call.Http, McpListenBody.Full(call.Id));
         await using var sink = McpProgressSink.Begin(
             call.Http, token, services.GetRequiredService<ApiLiteOptions>().Mcp);
         return await sink.CompleteAsync(await McpModernToolsCall.AnswerAsync(call));
-    }
-
-    private static IResult Refused(McpModernCall call)
-    {
-        call.Http.Response.Headers.RetryAfter = McpListenBody.RetryAfterSeconds;
-        return McpEraResult.Json(
-            StatusCodes.Status503ServiceUnavailable,
-            McpWire.RpcError(call.Id, McpListenBody.RefusedCode, McpListenBody.RefusedText));
     }
 }
