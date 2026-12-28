@@ -1,8 +1,8 @@
 name: ci
 
-# DO NOT MERGE. The first run of the PR 260 attack round 1 tests (APIL-116, APIL-137), on the code without the fix
-# (78f59474: 68bc1ab7 and the two tests only), with --network none. This file replaces the workflow on the proof
-# branch only.
+# DO NOT MERGE. The first run of the PR 260 attack round 2 test (APIL-116 F6), on the code without the fix
+# (b58e53e4: b9c6984a and the test only), with --network none. This file replaces the workflow on the proof branch
+# only.
 on:
   pull_request:
 
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  UNFIXED_SHA: 78f594747fd970150959bab8c4f61a7322c14b83
+  UNFIXED_SHA: b58e53e4c1069ff73e6090b0c9a4dfb15133da66
 
 jobs:
   proof:
@@ -29,12 +29,11 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
             dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
 
-      - name: Run the tests with --network none
+      - name: Run the test with --network none
         run: |
           set -uo pipefail
           proof=0
-          filter='FullyQualifiedName~Terminal_write_failure_cannot_release_a_running_audit'
-          filter="$filter|FullyQualifiedName~MissingAuthorizerProviderTests"
+          filter='FullyQualifiedName~Failed_terminal_write_cannot_swallow_an_independent_audit_cancellation'
           if docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
             bash -c 'echo "routes: $(tail -n +2 /proc/net/route | wc -l)"
               dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
@@ -47,7 +46,6 @@ jobs:
           }
 
           expect '^routes: 0$'
-          expect 'Total tests: 2$'
-          expect 'Failed .*Missing_authorizer_preserves_the_refusal_and_audits_once'
-          expect 'Failed .*Terminal_write_failure_cannot_release_a_running_audit'
+          expect 'Total tests: 1$'
+          expect 'Failed .*Failed_terminal_write_cannot_swallow_an_independent_audit_cancellation'
           exit "$proof"

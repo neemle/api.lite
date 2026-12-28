@@ -119,6 +119,24 @@ public sealed class PushRefusalAuditTests
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116] a revoked stream stays ended when telling it so fails: one write "
+                        + "is tried, no error frame follows, and the request ends")]
+    public async Task A_failed_terminal_write_does_not_bring_the_stream_back()
+    {
+        using var rig = new PushRig();
+        Bind(rig, () => Task.CompletedTask);
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { User = null });
+        var writes = 0;
+        call.Sink.Gate = _ => ++writes == 1
+            ? throw new InvalidOperationException("response completed")
+            : Task.CompletedTask;
+
+        await TightenAsync(rig);
+        await call.EndedAsync();
+
+        Assert.Equal((1, 0, 0, 0), (writes, call.Sink.Unread, rig.Streams.Count, rig.Budget.Taken));
+    }
+
     // Provenance: APIL-116 PR 260 attack round 1 (reviewer-proposed, placed unchanged).
     [Fact]
     public void Terminal_write_failure_cannot_release_a_running_audit() =>
@@ -168,6 +186,42 @@ public sealed class PushRefusalAuditTests
             }
         });
 
+    // Provenance: APIL-116 PR 260 attack round 2 (reviewer-proposed, placed unchanged).
+    [Fact]
+    public async Task Failed_terminal_write_cannot_swallow_an_independent_audit_cancellation()
+    {
+        using var rig = new PushRig();
+        using var auditTimeout = new CancellationTokenSource();
+        auditTimeout.Cancel();
+
+        var asked = 0;
+        Bind(rig, () =>
+        {
+            asked++;
+            return Task.FromCanceled(auditTimeout.Token);
+        });
+
+        var call = await rig.ActiveAsync(
+            new PushAsk(Params()) { User = null });
+
+        var writes = 0;
+        call.Sink.Gate = _ =>
+        {
+            writes++;
+            throw new IOException("connection reset");
+        };
+
+        await TightenAsync(rig);
+
+        var failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            call.EndedAsync);
+
+        Assert.Equal(auditTimeout.Token, failure.CancellationToken);
+        Assert.Equal(1, asked);
+        Assert.Equal(1, writes);
+        Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
+    }
+
     private static void Bind(PushRig rig, Func<Task> record) =>
         rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(
             new ApiLiteMcpHostRegistration("tests", "audit", _ => new AuditHost(record)));
@@ -176,12 +230,17 @@ public sealed class PushRefusalAuditTests
     private static async Task<PushCall> TightenedAsync(PushRig rig)
     {
         var call = await rig.ActiveAsync(new PushAsk(Params()) { User = null });
+        await TightenAsync(rig);
+        return call;
+    }
+
+    private static async Task TightenAsync(PushRig rig)
+    {
         rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
         rig.Registry.Add(EventsCoreFixtures.Type(
             PollRig.Orders, new McpToolSecurity(McpToolAccess.Authenticated), McpEventDelivery.Push));
         await rig.PublishAsync("evt_1");
         await rig.TickAsync();
-        return call;
     }
 
     private sealed class AuditHost(Func<Task> record) : McpHost

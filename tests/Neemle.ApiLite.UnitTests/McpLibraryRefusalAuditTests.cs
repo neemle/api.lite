@@ -179,4 +179,24 @@ public sealed class McpLibraryRefusalAuditTests
             McpSecurityFixtures.Denials,
             row => Assert.Equal(Row(Guid.Parse(McpGateRig.User), "mcp.tool", "rt.perm"), row));
     }
+
+    [Fact(DisplayName = "[SEC][UC-042] [APIL-137] a refusal a visibility hook decided for a call with invalid "
+                        + "arguments is the application's: nothing is handed to the denial audit")]
+    public async Task A_hooks_refusal_of_invalid_arguments_is_not_handed_over()
+    {
+        McpSecurityFixtures.Reset();
+        var hook = StubHook.Removing("mixed.public");
+        using var provider = new ServiceCollection()
+            .AddSingleton<McpSecurityFixtures.DeclaredAudit>()
+            .AddSingleton<IMcpVisibilityHook>(hook)
+            .BuildServiceProvider();
+        using var request = JsonDocument.Parse(McpCallBody.Of("mixed.public", """{"unknown":1}"""));
+
+        var answer = Read(await DeclaredFixture.Registration.Create(provider).AnswerAsync(
+            "tools/call", request.RootElement, "2", new McpCaller(McpGateRig.User), provider, new ApiLiteOptions()));
+
+        Assert.Equal((true, ApiHelpers.ForbiddenText), (answer.IsError, answer.Text));
+        Assert.Equal("mixed.public", Assert.Single(Assert.Single(hook.Shown)));
+        Assert.Empty(McpSecurityFixtures.Denials);
+    }
 }

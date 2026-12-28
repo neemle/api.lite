@@ -18,6 +18,9 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
 
     private bool failing;
 
+    // The end of the stream is decided. A failure to say so does not bring the stream back.
+    private bool over;
+
     // What the application's denial audit threw at a re-check. It is no failure of the source: it ends the stream, and
     // then leaves the request.
     private ExceptionDispatchInfo? unrecorded;
@@ -32,9 +35,16 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         var cursor = feed.ActiveCursor(first);
         if (!await wire.SendAsync(Active(cursor, first.Truncated))) return;
         feed.Passed(cursor);
-        await McpStreamEnding.RunAsync(wire.Closed, stopping, ending => OpenAsync(first, ending), CompleteAsync);
-        await recorded;
-        unrecorded?.Throw();
+        try
+        {
+            await McpStreamEnding.RunAsync(wire.Closed, stopping, ending => OpenAsync(first, ending), CompleteAsync);
+        }
+        finally
+        {
+            // However the stream ended, a failed write included.
+            await recorded;
+            unrecorded?.Throw();
+        }
     }
 
     private async Task<bool> OpenAsync(McpEventBatch first, CancellationToken ending)
@@ -79,7 +89,7 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         catch (Exception)
         {
             ending.ThrowIfCancellationRequested();
-            return await FailedAsync();
+            return !over && await FailedAsync();
         }
     }
 
@@ -196,6 +206,7 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
 
     private async Task<bool> TerminateAsync(McpEventsStreamEnd end)
     {
+        over = true;
         if (await wire.SendAsync(McpEventsStreamFrames.Terminated(subscription.Id, end))) await CompleteAsync();
         return false;
     }

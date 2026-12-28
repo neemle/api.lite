@@ -9,14 +9,14 @@ internal static class McpVisibility
         caller.UserId is { } subject && !Guid.TryParse(subject, out _);
 
     internal static async Task<bool> Allows(
-        McpToolAccess access, McpToolInvocation call, McpPermissionMemo? memo = null) =>
+        McpToolAccess access, McpToolInvocation call, McpPermissionMemo? memo = null, Action? absent = null) =>
         access.Kind switch
         {
             McpAccessKind.Public => true,
             McpAccessKind.Authenticated => UserOf(call.Caller) != Guid.Empty,
             McpAccessKind.Permission => UserOf(call.Caller) != Guid.Empty
                 && await (memo?.AskAsync(call, access.PermissionName!)
-                    ?? McpGateAdapter.HoldsPermissionAsync(call, access.PermissionName!)),
+                    ?? McpGateAdapter.HoldsPermissionAsync(call, access.PermissionName!, absent)),
             _ => false,
         };
 
