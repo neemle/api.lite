@@ -177,6 +177,18 @@ public sealed class SubscribeTests
         Assert.Empty(await rig.HeldAsync());
     }
 
+    [Fact(DisplayName = "[UC-045] [APIL-118 AC2] a type without Webhook says which delivery mode it lacks")]
+    public async Task A_type_without_webhook_says_what_it_lacks()
+    {
+        using var rig = new IntakeRig();
+
+        var reply = await rig.SubscribeAsync(IntakeRig.Subscribe("polled"), IntakeRig.User);
+
+        Assert.Contains(
+            "\"data\":{\"feature\":\"deliveryMode\",\"value\":\"webhook\"}", reply.Body,
+            StringComparison.Ordinal);
+    }
+
     [Theory(DisplayName = "[SEC][UC-045] [APIL-118 AC2] [APIL-118 AC6] a blank or all-zero user id is not a signed-in "
                           + "caller of either method")]
     [InlineData("")]
