@@ -186,6 +186,42 @@ public sealed class PushRefusalAuditTests
             }
         });
 
+    // Provenance: APIL-116 PR 260 attack round 2 (reviewer-proposed, placed unchanged).
+    [Fact]
+    public async Task Failed_terminal_write_cannot_swallow_an_independent_audit_cancellation()
+    {
+        using var rig = new PushRig();
+        using var auditTimeout = new CancellationTokenSource();
+        auditTimeout.Cancel();
+
+        var asked = 0;
+        Bind(rig, () =>
+        {
+            asked++;
+            return Task.FromCanceled(auditTimeout.Token);
+        });
+
+        var call = await rig.ActiveAsync(
+            new PushAsk(Params()) { User = null });
+
+        var writes = 0;
+        call.Sink.Gate = _ =>
+        {
+            writes++;
+            throw new IOException("connection reset");
+        };
+
+        await TightenAsync(rig);
+
+        var failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            call.EndedAsync);
+
+        Assert.Equal(auditTimeout.Token, failure.CancellationToken);
+        Assert.Equal(1, asked);
+        Assert.Equal(1, writes);
+        Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
+    }
+
     private static void Bind(PushRig rig, Func<Task> record) =>
         rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(
             new ApiLiteMcpHostRegistration("tests", "audit", _ => new AuditHost(record)));
