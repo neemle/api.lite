@@ -28,7 +28,13 @@ internal static class McpGateAdapter
         }
     }
 
-    internal static async Task<bool> HoldsPermissionAsync(McpToolInvocation call, string permission) =>
-        call.Services.GetService<IAuthorizer>() is { } authorizer
-        && await authorizer.HasPermissionAsync(call.Caller.UserId!, permission);
+    // absent: told that there is no IAuthorizer to ask, so the refusal is the library's own.
+    internal static async Task<bool> HoldsPermissionAsync(
+        McpToolInvocation call, string permission, Action? absent = null)
+    {
+        if (call.Services.GetService<IAuthorizer>() is { } authorizer)
+            return await authorizer.HasPermissionAsync(call.Caller.UserId!, permission);
+        absent?.Invoke();
+        return false;
+    }
 }
