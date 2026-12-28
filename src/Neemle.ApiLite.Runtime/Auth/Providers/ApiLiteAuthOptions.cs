@@ -39,7 +39,7 @@ public sealed class ApiLiteAuthOptions
 
     // The legacy rule: while no surface is configured at all (not by Use, UseRegisteredAuthenticator or None) a host's
     // registered IAuthenticator serves every surface. As soon as one is configured no other inherits it.
-    internal bool LegacyApplies => Surfaces.All(s => s.State == AuthSurfaceState.NeverConfigured);
+    internal bool LegacyApplies => Rest.State == AuthSurfaceState.NeverConfigured && Mcp.State == AuthSurfaceState.NeverConfigured;
 
     // Shows the host's authenticator as the provider "bearer" on every surface; no surface becomes configured.
     internal void SeedLegacy()
