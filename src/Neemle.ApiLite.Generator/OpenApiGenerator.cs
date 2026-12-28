@@ -62,6 +62,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         {
             var tokens = RouteTokenReader.Names(route).ToImmutableArray();
             var security = ActionSecurity.Of(m, declarations, routeTokens);
+            var authorize = ApiGenerator.HasAttr(s, ActionSecurity.AuthorizeAttribute)
+                || ApiGenerator.HasAttr(m, ActionSecurity.AuthorizeAttribute)
+                || m.Parameters.Any(p => ApiGenerator.HasAttr(p, ActionSecurity.CurrentUserAttribute));
 
             string? bodySchema = null;
             var queryParams = new List<QueryParam>();
@@ -100,7 +103,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                     routeTypes.TryGetValue(t, out var type) ? type : "string"))
                 .ToImmutableArray();
             ops.Add(new Op(
-                verb.ToLowerInvariant(), route, $"{s.Name}_{m.Name}", s.Name, security.Authorize,
+                verb.ToLowerInvariant(), route, $"{s.Name}_{m.Name}", s.Name, authorize,
                 ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray(),
                 security.Schemes));
         }
