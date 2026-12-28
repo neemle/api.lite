@@ -172,8 +172,6 @@ internal static class EndpointEmit
         var ids = HookIds(hook);
         var root = hook.Root;
         var denied = new List<CsStatement>();
-        if (a.DenialAudit is { } audit)
-            denied.Add(Cs.Statement(HookAudit(hook, ids, audit).Await()));
         denied.AddRange(Respond(Forbidden(b)));
         var allowed = root.Methods.Permission is { } method
             ? Service(ModelHooks.Plain(root.Service)).Member(method)
