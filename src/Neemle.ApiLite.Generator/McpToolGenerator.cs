@@ -1411,7 +1411,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     {
                         Cs.Literal(x.Argument),
                         Cs.Literal(x.Catalogue),
-                        Cs.Literal(x.Required),
+                        Cs.Literal(x.Argument == "requiredCount" ? !x.Required : x.Required),
                         x.Hint is { Length: > 0 } h ? Cs.Literal(h) : Cs.Literal(null),
                         Cs.Literal(x.BareString),
                         OtherSpellings(spellings[x.Slot], x.Argument),
