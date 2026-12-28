@@ -90,6 +90,35 @@ public sealed class PushRefusalAuditTests
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
     });
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116] a denial audit that outlives the write limit does not hold the "
+                        + "stream back: it is told it was revoked, and the request lasts until the audit has returned")]
+    public async Task A_late_audit_does_not_hold_the_stream_back()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bounded = Task.CompletedTask;
+        using var rig = new PushRig();
+        Bind(rig, () =>
+        {
+            bounded = rig.Clock.NextBoundAsync();
+            entered.SetResult();
+            return release.Task;
+        });
+        var call = await TightenedAsync(rig);
+        await entered.Task.WaitAsync(McpListenRig.Detector);
+        await bounded.WaitAsync(McpListenRig.Detector);
+
+        rig.Clock.Advance((int)PushClock.WriteLimit.TotalMilliseconds);
+
+        Assert.Equal(PushRig.Revoked, await call.NextAsync());
+        await call.CompletedAsync();
+        Assert.Equal((false, 1), (call.Run.IsCompleted, rig.Streams.Count));
+
+        release.SetResult();
+        await call.EndedAsync();
+        Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
+    }
+
     private static void Bind(PushRig rig, Func<Task> record) =>
         rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(
             new ApiLiteMcpHostRegistration("tests", "audit", _ => new AuditHost(record)));
