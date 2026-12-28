@@ -227,7 +227,7 @@ public sealed partial class McpToolGenerator
         ActionSecurity.Security security, ModelDeclarations declarations, ModelDeclaration model)
     {
         if (security.Gates.FirstOrDefault(g => g.Model == model.Token) is not { } use)
-            return (security.SkipResourceGates ? null : model.Methods.Reach, null);
+            return (model.Methods.Reach, null);
         var host = declarations.Gates.First(g => g.Attribute == use.Attribute && g.Model == use.Model);
         return (host.Method, host.TakesArgument ? use.Argument : null);
     }
