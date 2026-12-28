@@ -526,7 +526,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 aliases[slot] = entry.Substring(split + 1).Split('|')
-                    .Select(x => x.Trim()).Where(x => x.Length > 0).ToImmutableArray();
+                    .Select(x => x.Trim()).Where(x => x.Length > 0 && x != "uuid").ToImmutableArray();
             }
 
         var aliasHints = new Dictionary<string, string>(System.StringComparer.Ordinal);
