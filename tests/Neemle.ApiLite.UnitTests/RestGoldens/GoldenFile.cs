@@ -29,6 +29,8 @@ internal static class GoldenFile
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            // Removed first: a link left at this path is dropped, never written through onto what it names.
+            File.Delete(file);
             File.WriteAllBytes(file, bytes);
             return "The whole actual text is in " + file;
         }

@@ -19,7 +19,7 @@ public sealed class RestGoldenTests
     [Fact(DisplayName = "[APIL-215] the fixture has no generator error and its generated source compiles")]
     public void The_fixture_builds()
     {
-        var run = RestGoldenFixture.Output.Run;
+        var run = RestGoldenFixture.Run;
 
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
         GeneratorCompileHarness.EmitAndLoad(run);

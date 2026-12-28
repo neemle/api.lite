@@ -215,39 +215,53 @@ internal static class RestGoldenFixture
         }
         """;
 
-    internal sealed record Outputs(GeneratorCompileHarness.Outcome Run, string Endpoints, string OpenApi);
+    private static readonly Lazy<GeneratorCompileHarness.Outcome> Generated = new(Generate);
 
-    private static readonly Lazy<Outputs> Built = new(Build);
+    private static readonly Lazy<string> Document = new(Compose);
 
-    internal static Outputs Output => Built.Value;
+    internal static GeneratorCompileHarness.Outcome Run => Generated.Value;
 
-    private static Outputs Build()
+    // The two texts are read apart, so that what breaks the reading of one never hides the difference of the other.
+    // Both come from the generated source and nothing is emitted, so a change after which that source no longer compiles
+    // still shows its first differing line. That it compiles is a test of its own.
+    internal static class Output
+    {
+        internal static string Endpoints => Run.Output.SyntaxTrees
+            .Single(t => t.FilePath.EndsWith(EndpointRuntimeHarness.EndpointsFile, StringComparison.Ordinal))
+            .ToString();
+
+        internal static string OpenApi => Document.Value;
+    }
+
+    private static GeneratorCompileHarness.Outcome Generate()
     {
         // The test assemblies are left out: nothing they declare may reach the fixture.
         var references = GeneratorCompileHarness.PlatformReferences(path =>
             Path.GetFileName(path) is "Neemle.ApiLite.UnitTests.dll" or "Neemle.ApiLite.TestSupport.dll");
         var compilation = GeneratorCompileHarness.Compile(
             "RestGoldenFixture", [GeneratorCompileHarness.Parse(Source)], references);
-        var run = GeneratorCompileHarness.Run(
+        return GeneratorCompileHarness.Run(
             compilation,
             new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["build_property.ApiLiteUniqueViolationCatch"] = "catch (global::Golden.UniqueViolation)",
             }),
             new ApiGenerator(), new OpenApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
+    }
 
-        // Both texts are read from the generated source and nothing is emitted here, so a change after which that
-        // source no longer compiles still shows its first differing line. That it compiles is a test of its own.
-        var fragments = run.Output.GetTypeByMetadataName("Neemle.ApiLite.Generated.RestGoldenFixtureOpenApi")!;
+    private static string Compose()
+    {
+        // Found by its suffix: the rest of the name is the generator's to choose, and the endpoint golden pins it.
+        var fragments = Run.Output
+            .GetSymbolsWithName(name => name.EndsWith("OpenApi", StringComparison.Ordinal), SymbolFilter.Type)
+            .OfType<INamedTypeSymbol>()
+            .Single();
         string Constant(string name) =>
             (string)fragments.GetMembers(name).OfType<IFieldSymbol>().Single().ConstantValue!;
 
-        var document = OpenApiDocument.Compose(
+        return OpenApiDocument.Compose(
             new OpenApiInfo("golden", "1"), Constant("Paths"), Constant("Schemas"),
             // Two schemes, so that an action restricted to one of them reads differently from an unrestricted one.
             [new OpenApiSecurityScheme("bearer", "http", "bearer"), new OpenApiSecurityScheme("key", "http", "basic")]);
-        var endpoints = run.Output.SyntaxTrees
-            .Single(t => t.FilePath.EndsWith(EndpointRuntimeHarness.EndpointsFile, StringComparison.Ordinal));
-        return new Outputs(run, endpoints.ToString(), document);
     }
 }
