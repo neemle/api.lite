@@ -12,7 +12,7 @@ internal static class AspNetDelegationStartup
         return
         [
             .. found,
-            .. auth.Surfaces.SelectMany(s => Unknown(s, schemes)),
+            .. auth.Surfaces.Where(s => s.Surface != AuthSurface.WebSocket).SelectMany(s => Unknown(s, schemes)),
         ];
     }
 
