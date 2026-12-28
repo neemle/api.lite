@@ -3,17 +3,24 @@ namespace Neemle.ApiLite;
 internal static class AuthStartup
 {
     internal static IReadOnlyList<string> Refusals(
-        ApiLiteAuthOptions auth, IReadOnlyList<ApiLiteModule> modules, IReadOnlyList<ApiLiteMcpHostRegistration> hosts) =>
+        ApiLiteAuthOptions auth, IReadOnlyList<ApiLiteModule> modules, IReadOnlyList<ApiLiteMcpHostRegistration> hosts)
+    {
+        ApiLiteRequirement[] rest =
+            [.. modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)];
+        ApiLiteRequirement[] mcp =
+            [.. hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])];
+
+        // Nothing declares a requirement for another surface.
+        return Refusals(auth, surface => surface switch { AuthSurface.Rest => rest, AuthSurface.Mcp => mcp, _ => [] });
+    }
+
+    internal static IReadOnlyList<string> Refusals(
+        ApiLiteAuthOptions auth, Func<AuthSurface, IReadOnlyList<ApiLiteRequirement>> requirements) =>
     [
         .. TimeoutRefusals(auth),
-        .. Refusals(AuthSurface.Rest, auth.Rest, "actions",
-            modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)),
-        .. Refusals(AuthSurface.Mcp, auth.Mcp, "tools",
-            hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])),
-        .. SchemeRefusals(auth, AuthSurface.Rest,
-            modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)),
-        .. SchemeRefusals(auth, AuthSurface.Mcp,
-            hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])),
+        .. auth.Surfaces.SelectMany(
+            s => Refusals(s, s.Surface == AuthSurface.Mcp ? "tools" : "actions", requirements(s.Surface))),
+        .. auth.Surfaces.SelectMany(s => SchemeRefusals(auth, s.Surface, requirements(s.Surface))),
     ];
 
     // The providers an action restricts its caller to, against what the surfaces register: every element is a provider
@@ -22,7 +29,7 @@ internal static class AuthStartup
         ApiLiteAuthOptions auth, AuthSurface surface, IEnumerable<ApiLiteRequirement> requirements)
     {
         var here = NamesOn(auth, surface);
-        string[] anywhere = [.. NamesOn(auth, AuthSurface.Rest), .. NamesOn(auth, AuthSurface.Mcp)];
+        string[] anywhere = [.. auth.Surfaces.SelectMany(s => NamesOn(auth, s.Surface))];
         foreach (var requirement in requirements)
         {
             if (requirement.Schemes is not { } list) continue;
@@ -38,7 +45,9 @@ internal static class AuthStartup
             if (invalid.Length > 0) continue;
             foreach (var name in names.Where(n => !anywhere.Contains(n, StringComparer.Ordinal)))
             {
-                yield return $"{site}; '{name}' is a provider of neither Auth.Rest nor Auth.Mcp.";
+                yield return surface is AuthSurface.Rest or AuthSurface.Mcp
+                    ? $"{site}; '{name}' is a provider of neither Auth.Rest nor Auth.Mcp."
+                    : $"{site}; '{name}' is a provider of no surface.";
             }
 
             if (!names.Any(n => here.Contains(n, StringComparer.Ordinal)))
@@ -77,9 +86,10 @@ internal static class AuthStartup
     }
 
     private static IEnumerable<string> Refusals(
-        AuthSurface surface, AuthSurfaceProviders providers, string noun, IEnumerable<ApiLiteRequirement> requirements)
+        AuthSurfaceProviders providers, string noun, IEnumerable<ApiLiteRequirement> requirements)
     {
-        var names = providers.Entries.Select(e => e.Provider.Name).ToArray();
+        var surface = providers.Surface;
+        var names = providers.Checked.Select(e => e.Provider.Name).ToArray();
         foreach (var name in names.Where(n => !ProviderName.IsValid(n)))
         {
             yield return $"Auth.{surface} has a provider named '{name}', which is not an OpenAPI component name "
@@ -93,7 +103,7 @@ internal static class AuthStartup
 
         if (surface != AuthSurface.Mcp)
         {
-            foreach (var entry in providers.Entries.Where(e => e.IsResourceServer))
+            foreach (var entry in providers.Checked.Where(e => e.IsResourceServer))
             {
                 yield return $"Auth.{surface} has a provider named '{entry.Provider.Name}' marked AsResourceServer(); "
                     + "only a provider on Auth.Mcp can be an MCP resource server.";
