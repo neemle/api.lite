@@ -233,7 +233,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 "Neemle.ApiLite.GetAttribute" => "Get",
                 "Neemle.ApiLite.PostAttribute" => "Post",
                 "Neemle.ApiLite.PutAttribute" => "Put",
-                "Neemle.ApiLite.DeleteAttribute" => "Delete",
                 _ => null,
             };
             if (verb is null || a.ConstructorArguments.Length == 0) continue;
