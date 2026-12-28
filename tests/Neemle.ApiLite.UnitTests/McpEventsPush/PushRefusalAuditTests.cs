@@ -119,6 +119,55 @@ public sealed class PushRefusalAuditTests
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
     }
 
+    // Provenance: APIL-116 PR 260 attack round 1 (reviewer-proposed, placed unchanged).
+    [Fact]
+    public void Terminal_write_failure_cannot_release_a_running_audit() =>
+        OneThread.Run(async turns =>
+        {
+            using var rig = new PushRig();
+            var entered = new TaskCompletionSource();
+            var release = new TaskCompletionSource();
+            var armed = Task.CompletedTask;
+
+            Bind(rig, () =>
+            {
+                armed = rig.Clock.NextBoundAsync();
+                entered.SetResult();
+                return release.Task;
+            });
+
+            var call = await TightenedAsync(rig);
+            await entered.Task.WaitAsync(McpListenRig.Detector);
+            await armed.WaitAsync(McpListenRig.Detector);
+
+            call.Sink.Gate = _ =>
+                throw new InvalidOperationException("response completed");
+
+            try
+            {
+                rig.Clock.Advance(
+                    (int)PushClock.WriteLimit.TotalMilliseconds);
+                turns.Settle();
+
+                Assert.False(call.Run.IsCompleted);
+                Assert.Equal(1, rig.Streams.Count);
+            }
+            finally
+            {
+                release.TrySetResult();
+                turns.Settle();
+
+                try
+                {
+                    await call.EndedAsync();
+                }
+                catch (InvalidOperationException ex)
+                    when (ex.Message == "response completed")
+                {
+                }
+            }
+        });
+
     private static void Bind(PushRig rig, Func<Task> record) =>
         rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(
             new ApiLiteMcpHostRegistration("tests", "audit", _ => new AuditHost(record)));
