@@ -79,7 +79,10 @@ public sealed partial class McpToolGenerator
         // runtime nor ASP.NET and dependency injection (not a web host: nothing can serve it through MapApiLite) has
         // no stage to call, and nothing is emitted there.
         var admission = AdmitsRequests(input.Compilation) ? Admission(input) : [];
-        return new Gates(Authentication(input), access, admission, permission);
+        var early = input.Declared.Uses.Count == 0 && permission.Length > 0;
+        return new Gates(
+            early ? [.. permission, .. Authentication(input)] : Authentication(input),
+            access, admission, early ? [] : permission);
     }
 
     private static bool RolesConflict(SecurityInputs input)
