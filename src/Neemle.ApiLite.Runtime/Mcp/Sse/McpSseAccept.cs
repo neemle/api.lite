@@ -5,15 +5,20 @@ namespace Neemle.ApiLite;
 
 internal static class McpSseAccept
 {
+    // The ranges that match text/event-stream, the most specific first.
     private static readonly string[] Ranges = [McpSseWriter.ContentType, "text/*", "*/*"];
 
+    // The most specific of them that the header names decides (RFC 9110 12.5.1): one of its ranges has to admit.
     internal static bool Allows(StringValues accept) =>
-        MediaTypeHeaderValue.TryParseList(accept, out var ranges) && ranges.Any(Admits);
+        MediaTypeHeaderValue.TryParseList(accept, out var ranges)
+        && Ranges.Select(level => Named(ranges, level)).FirstOrDefault(named => named.Length > 0)?.Any(Admits) == true;
+
+    private static MediaTypeHeaderValue[] Named(IList<MediaTypeHeaderValue> ranges, string level) =>
+        [.. ranges.Where(range => range.MediaType.Equals(level, StringComparison.OrdinalIgnoreCase))];
 
     private static bool Admits(MediaTypeHeaderValue range) =>
-        Ranges.Any(match => range.MediaType.Equals(match, StringComparison.OrdinalIgnoreCase))
-        && (NameValueHeaderValue.Find(range.Parameters, "q") is not { } q
-            || IsQValue(q.Value.AsSpan()) && range.Quality > 0);
+        NameValueHeaderValue.Find(range.Parameters, "q") is not { } q
+        || IsQValue(q.Value.AsSpan()) && range.Quality > 0;
 
     private static bool IsQValue(ReadOnlySpan<char> text) => text switch
     {
