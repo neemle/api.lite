@@ -25,6 +25,10 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
     // then leaves the request.
     private ExceptionDispatchInfo? unrecorded;
 
+    // Thrown by the caller of the loop, outside the SSE body: that takes a cancellation for the stream's own end once
+    // the client has gone, and the audit's cancellation is not that.
+    internal ExceptionDispatchInfo? Unrecorded => unrecorded;
+
     // The denial audit of a re-check. It runs in the request's scope, so the request lasts until it has returned.
     private Task recorded = Task.CompletedTask;
 
@@ -43,7 +47,6 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         {
             // However the stream ended, a failed write included.
             await recorded;
-            unrecorded?.Throw();
         }
     }
 

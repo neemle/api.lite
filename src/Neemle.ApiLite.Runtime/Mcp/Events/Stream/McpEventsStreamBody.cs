@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,9 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
     private readonly IServiceProvider services = subscription.Services;
 
     private readonly McpOptions options = subscription.Services.GetRequiredService<ApiLiteOptions>().Mcp;
+
+    // What the application's denial audit threw at a re-check. It leaves the request, however the stream ended.
+    private ExceptionDispatchInfo? unrecorded;
 
     public Task WriteAsync(HttpContext context) => McpStreamSlot.LeasedAsync(
         context, services.GetRequiredService<McpStreamBudget>(), subscription.Call.Caller, Full,
@@ -68,7 +72,14 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
         var body = new McpSseBody(
             options, writer => serve(new McpEventsStreamWire(writer, context, cut, options)),
             () => McpEventsStreamWire.CutAsync(context, cut));
-        await body.WriteUntilAsync(context, cut.Token);
+        try
+        {
+            await body.WriteUntilAsync(context, cut.Token);
+        }
+        finally
+        {
+            unrecorded?.Throw();
+        }
     }
 
     private async Task ServeAsync(
@@ -76,13 +87,15 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
     {
         var streams = services.GetRequiredService<McpEventStreams>();
         var stream = streams.Add();
+        var loop = new McpEventsStreamLoop(feed, wire);
         try
         {
             var stopping = services.GetRequiredService<McpListenRegistry>().Stopping;
-            await new McpEventsStreamLoop(feed, wire).RunAsync(first, stopping);
+            await loop.RunAsync(first, stopping);
         }
         finally
         {
+            unrecorded = loop.Unrecorded;
             lease.Dispose();
             streams.Remove(stream);
         }
