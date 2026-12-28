@@ -2027,7 +2027,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             var local = $"__m{index}";
             var bound = $"__b{index}";
             var at = $"{slot}.{member.Name}";
-            bindings.AddRange(McpReadGuards.MemberSent(Args, member, !B.UsesJsonLite, BinderFor(member.Type)?.Helper));
+            _ = bindings.Count;
             if (ShapeSetElement(member.Type) is { } nested)
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
