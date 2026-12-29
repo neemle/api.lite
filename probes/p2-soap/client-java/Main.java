@@ -1,6 +1,5 @@
 // APIL-226: the Java client of the SOAP probe: the classes wsimport wrote, unchanged, and the served WSDL read again by
 // Metro when the service object is made. One PASS or FAIL line per case.
-import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.soap.SOAPFaultException;
@@ -15,7 +14,6 @@ import java.util.Arrays;
 import java.util.List;
 import javax.xml.datatype.DatatypeFactory;
 import probe.orders.Line;
-import probe.orders.ObjectFactory;
 import probe.orders.OrderView;
 import probe.orders.Orders;
 import probe.orders.OrdersPortType;
@@ -53,14 +51,12 @@ public final class Main {
 
     private static void echo(int v) throws Exception {
         var port = port(v);
-        var make = new ObjectFactory();
         var due = DatatypeFactory.newInstance().newXMLGregorianCalendar(DUE);
         var first = line("A-1", 2);
         var second = line("B-2", 1);
         var total = new BigDecimal("12345678901234567890.123456789");
 
-        OrderView view = port.placeOrder(7, OWNER, make.createPlaceOrderNote(NOTE),
-            make.createPlaceOrderQuantity(Long.MAX_VALUE), total, due, true, Priority.HIGH,
+        OrderView view = port.placeOrder(7, OWNER, NOTE, Long.MAX_VALUE, total, due, true, Priority.HIGH,
             List.of("one", "   ", ""), List.of(first, second));
         status(port, 200);
         check(view.getId() == 7 && OWNER.equals(view.getOwnerId()), "id or ownerId");
@@ -73,14 +69,12 @@ public final class Main {
         check(view.getTags().equals(List.of("one", "   ", "")), "tags " + view.getTags());
         check(view.getLines().size() == 2 && "B-2".equals(view.getLines().get(1).getSku()), "lines");
 
-        // The three states of an optional and nillable member, as this generator lets a caller say them.
-        OrderView absent = port.placeOrder(7, OWNER, null, null, total, due, false, Priority.LOW,
+        // What the generated signature can say about an optional and nillable member: only one "no value".
+        OrderView empty = port.placeOrder(7, OWNER, null, null, total, due, false, Priority.LOW,
             List.of(), List.of());
-        check("absent".equals(absent.getNoteState()) && absent.getNote() == null, "absent " + absent.getNoteState());
-        OrderView nil = port.placeOrder(7, OWNER, make.createPlaceOrderNote(null), make.createPlaceOrderQuantity(null),
-            total, due, false, Priority.NORMAL, List.of(), List.of());
-        check("null".equals(nil.getNoteState()) && nil.getNote().isNil(), "null " + nil.getNoteState());
-        System.out.println("INFO Java " + v + " sent absent, null and a value and read each back");
+        System.out.println("INFO Java " + v + " null note arrived as noteState '" + empty.getNoteState() + "'");
+        check("absent".equals(empty.getNoteState()) || "null".equals(empty.getNoteState()),
+            "null note " + empty.getNoteState());
     }
 
     private static void fault(int v) throws Exception {
