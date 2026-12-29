@@ -76,11 +76,16 @@ if [ -f "$probe/server.Dockerfile" ]; then
 fi
 docker build --progress=plain -f "$dockerfile" -t "$server" "$context" 2>&1 |
   tee "$out/publish.log" || die "the publish failed, see publish.log"
-# APIL-228, AC1: the publish exempts the NuGet audit warnings from being errors, so warnings are counted here.
+# APIL-228, AC1: TreatWarningsAsErrors does not reach every warning of a publish (NuGet audit, the native compile), so
+# they are counted here. A warning fails the run at the end; the cases still run, so one run measures both.
+warned=0
 if [ -f "$probe/server.Dockerfile" ]; then
-  warnings="$(grep -cE 'warning [A-Z]+[0-9]+|: warning ?:' "$out/publish.log" || true)"
+  warnings="$(grep -cE 'warning [A-Z]+[0-9]+|[Ww]arning ?:|CMake [Ww]arning' "$out/publish.log" || true)"
   echo "bench.sh: $name: warning lines in publish.log: $warnings" | tee -a "$out/publish.log"
-  [ "$warnings" -eq 0 ] || die "the publish has warnings, see publish.log"
+  if [ "$warnings" -ne 0 ]; then
+    echo "bench.sh: $name: FAIL AC1, the publish has warnings" | tee -a "$out/publish.log" >&2
+    warned=1
+  fi
 fi
 for client in "${clients[@]}"; do
   echo "== build $client"
@@ -106,7 +111,7 @@ done
 docker logs "$server" 2>&1
 [ -n "$started" ] || die 'the server did not start: no "Now listening on" line in its log, shown above'
 
-failed=0
+failed=$warned
 for client in "${clients[@]}"; do
   echo "== call the server from $client"
   status=0
