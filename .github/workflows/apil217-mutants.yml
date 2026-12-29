@@ -1,0 +1,21 @@
+name: apil217-mutants
+
+on:
+  push:
+    branches:
+      - apil217-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    name: stage unit on the four mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run stage unit
+        run: docker/test/run.sh unit

@@ -3,7 +3,7 @@ namespace Neemle.ApiLite.Generator;
 internal sealed record Operation(
     string Name, string Verb, string RawRoute, string Route, EquatableArray<string> Tokens,
     EquatableArray<Operation.Parameter> Parameters, Operation.Result Returns, ActionSecurity.Security Security,
-    Operation.RefusalMask? Refusals)
+    Operation.RefusalMask? Refusals, Microsoft.CodeAnalysis.ITypeSymbol? Returned = null)
 {
     internal sealed record Parameter(
         string Name, string Type, ParameterRole Role, string? QueryType, bool Optional, ApiParamDoc? Doc);

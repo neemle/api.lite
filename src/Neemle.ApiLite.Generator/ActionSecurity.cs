@@ -24,10 +24,8 @@ internal static partial class ActionSecurity
         IMethodSymbol method, ModelDeclarations declarations, ImmutableHashSet<string> routeTokens)
     {
         var permission = Required(method, PermissionAttribute);
-        var authorize = ApiGenerator.HasAttr(method.ContainingType, AuthorizeAttribute)
-            || ApiGenerator.HasAttr(method, AuthorizeAttribute)
-            || permission is not null
-            || method.Parameters.Any(p => ApiGenerator.HasAttr(p, CurrentUserAttribute));
+        var authorize = ApiGenerator.HasAttr(method, AuthorizeAttribute)
+            || permission is not null;
         return new Security(
             authorize, permission, DenialAudits(method), GateUses(method, declarations),
             ApiGenerator.HasSkipResourceGates(method.ContainingType), TokensOf(declarations, routeTokens),

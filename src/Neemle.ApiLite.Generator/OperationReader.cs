@@ -46,9 +46,9 @@ internal static class OperationReader
     {
         var tokens = Tokens(route);
         return new Operation(
-            method.Name, verb, rawRoute, route, [.. RouteTokenReader.Names(route)],
+            method.Name, verb, rawRoute, route, [.. RouteTokenReader.Names(route).Skip(1)],
             [.. method.Parameters.Select(p => Parameter(p, tokens))], Result(method.ReturnType),
-            ActionSecurity.Of(method, declarations, tokens), Refusals(method));
+            ActionSecurity.Of(method, declarations, tokens), Refusals(method), method.ReturnType);
     }
 
     private static ImmutableHashSet<string> Tokens(string route) =>
