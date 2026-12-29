@@ -93,15 +93,16 @@ static class Messages
                 await AuthenticateAsync(message);
             }
 
-            if (words[0] == "features")
-            {
-                return Describe(connection, message);
-            }
-
             var reply = await InvokeAsync(message, operation, words, after);
             if (abort.IsCancellationRequested && !gone.IsCancellationRequested)
             {
                 return "refused Aborted";
+            }
+
+            // The operation answers "features" only to a caller the chain accepted; the list is made here.
+            if (reply == "features")
+            {
+                return Describe(connection, message);
             }
 
             if (calls != Calls.SharedResponse)
@@ -118,10 +119,16 @@ static class Messages
         }
         finally
         {
-            await response.RunCompletedAsync();
-            if (calls != Calls.Uncleared)
+            try
             {
-                accessor.HttpContext = before;
+                await response.RunCompletedAsync();
+            }
+            finally
+            {
+                if (calls != Calls.Uncleared)
+                {
+                    accessor.HttpContext = before;
+                }
             }
         }
     }
@@ -198,7 +205,16 @@ sealed class MessageResponse : HttpResponseFeature
     {
         while (completed.TryPop(out var next))
         {
-            await next.Run(next.State);
+            try
+            {
+                await next.Run(next.State);
+            }
+#pragma warning disable CA1031 // The next callback still runs; the failure is logged.
+            catch (Exception error)
+#pragma warning restore CA1031
+            {
+                Console.WriteLine($"probe: a completion callback failed: {error.GetType().Name}: {error.Message}");
+            }
         }
     }
 }

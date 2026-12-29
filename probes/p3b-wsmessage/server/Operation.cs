@@ -19,8 +19,8 @@ static class Operation
     private static readonly ConcurrentDictionary<string, Gate> Gates = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, IDictionary<object, object?>> Dictionaries =
         new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, (TaskCompletionSource Release, Task<string> Seen)> Forks =
-        new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, (string Owner, TaskCompletionSource Release, Task<string> Seen)>
+        Forks = new(StringComparer.Ordinal);
 
     public static void Map(IEndpointRouteBuilder endpoints) =>
         endpoints.MapPost(Path, (HttpContext context, CancellationToken token) => InvokeAsync(context, token));
@@ -46,6 +46,7 @@ static class Operation
             "set-principal" => SetPrincipal(context),
             "set-header" => SetHeader(context),
             "header" => $"header '{context.Request.Headers["x-probe-request"]}'",
+            "features" => "features",
             "register-dispose" => RegisterDispose(words[1], context),
             "disposed" => Disposals.Seen(words[1]) ? "disposed" : "not disposed",
             "slow" => await SlowAsync(int.Parse(words[1], CultureInfo.InvariantCulture), words[2], token),
@@ -71,7 +72,7 @@ static class Operation
     {
         var accessor = context.RequestServices.GetRequiredService<IHttpContextAccessor>();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Forks[id] = (release, Task.Run(async () =>
+        Forks[id] = (context.TraceIdentifier, release, Task.Run(async () =>
         {
             await release.Task;
             return accessor.HttpContext is not { } held ? "nothing"
@@ -83,9 +84,22 @@ static class Operation
 
     private static async Task<string> ForkedAsync(string id)
     {
-        var (release, seen) = Forks[id];
+        var (_, release, seen) = Forks[id];
+        Forks.TryRemove(id, out _);
         release.SetResult();
         return $"a task the message forked sees {await seen}";
+    }
+
+    // The forks a connection left behind would keep their message contexts reachable.
+    public static void Abandon(string owner)
+    {
+        foreach (var (id, fork) in Forks)
+        {
+            if (fork.Owner == owner && Forks.TryRemove(id, out _))
+            {
+                fork.Release.TrySetCanceled();
+            }
+        }
     }
 
     private static string SetPrincipal(HttpContext context)

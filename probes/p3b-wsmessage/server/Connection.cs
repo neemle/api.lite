@@ -52,6 +52,7 @@ sealed class Connection(WebSocket socket, HttpContext context, Endpoint operatio
         }
 
         await calls;
+        Operation.Abandon(context.TraceIdentifier);
     }
 
     private async Task CallsAsync(ChannelReader<string> inbox)
