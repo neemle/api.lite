@@ -1,0 +1,31 @@
+name: apil220-review
+
+# THROWAWAY (APIL-220), never merged: the first run of a reviewer-supplied test, with no network and no secret
+# (section 803.6). The tree is built with the network; the test itself runs without it.
+on:
+  push:
+    branches:
+      - apil220-mutants-r1
+      - apil220-mutants-r2
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: reviewer test, first run isolated
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: tree }
+      - name: Build, with the network
+        run: bash tree/qa/test.sh tree "dotnet build $UNIT -c Release" 2>&1 | grep -E '(error|warning) [A-Za-z]+[0-9]+|Build succeeded' | cut -c 1-300
+      - name: The reviewer's test, no network
+        if: always()
+        run: |
+          bash tree/qa/isolated.sh tree "dotnet test $UNIT -c Release --no-build --filter \"$(cat tree/qa/filter.txt)\" --logger 'console;verbosity=normal'" > run.log 2>&1 && status=0 || status=$?
+          grep -E '^ +Passed |^  Failed |Total tests|Passed:|Failed:|Assert\.|Item:' run.log | cut -c 1-300
+          echo "ISOLATED exit=$status passed=$(grep -cE '^ +Passed ' run.log) failed=$(grep -cE '^  Failed ' run.log)"
