@@ -21,8 +21,9 @@ step="$(sed -n 's/^#\([0-9][0-9]*\) \[build [0-9/]*\] RUN .*dotnet publish .*/\1
 output="$(grep -E "^#$step [0-9]+\.[0-9]+ " "$log" || true)"
 grep -qF 'ApiLiteDemo -> /out/' <<<"$output" ||
   { echo "warnings.sh: step $step shows no publish of the demo (cached, or it failed)" >&2; exit 1; }
+# Exempt only as the diagnostic's own code ("<origin> : warning NU1903: ..."), never as text another warning quotes.
 found="$(grep -i 'warning' <<<"$output" |
-  grep -vE 'warning NU190[1-4]:|^#[0-9]+ [0-9.]+ +0 Warning\(s\)' || true)"
+  grep -vE '^#[0-9]+ [0-9.]+ +([^:]+ : warning NU190[1-4]: |0 Warning\(s\)$)' || true)"
 if [ -n "$found" ]; then
   echo "warnings.sh: the publish printed $(grep -c . <<<"$found") line(s) with a warning:" >&2
   printf '%s\n' "$found" >&2
