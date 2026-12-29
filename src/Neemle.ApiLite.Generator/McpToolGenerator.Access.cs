@@ -351,22 +351,22 @@ public sealed partial class McpToolGenerator
     private static string ParentLocal(DeclaredUse use, int step) => $"__p{use.Index}_{step}";
 
     private static int StepOf(ImmutableArray<ModelDeclaration> chain, ModelDeclaration model) =>
-        chain.ToList().FindIndex(m => m.Token == model.Token);
+        chain.IndexOf(model);
 
-    // What the shared builder asks a wrapper for: ids from the argument locals of one declared use, parent locals
-    // declared ahead of the guard. A question about no model (use is null, an empty chain) reads no id.
-    private static GateSource Source(ImmutableArray<ModelDeclaration> chain, DeclaredUse? use) => new(
-        new(Cs.Id("__uid"), Cs.Id("__user"), Cs.Id("__authorizer")),
+    private static GateSource.CallerValues WrapperCaller =>
+        new(Cs.Id("__uid"), Cs.Id("__user"), Cs.Id("__authorizer"));
+
+    private static GateSource Source(ImmutableArray<ModelDeclaration> chain, DeclaredUse use) => new(
+        WrapperCaller,
         new(
-            model => Plain(ModelHooks.Kind(model.IdType), Present(use!)),
-            model => $"__acc{use!.Index}_{StepOf(chain, model)}",
-            model => ParentLocal(use!, StepOf(chain, model) + 1),
+            model => Plain(ModelHooks.Kind(model.IdType), Present(use)),
+            model => $"__acc{use.Index}_{StepOf(chain, model)}",
+            model => ParentLocal(use, StepOf(chain, model) + 1),
             (type, held) => Plain(ModelHooks.Kind(type), held),
             ParentsDeclared: true),
         ServiceOf,
         _ => Cs.Id("__facts"));
 
-    // A masked refusal: the one word, whatever the question was.
     private GateQuestions.Refusal Forbidding() => () => [Cs.Return(Refusal(ForbiddenText))];
 
     private static string? GateRejection(SecurityInputs input, DeclaredPlan plan)

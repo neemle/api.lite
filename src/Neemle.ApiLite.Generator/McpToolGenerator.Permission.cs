@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -8,7 +9,10 @@ namespace Neemle.ApiLite.Generator;
 
 public sealed partial class McpToolGenerator
 {
-    private sealed record RootAsk(DeclaredUse Use, ModelDeclaration Root, CsExpression Value);
+    private sealed record RootAsk(DeclaredUse Use, ImmutableArray<ModelDeclaration> Chain, CsExpression Value)
+    {
+        public ModelDeclaration Root => Chain[Chain.Length - 1];
+    }
 
     private IEnumerable<CsStatement> DeclaredPermissionChecks(
         string permission, GateQuestions.Denial? row, SecurityInputs input, DeclaredPlan plan)
@@ -43,7 +47,7 @@ public sealed partial class McpToolGenerator
         {
             var chain = ChainOf(input.Declarations, use.Model);
             var value = chain.Length == 1 ? Present(use) : Cs.Id(ParentLocal(use, chain.Length - 1));
-            return new RootAsk(use, chain[chain.Length - 1], value);
+            return new RootAsk(use, chain, value);
         })];
 
     private System.Func<string, CsStatement>? PlainAsk(
@@ -58,7 +62,7 @@ public sealed partial class McpToolGenerator
             CsStatement[] asked =
             [
                 .. AuthorizerStatements(),
-                GateQuestions.Permission(null, permission, null, Source([], null), Forbidding()),
+                GateQuestions.AuthorizerPermission(WrapperCaller, permission, Forbidding()),
             ];
             return absent is null ? Cs.Block(asked) : Guard(absent, asked);
         };
@@ -69,9 +73,8 @@ public sealed partial class McpToolGenerator
     {
         var ask = asks[index];
         var granted = $"__granted{index}";
-        var chain = ChainOf(input.Declarations, ask.Use.Model);
-        var hook = new ModelHookPlan(chain, null, null, null, input.Declarations.Audit);
-        var source = Source(chain, ask.Use);
+        var hook = new ModelHookPlan(ask.Chain, null, null, null, input.Declarations.Audit);
+        var source = Source(ask.Chain, ask.Use);
         var steps = ask.Root.Methods.Permission is null ? AuthorizerStatements() : [];
         return Guard(
             FirstOfRoot(asks, index),

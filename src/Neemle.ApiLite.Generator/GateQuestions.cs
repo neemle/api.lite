@@ -36,8 +36,11 @@ internal static class GateQuestions
         plan?.Root.Methods.Permission is { } method
             ? source.Service(plan.Root.Service).Member(method).Call(
                 source.Caller.Actor, IdAt(plan, plan.Chain.Count - 1, source), Cs.Literal(permission)).Await()
-            : source.Caller.Authorizer.Member("HasPermissionAsync")
-                .Call(source.Caller.User, Cs.Literal(permission)).Await();
+            : AuthorizerQuestion(source.Caller, permission);
+
+    internal static CsStatement AuthorizerPermission(
+        GateSource.CallerValues caller, string permission, Refusal refusal) =>
+        Unless(AuthorizerQuestion(caller, permission), refusal());
 
     internal static CsStatement[] Denied(ModelHookPlan? plan, Denial? denial, GateSource source, Refusal refusal) =>
         plan is not null && denial is not null
@@ -47,7 +50,6 @@ internal static class GateQuestions
     internal static CsExpression Audit(AuditDeclaration audit, Denial denial, ModelHookPlan? plan, GateSource source) =>
         Row(audit, denial, source.Caller.Actor, source.Service, p => ModelId(plan, p, source));
 
-    // A refusal decided with no model asked: the row names no model id.
     internal static CsExpression Refused(
         AuditDeclaration audit, Denial denial, CsExpression actor, Func<string, CsExpression> service) =>
         Row(audit, denial, actor, service, CsEmit.Unnamed);
@@ -66,6 +68,9 @@ internal static class GateQuestions
 
     internal static CsStatement Stamp(CsExpression facts, ModelDeclaration model, CsExpression id) =>
         Cs.Statement(Cs.Assign(Stamped(facts, model), id));
+
+    private static CsExpression AuthorizerQuestion(GateSource.CallerValues caller, string permission) =>
+        caller.Authorizer.Member("HasPermissionAsync").Call(caller.User, Cs.Literal(permission)).Await();
 
     private static CsExpression Row(
         AuditDeclaration audit, Denial denial, CsExpression actor, Func<string, CsExpression> service,
