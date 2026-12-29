@@ -195,10 +195,18 @@ internal static class GeneratorCompileHarness
         return run;
     }
 
-    public static (Diagnostic[] Diagnostics, string Generated) Generate(
+    // Generate, for a caller whose fixture has to compile before its run means anything.
+    public static (Diagnostic[] Diagnostics, string Generated) GenerateCompiling(
         CSharpCompilation compilation, string generatedFileSuffix, IIncrementalGenerator generator)
     {
         var run = Compiling(compilation, Run(compilation, generator));
+        return ([.. run.Diagnostics], run.Text(generatedFileSuffix));
+    }
+
+    public static (Diagnostic[] Diagnostics, string Generated) Generate(
+        CSharpCompilation compilation, string generatedFileSuffix, IIncrementalGenerator generator)
+    {
+        var run = Run(compilation, generator);
         return ([.. run.Diagnostics], run.Text(generatedFileSuffix));
     }
 }
