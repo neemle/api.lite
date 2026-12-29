@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: two, ref: 722ffe030a4d6e5d53e3c1814ace39146b99542a }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: after, ref: d44e32ad488929cfd887a252729eec681f6f8163 }
+        with: { persist-credentials: false, path: after, ref: eba2fefbfc6b416d525c9f11f108edd06b7d54c3 }
       - name: Build the three trees, with the network
         run: |
           mkdir -p one/$FOLDER two/$FOLDER
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: mut, ref: d44e32ad488929cfd887a252729eec681f6f8163 }
+        with: { persist-credentials: false, path: mut, ref: eba2fefbfc6b416d525c9f11f108edd06b7d54c3 }
       - name: Control, no mutant (must be green)
         run: bash kit/qa/mutant.sh mut control
       - name: M1a a masked refusal becomes a plain one (must be red)
