@@ -1,9 +1,14 @@
-// APIL-226: the .NET client of the SOAP probe. Raw envelopes for what a well-behaved client never sends; the calls of
-// the generated client are added once dotnet-svcutil has shown what it writes. One PASS or FAIL line per case.
+// APIL-226: the .NET client of the SOAP probe. Raw envelopes for what a well-behaved client never sends, and the calls
+// of the client dotnet-svcutil wrote (Reference.cs, unchanged). One PASS or FAIL line per case.
 using System.Net;
 using System.Net.Sockets;
+using System.ServiceModel;
+using System.ServiceModel.Channels;
+using System.ServiceModel.Description;
+using System.ServiceModel.Dispatcher;
 using System.Text;
 using System.Xml.Linq;
+using Probe.Generated;
 
 var host = Environment.GetEnvironmentVariable("SERVER_HOST") ?? "server";
 var root = $"http://{host}:8080";
@@ -165,13 +170,96 @@ foreach (var v in new[] { 11, 12 })
     });
 }
 
-await GeneratedCases();
+foreach (var v in new[] { 11, 12 })
+{
+    await Case($"gen-echo-{v}", async () =>
+    {
+        var (client, witness) = Generated(v, "/soap/Orders");
+        const string note = "  a & <b>\r\n\tтест 𝔸 ";
+        var dueAt = new DateTime(2026, 12, 31, 21, 59, 59, DateTimeKind.Utc).AddTicks(1234567);
+        var tags = new[] { "one", "   ", "" };
+        var lines = new[] { new Line { sku = "A-1", count = 2 }, new Line { sku = "B-2", count = 1 } };
+        var result = (await client.PlaceOrderAsync(
+            7, "0f8fad5b-d9cb-469f-a165-70867728950e", note, long.MaxValue, 12345678901234567890.123456789m, dueAt,
+            true, Priority.High, tags, lines)).result;
+        Check(witness.Status == 200, $"status {witness.Status}");
+        Check(result.id == 7 && result.ownerId == "0f8fad5b-d9cb-469f-a165-70867728950e", "id or ownerId");
+        Check(result.noteState == "value" && result.note == note, $"note {result.noteState} '{result.note}'");
+        Check(result.quantitySpecified && result.quantity == long.MaxValue, $"quantity {result.quantity}");
+        Check(result.total == 12345678901234567890.123456789m, $"total {result.total}");
+        Check(result.dueAt.ToUniversalTime() == dueAt, $"dueAt {result.dueAt:o}");
+        Check(result.express && result.priority == Priority.High, "express or priority");
+        Check(result.lines.Length == 2 && result.lines[1].sku == "B-2" && result.lines[1].count == 1, "lines");
+        Check(result.tags.Length == 3 && result.tags[0] == "one", $"tags {result.tags.Length}");
+        Console.WriteLine(
+            $"INFO .NET {v} read the tags as [{string.Join(",", result.tags.Select(tag => $"'{tag}'"))}]");
+
+        // What the generated signature can say about an optional and nillable member: only one "no value".
+        var (second, _) = Generated(v, "/soap/Orders");
+        var empty = (await second.PlaceOrderAsync(
+            7, "0f8fad5b-d9cb-469f-a165-70867728950e", null!, null, 1m, dueAt, false, Priority.Low,
+            Array.Empty<string>(), Array.Empty<Line>())).result;
+        Console.WriteLine(
+            $"INFO .NET {v} null note arrived as noteState '{empty.noteState}', tags read as "
+            + (empty.tags is null ? "null" : $"{empty.tags.Length} items"));
+        Check(empty.noteState is "null" or "absent" && empty.note is null, $"null note: {empty.noteState}");
+    });
+
+    await Case($"gen-fault-{v}", async () =>
+    {
+        var (client, witness) = Generated(v, "/soap/Orders");
+        try
+        {
+            await client.CancelOrderAsync(404);
+            throw new InvalidOperationException("no fault was raised");
+        }
+        catch (FaultException fault)
+        {
+            var message = fault.CreateMessageFault();
+            var kind = message.HasDetail ? message.GetReaderAtDetailContents().ReadElementContentAsString() : "";
+            Console.WriteLine(
+                $"INFO .NET {v} fault: {fault.GetType().Name} code {fault.Code.Name} status {witness.Status} "
+                + $"reason '{fault.Message}' detail kind '{kind}'");
+            Check(fault.Code.Name == (v == 11 ? "Client" : "Sender"), $"code {fault.Code.Name}");
+            Check(witness.Status == (v == 11 ? 500 : 400), $"status {witness.Status}");
+            Check(fault.Message == "Order not found." && kind == "NotFound", "reason or detail");
+        }
+
+        var (next, _) = Generated(v, "/soap/Orders");
+        Check(await next.CancelOrderAsync(1), "the call after the fault");
+    });
+}
+
+// Observation only, in no pass case: the same fault when the server answers a SOAP 1.2 Sender fault with HTTP 500.
+var (observer, seen) = Generated(12, "/observe/sender-500/Orders");
+try
+{
+    await observer.CancelOrderAsync(404);
+    Console.WriteLine("INFO .NET 12 with status 500: no exception");
+}
+catch (FaultException fault)
+{
+    Console.WriteLine(
+        $"INFO .NET 12 with status 500: {fault.GetType().Name} code {fault.Code.Name} status {seen.Status} "
+        + $"reason '{fault.Message}'");
+}
+catch (Exception error)
+{
+    Console.WriteLine($"INFO .NET 12 with status 500: {error.GetType().Name} {error.Message}");
+}
+
 return failed == 0 ? 0 : 1;
 
-Task GeneratedCases()
+(OrdersPortTypeClient Client, StatusWitness Witness) Generated(int v, string path)
 {
-    Console.WriteLine("INFO the calls of the generated client are not written yet");
-    return Task.CompletedTask;
+    var client = new OrdersPortTypeClient(
+        v == 11
+            ? OrdersPortTypeClient.EndpointConfiguration.OrdersSoap11
+            : OrdersPortTypeClient.EndpointConfiguration.OrdersSoap12,
+        root + path);
+    var witness = new StatusWitness();
+    client.Endpoint.EndpointBehaviors.Add(witness);
+    return (client, witness);
 }
 
 async Task Case(string name, Func<Task> body)
@@ -279,4 +367,36 @@ internal static class Ns
 
     public static XNamespace Soap(int v) =>
         v == 11 ? "http://schemas.xmlsoap.org/soap/envelope/" : "http://www.w3.org/2003/05/soap-envelope";
+}
+
+// The HTTP status the generated client got, for the replies it accepts as SOAP at all.
+internal sealed class StatusWitness : IEndpointBehavior, IClientMessageInspector
+{
+    public int Status { get; private set; }
+
+    public void AddBindingParameters(ServiceEndpoint endpoint, BindingParameterCollection bindingParameters)
+    {
+    }
+
+    public void ApplyClientBehavior(ServiceEndpoint endpoint, ClientRuntime clientRuntime) =>
+        clientRuntime.ClientMessageInspectors.Add(this);
+
+    public void ApplyDispatchBehavior(ServiceEndpoint endpoint, EndpointDispatcher endpointDispatcher)
+    {
+    }
+
+    public void Validate(ServiceEndpoint endpoint)
+    {
+    }
+
+    public object? BeforeSendRequest(ref Message request, IClientChannel channel) => null;
+
+    public void AfterReceiveReply(ref Message reply, object? correlationState)
+    {
+        if (reply.Properties.TryGetValue(HttpResponseMessageProperty.Name, out var value)
+            && value is HttpResponseMessageProperty http)
+        {
+            Status = (int)http.StatusCode;
+        }
+    }
 }
