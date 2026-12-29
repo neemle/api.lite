@@ -1,0 +1,41 @@
+name: apil218-mutants
+
+on:
+  push:
+    branches:
+      - apilite-apil218-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    name: the gate builder and its mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FILTER: "FullyQualifiedName~GateQuestions|FullyQualifiedName~Golden|FullyQualifiedName~ModelHook|FullyQualifiedName~PermissionDenial"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Control, no mutant (must be green)
+        run: bash .github/mutants/run.sh
+      - name: M1 the parent hop skipped (must be red)
+        if: always()
+        run: bash .github/mutants/run.sh m1-parent-hop-skipped
+      - name: M2a the facts stamp before the gate question (must be red)
+        if: always()
+        run: bash .github/mutants/run.sh m2a-stamp-before-question
+      - name: M2b the facts stamp after the parent question (must be red)
+        if: always()
+        run: bash .github/mutants/run.sh m2b-stamp-after-parents
+      - name: M3 the denial audit not awaited (must be red)
+        if: always()
+        run: bash .github/mutants/run.sh m3-audit-not-awaited
+      - name: M4 the audit filed with another id (must be red)
+        if: always()
+        run: bash .github/mutants/run.sh m4-audit-other-id
+      - name: M5 the permission before the gates (must be red)
+        if: always()
+        run: bash .github/mutants/run.sh m5-permission-first

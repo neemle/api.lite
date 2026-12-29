@@ -1,0 +1,13 @@
+diff --git a/src/Neemle.ApiLite.Generator/GateQuestions.cs b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+index 3b8236c4..cd8280d9 100644
+--- a/src/Neemle.ApiLite.Generator/GateQuestions.cs
++++ b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+@@ -41,7 +41,7 @@ internal static class GateQuestions
+ 
+     internal static CsStatement[] Denied(ModelHookPlan? plan, Denial? denial, GateSource source, Refusal refusal) =>
+         plan is not null && denial is not null
+-            ? [Cs.Statement(Audit(plan.Audit!, denial, plan, source).Await()), .. refusal()]
++            ? [Cs.Statement(Audit(plan.Audit!, denial, plan, source)), .. refusal()]
+             : refusal();
+ 
+     internal static CsExpression Audit(AuditDeclaration audit, Denial denial, ModelHookPlan? plan, GateSource source) =>

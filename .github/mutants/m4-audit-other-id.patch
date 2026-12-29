@@ -1,0 +1,13 @@
+diff --git a/src/Neemle.ApiLite.Generator/GateQuestions.cs b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+index 3b8236c4..e176d3d9 100644
+--- a/src/Neemle.ApiLite.Generator/GateQuestions.cs
++++ b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+@@ -49,7 +49,7 @@ internal static class GateQuestions
+         {
+             AuditParameterKind.Actor => source.Caller.Actor,
+             AuditParameterKind.EntityType => denial.EntityType,
+-            AuditParameterKind.EntityId => denial.EntityId,
++            AuditParameterKind.EntityId => plan is null ? denial.EntityId : IdAt(plan, 0, source),
+             AuditParameterKind.Attempted => denial.Attempted,
+             _ => ModelId(plan, p, source),
+         }).ToArray());

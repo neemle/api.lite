@@ -1,0 +1,13 @@
+diff --git a/src/Neemle.ApiLite.Generator/GateQuestions.cs b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+index 3b8236c4..7a7bfe55 100644
+--- a/src/Neemle.ApiLite.Generator/GateQuestions.cs
++++ b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+@@ -24,7 +24,7 @@ internal static class GateQuestions
+         if (plan.Question is not null || plan.Chain.Count > 1) yield return Resolved(own, source);
+         if (plan.Question is { } question) yield return Unless(Answer(plan, question, source), refusal());
+         if (plan.Facts is { } facts) yield return Stamp(source.Facts(facts), own, IdAt(plan, 0, source));
+-        for (var step = 1; step < plan.Chain.Count; step++)
++        for (var step = 1; step < 1; step++)
+             foreach (var statement in Hop(plan, step, source, refusal)) yield return statement;
+     }
+ 

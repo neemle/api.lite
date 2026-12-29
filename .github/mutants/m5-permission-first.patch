@@ -1,0 +1,13 @@
+diff --git a/src/Neemle.ApiLite.Generator/GateQuestions.cs b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+index 3b8236c4..5c9ef982 100644
+--- a/src/Neemle.ApiLite.Generator/GateQuestions.cs
++++ b/src/Neemle.ApiLite.Generator/GateQuestions.cs
+@@ -16,7 +16,7 @@ internal static class GateQuestions
+ 
+     internal static IEnumerable<CsStatement> InOrder(
+         IEnumerable<CsStatement> gates, IEnumerable<CsStatement> stage, IEnumerable<CsStatement> permission) =>
+-        gates.Concat(stage).Concat(permission);
++        permission.Concat(stage).Concat(gates);
+ 
+     internal static IEnumerable<CsStatement> Gate(ModelHookPlan plan, GateSource source, Refusal refusal)
+     {
