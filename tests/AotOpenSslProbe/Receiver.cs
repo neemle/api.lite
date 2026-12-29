@@ -26,7 +26,7 @@ using var issued = request.Create(authority, now.AddHours(-12), now.AddHours(12)
 using var certificate = X509CertificateLoader.LoadPkcs12(issued.CopyWithPrivateKey(key).Export(X509ContentType.Pfx), null);
 File.WriteAllText("/certs/ca.pem", authority.ExportCertificatePem());
 
-var builder = WebApplication.CreateBuilder();
+var builder = WebApplication.CreateSlimBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenAnyIP(8443, listen => listen.UseHttps(certificate)));
 var app = builder.Build();
