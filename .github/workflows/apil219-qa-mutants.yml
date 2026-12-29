@@ -1,0 +1,25 @@
+name: apil219-qa-mutants
+
+# THROWAWAY (APIL-219 QA), never merged.
+on:
+  push:
+    branches:
+      - apil219-qa-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: QA probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: qa-kit }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: pristine, ref: eba2fefbfc6b416d525c9f11f108edd06b7d54c3 }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: mut, ref: eba2fefbfc6b416d525c9f11f108edd06b7d54c3 }
+      - name: Control and probes
+        run: bash qa-kit/qa/run.sh pristine mut
