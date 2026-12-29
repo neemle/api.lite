@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -22,7 +23,7 @@ internal sealed class ProgressRig : IAsyncDisposable
         this.host = host;
         this.ended = ended;
         Time = time;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = Detector };
+        client = host.Client(Detector);
     }
 
     internal ManualTimeProvider Time { get; }

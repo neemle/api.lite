@@ -59,8 +59,7 @@ internal static class DemoBuild
     {
         var run = Generate(Files.Select(f => (f, Source(f))));
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         var registration = Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == AssemblyName);
         return new Built(Generated(run), run.Diagnostics, assembly, registration);
     }

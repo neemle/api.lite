@@ -242,9 +242,7 @@ public sealed class ValidationToolParameterTests
 
     private static MetadataReference Image(Compilation library)
     {
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(library);
     }
 
     private static CSharpCompilation Consumer(string source, MetadataReference library) =>

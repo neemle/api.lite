@@ -41,22 +41,15 @@ public sealed class SecGeneratedStartupTests
     private static readonly Lazy<Assembly> Built = new(() =>
     {
         var name = "SecGenStart" + Guid.NewGuid().ToString("N");
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(
-                name,
-                Source.Replace(
-                    "namespace SecGenStart;",
-                    TenantDeclarations.Access + TenantDeclarations.DenialAudit + "namespace SecGenStart;",
-                    StringComparison.Ordinal),
-                references, uniqueName: false),
+        var run = GeneratedFixture.Generate(
+            name,
+            Source.Replace(
+                "namespace SecGenStart;",
+                TenantDeclarations.Access + TenantDeclarations.DenialAudit + "namespace SecGenStart;",
+                StringComparison.Ordinal),
             new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
         Registration = run.Text(RegistrationGenerator.Hint);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 

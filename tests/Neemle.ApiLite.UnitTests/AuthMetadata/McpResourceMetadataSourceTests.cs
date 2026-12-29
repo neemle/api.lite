@@ -42,8 +42,7 @@ public sealed class McpResourceMetadataSourceTests
     private static string Read(string file) => File.ReadAllText(LibraryTree.Path(file.Split('/')));
 
     private static string[] Sources(string folder) =>
-        [.. Directory.EnumerateFiles(Path.Combine(LibraryTree.Root, folder), "*.cs", SearchOption.AllDirectories)
+        [.. LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, folder))
             .Select(file => Path.GetRelativePath(LibraryTree.Root, file).Replace('\\', '/'))
-            .Where(file => !file.Contains("/bin/") && !file.Contains("/obj/"))
             .Order(StringComparer.Ordinal)];
 }

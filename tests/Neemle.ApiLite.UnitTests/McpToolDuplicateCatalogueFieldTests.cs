@@ -12,7 +12,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpToolDuplicateCatalogueFieldTests
 {
-    private const string Record = "private sealed record Arg(string Name, string Type, bool Required);\n";
+    private const string Record = McpHostSource.ArgBare;
 
     private const string Field =
         "private static readonly (string Name, string Desc, Arg[] Args)[] Tools =\n"

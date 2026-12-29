@@ -180,10 +180,7 @@ public sealed class TenantFreePermissionDiagnosticTests
             [CSharpSyntaxTree.ParseText(Metadata(manifest) + "namespace AuthorityCarrier { public static class Anchor { } }")],
             GeneratorCompileHarness.FrameworkReferences(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var stream = new MemoryStream();
-        var emit = compilation.Emit(stream);
-        Assert.True(emit.Success, string.Join(" | ", emit.Diagnostics.Select(d => d.ToString())));
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static readonly MetadataReference[] References =

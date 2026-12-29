@@ -101,9 +101,9 @@ public sealed class ValidationNestedCollectionBodyTests
         return text.Append("]}").ToString();
     }
 
-    private static int Calls() => (int)Rest.Value.GetType("Probe.Seen")!.GetField("Calls")!.GetValue(null)!;
+    private static int Calls() => Rest.Value.RunCount("Probe.Seen");
 
-    private static void Reset() => Rest.Value.GetType("Probe.Seen")!.GetField("Calls")!.SetValue(null, 0);
+    private static void Reset() => Rest.Value.ResetRunCount("Probe.Seen");
 
     [Fact(DisplayName = "[SEC][UC-025] a hundred thousand valid elements are accepted and each is checked once")]
     public async Task A_huge_valid_body_is_accepted()

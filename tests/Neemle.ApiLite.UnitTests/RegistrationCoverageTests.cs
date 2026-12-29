@@ -155,14 +155,12 @@ public sealed class RegistrationCoverageTests
     [Fact(DisplayName = "a host is not registered when the tool marker is defined twice and so names no type")]
     public void A_twice_defined_marker_finds_no_tool()
     {
-        using var stream = new MemoryStream();
         var twin = GeneratorCompileHarness.Compile(
             "Twin", "namespace Neemle.ApiLite { public sealed class McpToolAttribute : System.Attribute { } }",
             GeneratorCompileHarness.PlatformReferences());
-        Assert.True(twin.Emit(stream).Success);
         var compilation = GeneratorCompileHarness.Compile(
             "Twice", "using Neemle.ApiLite;\n" + Tools + "\n[McpToolHost] public partial class Host : McpHost;",
-            [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(twin)]);
         Assert.Null(compilation.GetTypeByMetadataName("Neemle.ApiLite.McpToolAttribute"));
 
         var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());

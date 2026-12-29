@@ -219,8 +219,7 @@ public sealed class BoundaryDocumentTests
             """\"provenance\":{\"type\":[\"object\",\"string\",\"null\"],\"description\":\"who wrote it\"}""",
             run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
 
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         var host = Activator.CreateInstance(assembly.GetType("Stamped.StampMcp")!)!;
         var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         using var args = JsonDocument.Parse("{}");

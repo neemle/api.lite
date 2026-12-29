@@ -66,9 +66,7 @@ public sealed class PrivateHidingValidationAttackTests
         Assert.Contains("GeneratedValidation.Validate(",
             run.Text("ApiLite.Endpoints.g.cs"));
 
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(
-            assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
 
         using var services = EndpointRuntimeHarness.BaseServices(null)
             .BuildServiceProvider();

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -34,7 +35,7 @@ public sealed class McpResourceUrlStartedHostTests
             o.McpPath = mcpPath;
             o.Auth.Mcp.Use(Provider("oauth2"));
         });
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
         using var content = new StringContent(Initialize, Encoding.UTF8, "application/json");
 
         using var response = await client.PostAsync(mcpPath, content);
@@ -113,30 +114,11 @@ public sealed class McpResourceUrlStartedHostTests
             }),
             MapWithOneMcpHost);
 
-    private static void MapWithOneMcpHost(WebApplication app)
+    private static void MapWithOneMcpHost(WebApplication app) => RegistryAlone.Run((_, hosts) =>
     {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
-        {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
-            hosts.Add(new ApiLiteMcpHostRegistration("apil158", nameof(EmptyHost), _ => new EmptyHost()));
-            try { app.MapApiLite(); }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
-    }
+        hosts.Add(new ApiLiteMcpHostRegistration("apil158", nameof(EmptyHost), _ => new EmptyHost()));
+        return app.MapApiLite();
+    });
 
     private static DescribedProvider Provider(string kind) => new(kind switch
     {
@@ -149,17 +131,7 @@ public sealed class McpResourceUrlStartedHostTests
             ResourceMetadata = new ResourceMetadata(),
         },
         _ => new AuthSchemeDescriptor("only", OpenApiSecuritySchemeObject.Http("bearer")),
-    });
+    }, AuthResult.Anonymous());
 
     private sealed class EmptyHost : McpHost;
-
-    private sealed class DescribedProvider(AuthSchemeDescriptor descriptor) : IAuthenticationProvider
-    {
-        public string Name => "only";
-
-        public AuthSchemeDescriptor Descriptor => descriptor;
-
-        public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken) =>
-            Task.FromResult(AuthResult.Anonymous());
-    }
 }

@@ -90,12 +90,17 @@ internal static class GeneratorCompileHarness
             .Select(a => (MetadataReference)TestMetadataCache.FromFile(a.Location))
     ];
 
-    public static MetadataReference ImageReference(CSharpCompilation library)
+    // The bytes of a compilation that must emit; a failure names why and the diagnostics.
+    public static byte[] Image(Compilation library, string why = "")
     {
         using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        var emit = library.Emit(stream);
+        Assert.True(emit.Success, why + string.Join(" | ", emit.Diagnostics.Select(d => d.ToString())));
+        return stream.ToArray();
     }
+
+    public static MetadataReference ImageReference(Compilation library, string why = "") =>
+        MetadataReference.CreateFromImage(Image(library, why));
 
     public static string Flat(string generated) => System.Text.RegularExpressions.Regex.Replace(generated, @"\s+", " ");
 

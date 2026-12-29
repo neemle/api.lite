@@ -50,10 +50,7 @@ public sealed class OperationIncrementalityTests
         bool openApi, string step, CSharpCompilation first, CSharpCompilation second)
     {
         IIncrementalGenerator generator = openApi ? new OpenApiGenerator() : new ApiGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { generator.AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(generator, BuildProperties.None);
 
         driver = driver.RunGenerators(first);
         driver = driver.RunGenerators(second);

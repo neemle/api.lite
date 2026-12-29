@@ -14,8 +14,7 @@ public sealed class DuplicateEventParameterTests(SweepHost sweep)
         var request = SweepHost.Request(HttpMethod.Post, "/mcp", SweepHost.Utf8(ModernMeta.Complete(body)));
         request.Headers.Add(SecHeaderAuthenticator.Header, SweepHost.User);
         request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
-        request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-        request.Headers.Add("Mcp-Method", "events/list");
+        request.Headers.AddModern("events/list");
 
         var answer = await (await sweep.Mcp()).Send(request);
 

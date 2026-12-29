@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -131,14 +132,7 @@ public sealed class SecMcpGeneratedHostTests
         [McpToolHost]
         public partial class SecMcpHost : McpHost
         {
-            protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
-
-            protected override IReadOnlyDictionary<string, string> OutputSchemas => GeneratedOutputSchemas();
-
-            protected override Task<string>? Dispatch(
-                string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
-                System.Text.Json.JsonElement arguments) =>
-                GeneratedTool(name, services, caller, id, userId, arguments);
+        """ + McpHostSource.DerivedSchemaHost + """
         }
         """;
 
@@ -148,8 +142,7 @@ public sealed class SecMcpGeneratedHostTests
             GeneratorCompileHarness.Compile("SecMcp", Source, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator(), new McpToolGenerator(), new JsonCodecGenerator(), new ValidationGenerator());
         AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 
@@ -371,8 +364,7 @@ public sealed class SecMcpGeneratedHostTests
         if (wired)
             foreach (var access in new[] { "SecMcp.ScopeAccess", "SecMcp.ParcelAccess" })
                 registered.AddSingleton(Built.Value.GetType(access)!);
-        var request = "{\"jsonrpc\":\"2.0\",\"id\":" + rpcId + ",\"method\":\"tools/call\",\"params\":{\"name\":\""
-            + tool + "\",\"arguments\":" + arguments + "}}";
+        var request = McpCallBody.WithId(rpcId, tool, arguments);
         using var doc = JsonDocument.Parse(request);
         var answered = await host.AnswerAsync(
             "tools/call", doc.RootElement, rpcId, new McpCaller(Caller.ToString()), registered.BuildServiceProvider(),

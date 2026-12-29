@@ -239,8 +239,7 @@ public sealed class McpToolRefusalMatrixTests
         Assert.Contains(sentence, reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    private const string ArgRecord =
-        "private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);\n";
+    private const string ArgRecord = McpHostSource.ArgHinted;
 
     private const string Typed = "private static readonly (string Name, string Desc, Arg[] Args)[] Tools =\n";
 

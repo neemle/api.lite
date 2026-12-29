@@ -342,7 +342,7 @@ public sealed class ModelHookEmitTests
         return Normalized(registration);
     }
 
-    private static string Normalized(string text) => string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string Normalized(string text) => GeneratorCompileHarness.Flat(text).Trim();
 
     [Fact(DisplayName = "registration requires the declared services of the models the routes carry, and the "
                         + "authorizer only where no root method answers the permission")]

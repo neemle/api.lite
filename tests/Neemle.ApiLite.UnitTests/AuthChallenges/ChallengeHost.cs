@@ -40,8 +40,7 @@ internal static class ChallengeHost
         {
             if (surface == Mcp && era == ModernEra)
             {
-                context.Request.Headers[VersionHeader] = Modern;
-                context.Request.Headers[MethodHeader] = "tools/list";
+                context.Request.Headers.SetModern("tools/list", Modern);
             }
 
             prepare?.Invoke(context);

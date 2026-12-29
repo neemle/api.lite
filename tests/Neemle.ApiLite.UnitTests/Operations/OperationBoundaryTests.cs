@@ -57,7 +57,7 @@ public sealed class OperationBoundaryTests
     public void Attribute_names_stay_where_they_are_listed()
     {
         var root = Path.Combine(LibraryTree.Root, "src", "Neemle.ApiLite.Generator");
-        var found = Sources(root)
+        var found = LibraryTree.SourceFiles(root)
             .Select(file => (File: Path.GetRelativePath(root, file).Replace('\\', '/'),
                 Names: Named(File.ReadAllText(file))))
             .Where(x => x.Names.Length > 0)
@@ -94,11 +94,6 @@ public sealed class OperationBoundaryTests
     [InlineData("class P { string A = \"add [Authorize] to the action\"; }", "")]
     public void Every_spelling_of_an_attribute_is_seen(string code, string names) =>
         Assert.Equal(names, Named(code));
-
-    private static IEnumerable<string> Sources(string root) =>
-        Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !Path.GetRelativePath(root, file).Split(Path.DirectorySeparatorChar)
-                .Any(part => part is "bin" or "obj"));
 
     private static string Named(string code)
     {

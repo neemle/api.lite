@@ -148,11 +148,9 @@ public sealed class JsonCodecRootsTests
 
     private static CSharpCompilation WithLibrary(string source)
     {
-        using var stream = new MemoryStream();
-        Assert.True(Compile(Library).Emit(stream).Success);
         return GeneratorCompileHarness.Compile(
             "Consumer", source,
-            [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(Compile(Library))]);
     }
 
     private static string[] Names(CSharpCompilation compilation) =>

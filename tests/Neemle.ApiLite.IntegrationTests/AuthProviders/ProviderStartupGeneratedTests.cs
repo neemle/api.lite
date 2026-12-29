@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -37,43 +38,13 @@ public sealed class ProviderStartupGeneratedTests
     private static readonly Lazy<ApiLiteModule> Built = new(() =>
     {
         var name = "ProviderStartGen" + Guid.NewGuid().ToString("N");
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
-            new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var run = GeneratedFixture.Generate(
+            name, Source, new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
+        var assembly = GeneratedFixture.Load(run);
         return ApiLiteRegistry.Modules.Single(m => m.Assembly == name);
     });
 
-    private static void Isolated(Action action)
-    {
-        var module = Built.Value;
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
-        {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
-            modules.Add(module);
-            try { action(); }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
-    }
+    private static void Isolated(Action action) => RegistryAlone.With(Built.Value, action);
 
     private static CollectingBuilder Host(Action<ApiLiteOptions> options, bool authenticator = false)
     {

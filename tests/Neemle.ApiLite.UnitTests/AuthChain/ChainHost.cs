@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -165,10 +166,8 @@ internal sealed class ChainHost
 
     private async Task<bool> Authenticated(HttpContext ctx)
     {
-        RanAs = ctx.RequestServices.GetRequiredService<IAuthenticator>().Authenticate(ctx);
-        if (RanAs is not null) return true;
-        await ApiHelpers.Unauthorized().ExecuteAsync(ctx);
-        return false;
+        RanAs = await GuardedAction.Authenticate(ctx);
+        return RanAs is not null;
     }
 
     private async Task Run(HttpContext ctx)

@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using static Neemle.ApiLite.McpRequestParams;
 
 namespace Neemle.ApiLite;
 
@@ -61,7 +62,4 @@ internal sealed class McpEraPeek : IDisposable
     internal void ThrowIfReadFailed() => readFailure?.Throw();
 
     public void Dispose() => Document?.Dispose();
-
-    private static JsonElement? Member(JsonElement? parent, string name) =>
-        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child) ? child : null;
 }

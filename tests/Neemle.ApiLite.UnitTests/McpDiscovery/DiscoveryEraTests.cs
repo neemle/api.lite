@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -83,7 +84,7 @@ public sealed class DiscoveryEraTests
                 ApiLiteRegistry.RegisterMcpHost(Fixture);
                 app.MapApiLite();
             }));
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
 
         var refused = await PostAsync(client, method, user: null);
         var accepted = await PostAsync(client, method, "44444444-4444-4444-4444-444444444444");
@@ -101,8 +102,7 @@ public sealed class DiscoveryEraTests
                 ModernMeta.Complete($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}"""), Encoding.UTF8,
                 "application/json"),
         };
-        request.Headers.Add("MCP-Protocol-Version", DiscoveryRig.ModernVersion);
-        request.Headers.Add("Mcp-Method", method);
+        request.Headers.AddModern(method, DiscoveryRig.ModernVersion);
         if (user is not null) request.Headers.Add("X-Test-User", user);
         using var response = await client.SendAsync(request);
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());

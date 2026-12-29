@@ -74,9 +74,5 @@ public sealed class DelegationBoundaryTests
     }
 
     private static IEnumerable<string> Sources(string folder, params string[] patterns) =>
-        patterns.SelectMany(pattern => Directory.EnumerateFiles(
-                Path.Combine(LibraryTree.Root, folder), pattern, SearchOption.AllDirectories))
-            .Select(file => file.Replace('\\', '/'))
-            .Where(file => !file.Contains("/obj/", StringComparison.Ordinal)
-                && !file.Contains("/bin/", StringComparison.Ordinal));
+        patterns.SelectMany(pattern => LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, folder), pattern));
 }

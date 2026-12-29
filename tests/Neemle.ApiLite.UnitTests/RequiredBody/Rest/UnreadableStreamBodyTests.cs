@@ -68,8 +68,7 @@ public sealed class UnreadableStreamBodyTests
             GeneratorCompileHarness.Compile("Corrupt_" + mode, Source, GeneratorCompileHarness.PlatformReferences()),
             properties, new ApiGenerator(), new JsonCodecGenerator());
         EndpointRuntimeHarness.AssertNoErrors(mode, run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 

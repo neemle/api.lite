@@ -30,11 +30,7 @@ public sealed class StandDownReadWorkTests
             ["build_property.ApiLitePreCompile"] = "true",
         });
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new SeenMembersGenerator().AsSourceGenerator() },
-            optionsProvider: properties,
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new SeenMembersGenerator(), properties);
 
         driver = driver.RunGenerators(compilation);
         var cold = Rendered(driver);

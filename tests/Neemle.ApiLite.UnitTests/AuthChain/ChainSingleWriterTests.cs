@@ -62,7 +62,7 @@ public sealed class ChainSingleWriterTests
     [Fact(DisplayName = "[SEC][UC-033] [APIL-146 AC8] the presented credential and a provider's exception text appear in no 401 body, no header, no Items key or value and no log line")]
     public async Task Nothing_a_provider_or_a_request_carried_is_kept_or_written()
     {
-        var log = new Capture();
+        var log = new PatLogCapture(scopes: false);
         var host = ChainHost.Start(
             o => o.Auth.Rest.Use(new FakeAuthenticationProvider("a", FakeAuthStep.Throw(new InvalidOperationException(ExceptionText)))),
             mcp: false, configureServices: s => s.AddLogging(b => b.AddProvider(log)));
@@ -72,7 +72,7 @@ public sealed class ChainSingleWriterTests
         var seen = new StringBuilder(reply.Body);
         foreach (var header in reply.Context.Response.Headers) seen.Append(header.Key).Append(header.Value);
         foreach (var item in reply.Context.Items) seen.Append(item.Key).Append(item.Value);
-        seen.Append(log.Text);
+        seen.Append(log.Messages);
         Assert.Equal(401, reply.Status);
         Assert.Single(reply.Context.Items);
         Assert.DoesNotContain(Credential, seen.ToString(), StringComparison.Ordinal);
@@ -114,38 +114,6 @@ public sealed class ChainSingleWriterTests
     }
 
     private static string[] Runtime() =>
-        [.. Directory.EnumerateFiles(Path.Combine(LibraryTree.Root, "src", "Neemle.ApiLite.Runtime"), "*.cs", SearchOption.AllDirectories)
-            .Select(f => f.Replace('\\', '/'))
-            .Where(f => !f.Contains("/obj/", StringComparison.Ordinal) && !f.Contains("/bin/", StringComparison.Ordinal))];
-
-    private sealed class Capture : ILoggerProvider
-    {
-        private readonly StringBuilder text = new();
-
-        internal string Text
-        {
-            get
-            {
-                lock (text) return text.ToString();
-            }
-        }
-
-        public ILogger CreateLogger(string categoryName) => new Sink(this);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class Sink(Capture owner) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                lock (owner.text) owner.text.AppendLine(formatter(state, exception) + exception);
-            }
-        }
-    }
+        [.. LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, "src", "Neemle.ApiLite.Runtime"))
+            .Select(f => f.Replace('\\', '/'))];
 }

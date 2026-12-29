@@ -76,7 +76,7 @@ public sealed class McpBodyValidationGapTests
                     Task.CompletedTask;
                 public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
+        """ + McpHostSource.Arg + """
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                     { ("other.tool", "x", [new Arg("id", "string", true)]) };
             }

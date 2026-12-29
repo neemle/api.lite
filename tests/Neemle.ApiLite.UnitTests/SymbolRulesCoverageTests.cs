@@ -149,11 +149,9 @@ public sealed class SymbolRulesCoverageTests
     [InlineData("ProtectedInternal", false)]
     public void A_getter_of_another_assembly(string property, bool reachable)
     {
-        using var stream = new MemoryStream();
-        Assert.True(Compiled.Value.Emit(stream).Success);
         var consumer = GeneratorCompileHarness.Compile(
             "Consumer", "public class C { }",
-            [.. GeneratorCompileHarness.PlatformReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
+            [.. GeneratorCompileHarness.PlatformReferences(), GeneratorCompileHarness.ImageReference(Compiled.Value)]);
         var type = consumer.GetTypeByMetadataName("S.Getters")!;
 
         Assert.Equal(

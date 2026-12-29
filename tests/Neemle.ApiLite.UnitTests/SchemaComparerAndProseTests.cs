@@ -55,9 +55,7 @@ public sealed class SchemaComparerAndProseTests
 
         public MetadataReference Reference()
         {
-            using var stream = new MemoryStream();
-            Assert.True(compilation.Emit(stream).Success);
-            return MetadataReference.CreateFromImage(stream.ToArray());
+            return GeneratorCompileHarness.ImageReference(compilation);
         }
     }
 

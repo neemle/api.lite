@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -391,10 +392,7 @@ internal static class McpSecurityHarness
             services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
         var provider = services.BuildServiceProvider();
 
-        using var request = JsonDocument.Parse(
-            $$$"""
-            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-            """);
+        using var request = JsonDocument.Parse(McpCallBody.Of(tool, arguments));
         var wire = built.Registration.Create(provider)
             .AnswerAsync(
                 "tools/call", request.RootElement.Clone(), "2", new McpCaller(caller), provider, new ApiLiteOptions())
@@ -421,8 +419,7 @@ internal static class McpSecurityHarness
         if (!loaded) return new Built(null!, null!, tools, registrationText, [.. run.Diagnostics]);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         var registration = Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name);
         return new Built(assembly, registration, tools, registrationText, [.. run.Diagnostics]);
     }

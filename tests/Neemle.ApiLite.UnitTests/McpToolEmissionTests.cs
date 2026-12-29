@@ -181,8 +181,7 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a catalogue written with array expressions of either spelling is read as a collection")]
     public void An_array_catalogue_is_read()
     {
-        const string Tools = """
-            private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
+        const string Tools = McpHostSource.ArgHinted + """
             private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
             {
                 ("one.tool", "d", new[] { new Arg("id", "string", true) }),

@@ -11,7 +11,7 @@ public sealed class EraRouterTests
 {
     private const string Version = "MCP-Protocol-Version";
     private const string Modern = "2026-07-28";
-    private const string ToolsList = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}""";
+    private const string ToolsList = WireText.ToolsList;
 
     [Fact(DisplayName = "[APIL-82] the default era of a host is Both; APIL-104 (B8) flipped it from Legacy")]
     public void The_default_era_is_both()

@@ -23,7 +23,7 @@ public sealed class ChallengeHttpTests
         AuthSchemeDescriptor descriptor, AuthResult answer, HttpRequestMessage request)
     {
         await using var host = await MetadataHost.StartMapped(
-            o => o.Auth.Use(new MetadataHost.Described(descriptor, answer)),
+            o => o.Auth.Use(new DescribedProvider(descriptor, answer)),
             app =>
             {
                 ApiLiteRegistry.Register(new ApiLiteModule(
@@ -48,8 +48,7 @@ public sealed class ChallengeHttpTests
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "presented");
         if (era == Legacy) return request;
         request.Content = new StringContent(ModernMeta.Complete(WireText.ToolsList), Encoding.UTF8, "application/json");
-        request.Headers.Add(McpJsonRpc.ProtocolVersionHeader, McpJsonRpc.ModernProtocolVersion);
-        request.Headers.Add(McpRequestHeaderChecks.MethodHeader, "tools/list");
+        request.Headers.AddModern("tools/list", McpJsonRpc.ModernProtocolVersion);
         return request;
     }
 

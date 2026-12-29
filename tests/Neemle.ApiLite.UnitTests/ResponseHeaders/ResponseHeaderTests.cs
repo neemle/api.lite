@@ -70,7 +70,7 @@ public sealed class ResponseHeaderTests
 
     private static async Task<HttpResponseMessage> Send(LoopbackMcpHost host, HttpRequestMessage request)
     {
-        using var client = new HttpClient { BaseAddress = host.BaseAddress };
+        using var client = host.Client(100);
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
     }
 

@@ -48,8 +48,7 @@ public sealed class McpSweepTests(SweepHost sweep)
         request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
         if (method is not null)
         {
-            request.Headers.Add("MCP-Protocol-Version", Modern);
-            request.Headers.Add("Mcp-Method", method);
+            request.Headers.AddModern(method, Modern);
         }
 
         if (name is not null) request.Headers.Add("Mcp-Name", name);

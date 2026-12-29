@@ -48,9 +48,7 @@ public sealed class ValidationCheckEmitReferencedTests
         var references = GeneratorCompileHarness.PlatformReferences();
         var library = GeneratorCompileHarness.Compile(
             "EmitLib_" + Guid.NewGuid().ToString("N"), Library, references, uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        var image = stream.ToArray();
+        var image = GeneratorCompileHarness.Image(library);
         var consumer = GeneratorCompileHarness.Compile(
             "EmitUse_" + Guid.NewGuid().ToString("N"), Consumer,
             [.. references, MetadataReference.CreateFromImage(image)]);
@@ -77,7 +75,7 @@ public sealed class ValidationCheckEmitReferencedTests
     }
 
     private static int Calls() =>
-        (int)Both.Value.Library.GetType("Lib.Rules")!.GetField("Calls")!.GetValue(null)!;
+        Both.Value.Library.RunCount("Lib.Rules");
 
     [Fact(DisplayName = "[UC-025] [SEC][UC-028] a rule written in a referenced assembly on a member the heir inherits "
                         + "is called on the holder of that assembly, in declaration order, one call each")]

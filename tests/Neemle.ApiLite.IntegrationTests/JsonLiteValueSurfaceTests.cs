@@ -77,8 +77,7 @@ public sealed class JsonLiteValueSurfaceTests
     {
         var run = Generate();
         EndpointRuntimeHarness.AssertNoErrors("anything", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 
@@ -152,14 +151,7 @@ public sealed class JsonLiteValueSurfaceTests
     [Fact(DisplayName = "a REST body of type JsonLiteValue is read whole and the OK value written back byte for byte, and OpenAPI gives it the empty schema")]
     public async Task The_rest_body_is_any_json()
     {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Built.Value, "/api/v1/anything/echo", sp, 2);
-        var answer = await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("""{"n":1e3,"s":"é"}"""));
-        });
+        var answer = await RestJsonLite.Post(Built.Value, "/api/v1/anything/echo", """{"n":1e3,"s":"é"}""", 2);
         Assert.Equal(200, answer.StatusCode);
         Assert.StartsWith("""{"value":{"n":1e3,"s":""", answer.Text, StringComparison.Ordinal);
 

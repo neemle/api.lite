@@ -50,7 +50,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     private static object Body(string type, string element, string container, object?[] items) =>
         New(Loaded.Value, type, ("Items", Items(Loaded.Value, container, element, items)));
 
-    private static FieldInfo Calls => Loaded.Value.GetType("Probe.Counter")!.GetField("Calls")!;
+    private static Type Counter => Loaded.Value.GetType("Probe.Counter")!;
 
     private static object Element(string element, string? name) => New(Loaded.Value, element, ("Name", name));
 
@@ -86,11 +86,11 @@ public sealed class ValidationNestedCollectionSecurityTests
     public void A_huge_valid_list_allocates_nothing_per_element(string type, string element, string container)
     {
         var body = Body(type, element, container, Okays(element));
-        Calls.SetValue(null, 0);
+        Counter.ResetRunCount();
 
         var (least, windows) = Allocated(body);
 
-        Assert.Equal((Warmups + windows) * Huge, (int)Calls.GetValue(null)!);
+        Assert.Equal((Warmups + windows) * Huge, Counter.RunCount());
         Assert.True(least < Ceiling, $"{type} allocated at least {least} bytes for {Huge} elements");
     }
 
@@ -100,12 +100,12 @@ public sealed class ValidationNestedCollectionSecurityTests
     {
         var items = Okays(element);
         items[0] = Element(element, "bad");
-        Calls.SetValue(null, 0);
+        Counter.ResetRunCount();
 
         var answer = One(Loaded.Value, Body(type, element, container, items));
 
         Assert.Equal(element == "Spot" ? "items[0].name is bad" : "Name is not valid", answer);
-        Assert.Equal(1, (int)Calls.GetValue(null)!);
+        Assert.Equal(1, Counter.RunCount());
     }
 
     [Theory(DisplayName = "[SEC][UC-025] a refused element in the middle of a hundred thousand ends the run at it")]
@@ -184,11 +184,11 @@ public sealed class ValidationNestedCollectionSecurityTests
     {
         var assembly = stj ? OnceStj.Value : OnceLite.Value;
         var seen = assembly.GetType("F.Seen")!;
-        seen.GetField("Calls")!.SetValue(null, 0);
+        seen.ResetRunCount();
         seen.GetField("Firsts")!.SetValue(null, 0);
         ((HashSet<string>)seen.GetField("Codes")!.GetValue(null)!).Clear();
         var (status, text) = await AuthOpenApiRuntime.Call(assembly, route, "POST", body);
-        return (status, text, (int)seen.GetField("Calls")!.GetValue(null)!);
+        return (status, text, seen.RunCount());
     }
 
     [Theory(DisplayName = "[SEC][UC-025] [APIL-110 AC11] a refused element is evaluated once, with its whole path, at "

@@ -60,10 +60,7 @@ internal static class AuthOpenApiFixtures
     internal static void ValidAndEveryOperationNames(
         string document, IEnumerable<(string Verb, string Path)> operations, params string[] names)
     {
-        var validation = OpenApiValidator.Validate(document);
-        Assert.Empty(validation.Errors);
-        foreach (var (verb, path) in operations)
-            Assert.Equal(names, validation.SecurityOf(verb, path).Select(r => Assert.Single(r.Schemes).Key));
+        OpenApiProtection.ValidAndEveryOperationNames(OpenApiValidator.Validate(document), operations, names);
     }
 
     internal static string Document(ApiLiteOptions options, string paths) =>

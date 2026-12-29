@@ -510,10 +510,7 @@ public sealed class ConfiguredMapSurfaceAgreementTests
             {
                 public ProbeHost() { }
 
-                public Task Audit(
-                    Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                public void Stamp(Guid tenantId, Guid scopeId) { }
+        """ + McpHostSource.StampedHost + """
             }
         }
         """;

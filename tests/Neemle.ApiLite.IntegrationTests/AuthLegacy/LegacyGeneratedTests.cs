@@ -52,19 +52,14 @@ public sealed class LegacyGeneratedTests
     private static readonly Lazy<(ApiLiteModule Module, Assembly Assembly)> Built = new(() =>
     {
         var name = "LegacyGen" + Guid.NewGuid().ToString("N");
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
-            new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var run = GeneratedFixture.Generate(
+            name, Source, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator(),
+            new OpenApiGenerator(), new RegistrationGenerator());
+        var assembly = GeneratedFixture.Load(run);
         return (ApiLiteRegistry.Modules.Single(m => m.Assembly == name), assembly);
     });
 
-    private static int Ran() => (int)Built.Value.Assembly.GetType("LegacyGen.Marker")!.GetField("Calls")!.GetValue(null)!;
+    private static int Ran() => Built.Value.Assembly.RunCount("LegacyGen.Marker");
 
     private sealed class Builder(IServiceProvider services) : IEndpointRouteBuilder
     {
@@ -94,7 +89,7 @@ public sealed class LegacyGeneratedTests
     {
         var module = Built.Value.Module;
         Builder? builder = null;
-        Isolated(module, () =>
+        RegistryAlone.With(module, () =>
         {
             var services = new ServiceCollection().AddLogging().AddRouting();
             if (first) services.AddSingleton(own);
@@ -106,34 +101,9 @@ public sealed class LegacyGeneratedTests
         return builder!;
     }
 
-    private static void Isolated(ApiLiteModule module, Action action)
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
-        {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
-            modules.Add(module);
-            try { action(); }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
-    }
-
     private static async Task<(int Status, string Body, string? Challenge)> Send(Builder builder, string route, string? token = null)
     {
-        Built.Value.Assembly.GetType("LegacyGen.Marker")!.GetField("Calls")!.SetValue(null, 0);
+        Built.Value.Assembly.ResetRunCount("LegacyGen.Marker");
         var endpoint = builder.Endpoints().Single(e => e.RoutePattern.RawText == route);
         var context = new DefaultHttpContext { RequestServices = builder.ServiceProvider };
         context.Request.Method = "GET";

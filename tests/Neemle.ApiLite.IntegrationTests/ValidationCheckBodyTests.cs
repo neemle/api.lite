@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -90,23 +91,18 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
         public async Task InitializeAsync()
         {
             var name = "CheckProbe" + Guid.NewGuid().ToString("N");
-            var references = GeneratorCompileHarness.PlatformReferencesWith(
-                new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                    .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-            var run = GeneratorCompileHarness.Run(
-                GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
+            var run = GeneratedFixture.Generate(
+                name, Source,
                 new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator(), new OpenApiGenerator(),
                 new McpToolGenerator(), new RegistrationGenerator());
-            AssertNoErrors("generator", run.Diagnostics);
-            Assembly = GeneratorCompileHarness.EmitAndLoad(run);
-            RuntimeHelpers.RunModuleConstructor(Assembly.ManifestModule.ModuleHandle);
+            Assembly = GeneratedFixture.Load(run);
             var module = ApiLiteRegistry.Modules.Single(m => m.Assembly == name);
             Registration = ApiLiteRegistry.McpHosts.Single(h => h.Assembly == name);
 
             host = await InProduction(() => LoopbackMcpHost.StartAsync(
                 services => services.AddApiLite(),
                 app => Isolated(module, Registration, () => app.MapApiLite())));
-            Client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
+            Client = host.Client();
         }
 
         public async Task DisposeAsync()
@@ -130,31 +126,14 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
             }
         }
 
-        private static void Isolated(ApiLiteModule module, ApiLiteMcpHostRegistration host, Action action)
-        {
-            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-            var registry = typeof(ApiLiteRegistry);
-            var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-            var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-            var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-            lock (gate)
+        private static void Isolated(ApiLiteModule module, ApiLiteMcpHostRegistration host, Action action) =>
+            RegistryAlone.Run((modules, hosts) =>
             {
-                var savedModules = modules.ToArray();
-                var savedHosts = hosts.ToArray();
-                modules.Clear();
-                hosts.Clear();
                 modules.Add(module);
                 hosts.Add(host);
-                try { action(); }
-                finally
-                {
-                    modules.Clear();
-                    modules.AddRange(savedModules);
-                    hosts.Clear();
-                    hosts.AddRange(savedHosts);
-                }
-            }
-        }
+                action();
+                return true;
+            });
     }
 
     private readonly Server server;
@@ -171,7 +150,7 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
         server.Assembly.GetType("CheckProbe." + type)!.GetField(field)!.SetValue(null, value);
 
     private int Count(string type, string field) =>
-        (int)server.Assembly.GetType("CheckProbe." + type)!.GetField(field)!.GetValue(null)!;
+        server.Assembly.RunCount("CheckProbe." + type, field);
 
     private sealed record Answer(int Status, string Body, string Headers, string? ContentType);
 
@@ -342,10 +321,7 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
     public async Task The_host_does_not_catch_the_exception()
     {
         using var document = JsonDocument.Parse(
-            """
-            {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"payload.create",
-            "arguments":{"name":"n","boom":"explode"}}}
-            """);
+            McpCallBody.WithId("7", "payload.create", """{"name":"n","boom":"explode"}"""));
         var host = server.Registration.Create(server.Services);
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => host.AnswerAsync(

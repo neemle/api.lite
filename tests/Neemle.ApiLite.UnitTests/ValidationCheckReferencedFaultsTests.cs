@@ -29,9 +29,7 @@ public sealed class ValidationCheckReferencedFaultsTests
         var library = GeneratorCompileHarness.Compile(
             "RefLib_" + Guid.NewGuid().ToString("N"), Library, GeneratorCompileHarness.PlatformReferences(),
             uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(library);
     }
 
     private static Diagnostic[] Run(string declarations)

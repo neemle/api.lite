@@ -411,18 +411,9 @@ public class McpRequiredAliasGroupTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
-                private static Arg Opt(string n, string? hint = null) => new(n, "string", false, hint);
-
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
+        """ + McpHostSource.PatOptionalTools + """
                     {REGISTERED}
-                    ("other.tool", "an entry so the register is never empty", [Opt("q", "what to search for")]),
-                };
+        """ + McpHostSource.OtherToolOptional + """
             }
         }
         """";

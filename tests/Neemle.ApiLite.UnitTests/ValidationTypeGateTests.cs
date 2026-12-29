@@ -62,15 +62,12 @@ public sealed class ValidationTypeGateTests
 
     private static CSharpCompilation Compile()
     {
-        using var image = new MemoryStream();
         var library = GeneratorCompileHarness.Compile(
             "ValidationTypeGateLibrary", Library, GeneratorCompileHarness.ShippedReferences());
-        var emitted = library.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         return GeneratorCompileHarness.Compile(
             "ValidationTypeGate_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Source, path: SourcePath)],
-            [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(image.ToArray())]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(library)]);
     }
 
     private static INamedTypeSymbol Type(Compilation compilation, string name) =>

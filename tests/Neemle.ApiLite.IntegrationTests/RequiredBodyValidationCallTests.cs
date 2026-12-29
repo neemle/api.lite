@@ -218,8 +218,7 @@ public sealed class RequiredBodyValidationCallTests
     {
         var run = Generate("jsonlite");
         EndpointRuntimeHarness.AssertNoErrors("jsonlite", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 
@@ -242,15 +241,7 @@ public sealed class RequiredBodyValidationCallTests
     [MemberData(nameof(Requests))]
     public async Task The_endpoint_enforces_the_required_property(string route, string json, int status, string expected)
     {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Built.Value, "/api/v1/items/" + route, sp, 5);
-
-        var answer = await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        });
+        var answer = await RestJsonLite.Post(Built.Value, "/api/v1/items/" + route, json, 5);
 
         Assert.Equal(status, answer.StatusCode);
         Assert.Equal(expected, answer.Text);

@@ -42,14 +42,7 @@ public sealed class SecProseInjectionTests
         [McpToolHost]
         public partial class NotesMcp : McpHost
         {
-            protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
-
-            protected override IReadOnlyDictionary<string, string> OutputSchemas => GeneratedOutputSchemas();
-
-            protected override Task<string>? Dispatch(
-                string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
-                System.Text.Json.JsonElement arguments) =>
-                GeneratedTool(name, services, caller, id, userId, arguments);
+        """ + McpHostSource.DerivedSchemaHost + """
         }
         """;
 
@@ -137,8 +130,7 @@ public sealed class SecProseInjectionTests
         var errors = run.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id + ": " + d.GetMessage()).ToArray();
         Assert.True(errors.Length == 0, string.Join(" | ", errors));
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 

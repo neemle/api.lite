@@ -204,7 +204,7 @@ public sealed class McpResourceUrlStartUpTests
         [.. routes.DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
             .Select(e => e.RoutePattern.RawText!)];
 
-    private static DescribedProvider Provider(string kind, string name = "only") => new(name, kind switch
+    private static DescribedProvider Provider(string kind, string name = "only") => new(kind switch
     {
         "oauth2" => new AuthSchemeDescriptor(name, OpenApiSecuritySchemeObject.OAuth2([new OAuthFlow(
             OAuthFlowKind.ClientCredentials, null, "https://as.example/token", new Dictionary<string, string>())])),
@@ -222,15 +222,5 @@ public sealed class McpResourceUrlStartUpTests
         "apiKey" => new AuthSchemeDescriptor(
             name, OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, "X-Key")),
         _ => new AuthSchemeDescriptor(name, OpenApiSecuritySchemeObject.Http("bearer")),
-    });
-
-    private sealed class DescribedProvider(string name, AuthSchemeDescriptor descriptor) : IAuthenticationProvider
-    {
-        public string Name => name;
-
-        public AuthSchemeDescriptor Descriptor => descriptor;
-
-        public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken) =>
-            Task.FromResult(AuthResult.Anonymous());
-    }
+    }, AuthResult.Anonymous());
 }

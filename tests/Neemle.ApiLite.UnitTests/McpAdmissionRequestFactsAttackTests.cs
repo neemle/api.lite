@@ -107,11 +107,7 @@ observedScope = Fact(facts, "ScopeId");
 return observedTenant != Tenant;
 };
 
-using var provider = new ServiceCollection()
-.AddSingleton<IAuthorizer, Authorizer>()
-.AddSingleton<DeclaredAccess>()
-.AddSingleton<DeclaredAudit>()
-.AddSingleton<IAdmissionStage, Stage>()
+using var provider = AddDeclared(new ServiceCollection())
 .AddSingleton<IHttpContextAccessor>(
 new HttpContextAccessor
 {

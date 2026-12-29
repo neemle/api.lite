@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
@@ -59,18 +58,10 @@ internal static class RestValueHost
         }
         """;
 
-    private static readonly Lazy<Assembly> Host = new(() =>
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("RestValues", Source, GeneratorCompileHarness.PlatformReferences()),
-            new ApiGenerator(), new JsonCodecGenerator());
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    });
+    private static readonly Lazy<Assembly> Host = new(() => RestJsonLite.Build(
+        "RestValues", Source, BuildProperties.None, new ApiGenerator(), new JsonCodecGenerator()));
 
-    private static int Times => (int)Host.Value.GetType("RestValues.Ran")!.GetField("Times")!.GetValue(null)!;
+    private static int Times => Host.Value.RunCount("RestValues.Ran", "Times");
 
     internal sealed record Answer(int Status, string Text, bool Ran);
 

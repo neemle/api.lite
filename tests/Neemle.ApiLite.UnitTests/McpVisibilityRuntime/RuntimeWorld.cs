@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -31,9 +32,7 @@ internal sealed class RuntimeWorld : IAsyncDisposable
     internal Task<string> CallAsync(McpHost host, string caller, string tool, string arguments = "{}") =>
         Answer(
             host, caller, "tools/call",
-            $$$"""
-            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-            """);
+            McpCallBody.Of(tool, arguments));
 
     internal async Task<string[]> NamesAsync(McpHost host, string caller) =>
         VisibilityCallers.NamesOf(await ListAsync(host, caller));

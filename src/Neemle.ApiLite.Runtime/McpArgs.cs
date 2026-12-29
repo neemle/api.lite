@@ -204,9 +204,9 @@ public static class McpArgs
             value = StrictNumeric<double>.Cleared;
             return true;
         }
-        if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var number) && double.IsFinite(number))
+        if (v.ValueKind == JsonValueKind.Number && McpArgumentValidation.Representable(v))
         {
-            value = StrictNumeric<double>.Of(number);
+            value = StrictNumeric<double>.Of(v.GetDouble());
             return true;
         }
         error = ClearableRefusal(name, "a finite JSON number", McpScalarReads.Sent(v));
@@ -468,8 +468,12 @@ public static class McpArgs
     }
 
     private static string NotAnArray(string path, JsonValueKind kind) =>
-        $"{path} must be an array of objects; got a {WireKind(kind)}. "
-        + "A single value is not accepted in its place: the argument names a LIST of records, and a bare "
+        NoArray(path, kind, "objects", "LIST of records");
+
+    // The refusal of a value that is no array, for a list of records and for a set.
+    internal static string NoArray(string name, JsonValueKind kind, string elements, string collection) =>
+        $"{name} must be an array of {elements}; got a {WireKind(kind)}. "
+        + $"A single value is not accepted in its place: the argument names a {collection}, and a bare "
         + "value would have to be guessed into one. Nothing was written.";
 
     private static string NotAnObject(string at, string path, JsonValueKind kind) =>

@@ -104,7 +104,7 @@ public sealed class ValidationCollectTests
 
     private static int Calls
     {
-        get => (int)Listed.Value.GetType("Collected.Flat")!.GetField("Calls")!.GetValue(null)!;
+        get => Listed.Value.RunCount("Collected.Flat");
         set => Listed.Value.GetType("Collected.Flat")!.GetField("Calls")!.SetValue(null, value);
     }
 

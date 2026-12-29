@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -69,8 +70,7 @@ public sealed class SecMcpProseGateHostTests
             GeneratorCompileHarness.Compile("SecGate", Source, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator(), new McpToolGenerator(), new JsonCodecGenerator());
         AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 
@@ -119,8 +119,7 @@ public sealed class SecMcpProseGateHostTests
     {
         SecProbe.Reset(Built.Value);
         var host = (McpHost)Activator.CreateInstance(Built.Value.GetType("SecGate.GateHost")!)!;
-        var request = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"note.add\","
-            + "\"arguments\":{\"content\":" + JsonSerializer.Serialize(text) + "}}}";
+        var request = McpCallBody.WithId("1", "note.add", "{\"content\":" + JsonSerializer.Serialize(text) + "}");
         using var doc = JsonDocument.Parse(request);
         var wire = await host.AnswerAsync(
             "tools/call", doc.RootElement, "1", new McpCaller(Guid.NewGuid().ToString()),

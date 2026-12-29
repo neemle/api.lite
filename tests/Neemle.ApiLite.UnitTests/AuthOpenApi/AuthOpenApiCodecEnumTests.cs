@@ -58,8 +58,7 @@ public sealed class AuthOpenApiCodecEnumTests
             "Codec", Source, GeneratorCompileHarness.PlatformReferences(), nullable: false);
         var run = GeneratorCompileHarness.Run(
             compilation, properties, new ApiGenerator(), new JsonCodecGenerator(), new OpenApiGenerator());
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 

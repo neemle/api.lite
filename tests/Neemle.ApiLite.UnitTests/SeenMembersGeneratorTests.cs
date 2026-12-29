@@ -209,10 +209,7 @@ public sealed class SeenMembersGeneratorTests
     public void The_manifest_step_is_incremental()
     {
         var compilation = Compile(Shapes + Controller);
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new ISourceGenerator[] { new SeenMembersGenerator().AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new SeenMembersGenerator(), BuildProperties.None);
 
         driver = driver.RunGenerators(compilation);
         Assert.All(Reasons(driver), r => Assert.Equal(IncrementalStepRunReason.New, r));

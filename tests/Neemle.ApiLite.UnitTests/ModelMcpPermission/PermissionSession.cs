@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -32,17 +33,13 @@ internal sealed class PermissionSession
 
     internal Dictionary<Guid, Guid?> ScopeTenants => (Dictionary<Guid, Guid?>)Log("ScopeTenants");
 
-    internal int Ran => (int)built.Assembly.GetType("Mm.Act")!.GetField("Ran")!.GetValue(null)!;
+    internal int Ran => built.Assembly.RunCount("Mm.Act", "Ran");
 
     internal void SetLog(string field, object? value) => Type("PmLog").GetField(field)!.SetValue(null, value);
 
     internal McpSecurityHarness.Answer Call(string tool, string arguments)
     {
-        using var request = JsonDocument.Parse(
-            $$$"""
-            {"jsonrpc":"2.0","id":2,"method":"tools/call",
-            "params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-            """);
+        using var request = JsonDocument.Parse(McpCallBody.Of(tool, arguments));
         var wire = built.Registration.Create(provider)
             .AnswerAsync(
                 "tools/call", request.RootElement.Clone(), "2", new McpCaller(Caller.ToString()), provider,

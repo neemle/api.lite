@@ -40,10 +40,7 @@ public sealed class ValidationTemplateDiagnosticTests
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationTemplateLibrary", Header.Replace("namespace Probe;", "namespace Lib;") + declarations,
             GeneratorCompileHarness.ShippedReferences());
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static int LineOf(GeneratorCompileHarness.Outcome run, string marker) =>

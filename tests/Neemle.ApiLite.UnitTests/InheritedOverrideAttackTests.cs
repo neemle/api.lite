@@ -26,10 +26,6 @@ public sealed class InheritedOverrideAttackTests
         var library = GeneratorCompileHarness.Compile(
             "OverrideContracts", librarySource, references);
 
-        using var image = new MemoryStream();
-        var emit = library.Emit(image);
-        Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
-
         const string hostSource = """
             using Contracts;
 
@@ -44,7 +40,7 @@ public sealed class InheritedOverrideAttackTests
         var host = GeneratorCompileHarness.Compile(
             "OverrideHost",
             [GeneratorCompileHarness.Parse(hostSource, path: "/proj/Request.cs")],
-            [.. references, MetadataReference.CreateFromImage(image.ToArray())]);
+            [.. references, GeneratorCompileHarness.ImageReference(library)]);
 
         Assert.DoesNotContain(host.GetDiagnostics(),
             d => d.Severity == DiagnosticSeverity.Error);

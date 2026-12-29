@@ -409,7 +409,7 @@ public class ScopeGateStructureTests
 
     private static string Flat(SyntaxNode n)
     {
-        var text = System.Text.RegularExpressions.Regex.Replace(n.ToString(), @"\s+", " ").Trim();
+        var text = GeneratorCompileHarness.Flat(n.ToString()).Trim();
         return text.Length <= 160 ? text : text[..159] + "…";
     }
 

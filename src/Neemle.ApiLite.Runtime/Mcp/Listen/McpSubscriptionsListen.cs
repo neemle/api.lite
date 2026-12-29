@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using static Neemle.ApiLite.McpRequestParams;
 
 namespace Neemle.ApiLite;
 
@@ -64,9 +65,4 @@ internal static class McpSubscriptionsListen
 
     private static bool Wants(JsonElement root, string member) =>
         Member(Filter(root), member) is { ValueKind: JsonValueKind.True };
-
-    private static JsonElement? Member(JsonElement? parent, string name) =>
-        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child)
-            ? child
-            : null;
 }

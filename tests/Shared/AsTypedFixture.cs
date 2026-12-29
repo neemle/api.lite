@@ -204,8 +204,7 @@ internal static class AsTypedFixture
             GeneratorCompileHarness.Compile(name, source, GeneratorCompileHarness.PlatformReferences()),
             new BuildProperties(properties), generators);
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 

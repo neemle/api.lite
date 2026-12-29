@@ -43,7 +43,7 @@ public sealed class AuthSeamsStartedHostTests
     {
         var fake = new FakeAuthenticationProvider("who", FakeAuthStep.Failed());
         await using var host = await Start(new AuthFixtureHostBuilder().Mcp(fake), fake);
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/who?access_token=" + Sentinel);
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + Sentinel);
 

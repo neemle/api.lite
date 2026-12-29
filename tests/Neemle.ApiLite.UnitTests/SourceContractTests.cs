@@ -173,7 +173,7 @@ public sealed class SourceContractTests
 
     private static string Canonical(string source) =>
         System.Text.RegularExpressions.Regex.Replace(
-            System.Text.RegularExpressions.Regex.Replace(source, @"\s+", " "),
+            GeneratorCompileHarness.Flat(source),
             @"(?<![A-Za-z0-9_])\s|\s(?![A-Za-z0-9_])", "");
 
     private static string ExtractMember(string src, string signature)

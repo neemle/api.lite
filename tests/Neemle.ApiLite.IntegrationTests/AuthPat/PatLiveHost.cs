@@ -15,7 +15,7 @@ internal sealed class PatLiveHost : IAsyncDisposable
     internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
     private readonly object gate = new();
-    private readonly List<string> logLines = [];
+    private readonly PatLogCapture logs = new(scopes: false);
     private readonly List<string> tokens = [];
     private LoopbackMcpHost host = null!;
 
@@ -42,16 +42,7 @@ internal sealed class PatLiveHost : IAsyncDisposable
         }
     }
 
-    internal string Logs
-    {
-        get
-        {
-            lock (gate)
-            {
-                return string.Join('\n', logLines);
-            }
-        }
-    }
+    internal string Logs => logs.All;
 
     internal static async Task<PatLiveHost> StartAsync(
         Func<string, CancellationToken, ValueTask<PatIdentity?>>? lookup = null, PatOptions? options = null)
@@ -61,7 +52,7 @@ internal sealed class PatLiveHost : IAsyncDisposable
         live.host = await LoopbackMcpHost.StartAsync(
             services => live.Configure(services, pat),
             app => MapIsolated(app, ProtectedModule()));
-        live.Client = new HttpClient { BaseAddress = live.host.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
+        live.Client = live.host.Client();
         return live;
     }
 
@@ -78,8 +69,7 @@ internal sealed class PatLiveHost : IAsyncDisposable
         "PatLive",
         app => app.MapGet(ProtectedPath, async (HttpContext ctx) =>
         {
-            var user = ctx.RequestServices.GetRequiredService<IAuthenticator>().Authenticate(ctx);
-            await (user is null ? ApiHelpers.Unauthorized() : Results.Text("ran:" + user)).ExecuteAsync(ctx);
+            if (await GuardedAction.Authenticate(ctx) is { } user) await Results.Text("ran:" + user).ExecuteAsync(ctx);
         }),
         "\"/p\":{}",
         "\"S\":{}",
@@ -109,7 +99,7 @@ internal sealed class PatLiveHost : IAsyncDisposable
     private void Configure(IServiceCollection services, PatAuthenticationProvider pat)
     {
         services.AddSingleton<TimeProvider>(Time);
-        services.AddSingleton<ILoggerProvider>(new Lines(this));
+        services.AddSingleton<ILoggerProvider>(logs);
         services.AddApiLite(options =>
         {
             options.Auth.ProviderTimeout = Bound;
@@ -121,31 +111,4 @@ internal sealed class PatLiveHost : IAsyncDisposable
     }
 
     private sealed class EmptyHost : McpHost;
-
-    private sealed class Lines(PatLiveHost owner) : ILoggerProvider
-    {
-        public ILogger CreateLogger(string categoryName) => new Line(owner, categoryName);
-
-        public void Dispose()
-        {
-        }
-    }
-
-    private sealed class Line(PatLiveHost owner, string category) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            lock (owner.gate)
-            {
-                owner.logLines.Add(category + " " + formatter(state, exception) + " " + exception);
-            }
-        }
-    }
 }

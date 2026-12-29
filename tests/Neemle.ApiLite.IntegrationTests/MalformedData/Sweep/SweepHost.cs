@@ -26,7 +26,7 @@ public sealed class SweepHost : IAsyncLifetime
 
         internal IServiceProvider Services { get; init; } = null!;
 
-        private int Times => (int)assembly.GetType(ran)!.GetField("Times")!.GetValue(null)!;
+        private int Times => assembly.RunCount(ran, "Times");
 
         internal async Task<Answer> Send(HttpRequestMessage request)
         {
@@ -79,8 +79,7 @@ public sealed class SweepHost : IAsyncLifetime
             GeneratorCompileHarness.Compile(name, source, GeneratorCompileHarness.PlatformReferences()), properties,
             new ApiGenerator(), new ValidationGenerator(), new McpToolGenerator(), new JsonCodecGenerator());
         EndpointRuntimeHarness.AssertNoErrors(mode, run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 

@@ -35,11 +35,11 @@ public sealed class AuthorizerSeamRestTests
 
     private static readonly Lazy<Built> Generated = new(() => Build("SeamRest", Source));
 
-    private static Task<Captured> Send(IAuthorizer authorizer, out FieldInfo reached)
+    private static Task<Captured> Send(IAuthorizer authorizer, out Type reached)
     {
         var assembly = Generated.Value.Load();
-        reached = assembly.GetType("SeamRest.Reached")!.GetField("Count")!;
-        reached.SetValue(null, 0);
+        reached = assembly.GetType("SeamRest.Reached")!;
+        reached.ResetRunCount("Count");
         var services = BaseServices(UserId);
         services.AddSingleton(authorizer);
         var provider = services.BuildServiceProvider();
@@ -57,7 +57,7 @@ public sealed class AuthorizerSeamRestTests
 
         Assert.Equal(200, result.StatusCode);
         Assert.Equal("ran", result.Text);
-        Assert.Equal(1, (int)reached.GetValue(null)!);
+        Assert.Equal(1, reached.RunCount("Count"));
         Assert.Equal([(UserId, "seam.read")], authorizer.Calls);
     }
 
@@ -70,7 +70,7 @@ public sealed class AuthorizerSeamRestTests
 
         Assert.Equal(403, result.StatusCode);
         Assert.Equal("{\"error\":\"Forbidden\"}", result.Text);
-        Assert.Equal(0, (int)reached.GetValue(null)!);
+        Assert.Equal(0, reached.RunCount("Count"));
         Assert.Equal([(UserId, "seam.read")], authorizer.Calls);
     }
 }

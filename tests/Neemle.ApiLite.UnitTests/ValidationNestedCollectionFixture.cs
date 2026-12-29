@@ -140,8 +140,7 @@ internal static class ValidationNestedCollectionFixture
         public partial class FixtureHost
         {
             public FixtureHost() { }
-            private sealed record Arg(
-                string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
+        """ + McpHostSource.Arg + """
             private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
             {
                 ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),

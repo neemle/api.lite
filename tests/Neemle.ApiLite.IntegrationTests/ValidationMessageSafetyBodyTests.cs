@@ -81,20 +81,8 @@ public sealed class ValidationMessageSafetyBodyTests
         ["ten thousand characters"] = string.Concat(Enumerable.Repeat("ab\"\\\n\u0001x", 1700))[..10_000],
     };
 
-    private static readonly BuildProperties JsonLite = new(new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["build_property.ApiLiteJson"] = "jsonlite",
-    });
-
-    private static Assembly Build(string name, string source, params Microsoft.CodeAnalysis.IIncrementalGenerator[] generators)
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, source, GeneratorCompileHarness.PlatformReferences()), JsonLite, generators);
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    }
+    private static Assembly Build(string name, string source, params Microsoft.CodeAnalysis.IIncrementalGenerator[] generators) =>
+        RestJsonLite.Build(name, source, RestJsonLite.JsonLite, generators);
 
     private static readonly Lazy<Assembly> Default = new(() =>
         Build("MessageSafetyDefault", DefaultFixture, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator()));
@@ -125,17 +113,8 @@ public sealed class ValidationMessageSafetyBodyTests
         return builder.ToString();
     }
 
-    private static async Task<EndpointRuntimeHarness.Captured> Post(Assembly assembly, string route, string json)
-    {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(assembly, route, sp, 1);
-        return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        });
-    }
+    private static Task<EndpointRuntimeHarness.Captured> Post(Assembly assembly, string route, string json) =>
+        RestJsonLite.Post(assembly, route, json, 1);
 
     private static void Speak(string? message) =>
         Hostile.Value.GetType("Probe.Source")!.GetProperty("Message")!.SetValue(null, message);

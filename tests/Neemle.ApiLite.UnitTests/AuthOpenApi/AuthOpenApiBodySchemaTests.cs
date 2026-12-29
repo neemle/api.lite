@@ -307,12 +307,10 @@ public sealed class AuthOpenApiBodySchemaTests
             "namespace Lib { public class Base { public int Id { get; set; } } public class Item : Base "
             + "{ public string Sku { get; set; } } }",
             GeneratorCompileHarness.PlatformReferences(), nullable: false);
-        using var image = new MemoryStream();
-        Assert.True(library.Emit(image).Success);
 
         var document = Document(
             Controller(("a", "System.Collections.Generic.List<Lib.Item>")), null,
-            MetadataReference.CreateFromImage(image.ToArray()));
+            GeneratorCompileHarness.ImageReference(library));
 
         Assert.Equal(
             """{"type":"object","properties":{"id":{"type":"integer"},"sku":{"type":"string"}}}""",

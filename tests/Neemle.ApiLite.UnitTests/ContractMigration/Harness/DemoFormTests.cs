@@ -83,9 +83,7 @@ public sealed class DemoFormTests
     public void No_source_declares_an_access()
     {
         var named = new[] { "demo", Path.Combine("tests", "PackConsumer") }
-            .SelectMany(top => Directory.EnumerateFiles(
-                Path.Combine(LibraryTree.Root, top), "*.cs", SearchOption.AllDirectories))
-            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .SelectMany(top => LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, top)))
             .Where(f => new[] { "McpTenancy", "TenantFree", "McpAccess" }.Any(
                 word => File.ReadAllText(f).Contains(word, StringComparison.Ordinal)))
             .Select(f => Path.GetRelativePath(LibraryTree.Root, f))

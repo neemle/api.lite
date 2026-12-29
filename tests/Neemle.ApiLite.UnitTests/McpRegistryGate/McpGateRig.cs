@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using Static = Neemle.ApiLite.Tests.McpSecurityFixtures;
 
 namespace Neemle.ApiLite.Tests;
@@ -9,9 +10,6 @@ internal sealed class McpGateRig
 {
     internal const string Needed = "items.write";
     internal const string User = "11111111-1111-1111-1111-111111111111";
-
-    private const string Frame =
-        """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"NAME","arguments":ARGS}}""";
 
     private readonly ServiceProvider provider;
 
@@ -66,7 +64,7 @@ internal sealed class McpGateRig
 
     internal string Raw(string tool, string? caller, string arguments = "{}")
     {
-        using var request = JsonDocument.Parse(Frame.Replace("NAME", tool).Replace("ARGS", arguments));
+        using var request = JsonDocument.Parse(McpCallBody.Of(tool, arguments));
         return McpSecurityHarness.DeclaredFixture.Registration.Create(provider)
             .AnswerAsync("tools/call", request.RootElement.Clone(), "2", new McpCaller(caller), provider,
                 new ApiLiteOptions())

@@ -476,9 +476,7 @@ public sealed class McpEnvelopeSchemaCoverageTests
             GeneratorCompileHarness.PlatformReferences(
                 p => !withRuntime && Path.GetFileName(p).StartsWith("Neemle.", StringComparison.Ordinal)),
             uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(compilation.Emit(stream).Success);
-        return Microsoft.CodeAnalysis.MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static (string? Schema, string Error) Referencing(Microsoft.CodeAnalysis.MetadataReference library)

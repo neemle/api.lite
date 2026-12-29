@@ -27,11 +27,7 @@ public sealed class ControllerReadIncrementalityTests
             """,
             GeneratorCompileHarness.ShippedReferences());
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new ApiGenerator().AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new ApiGenerator(), BuildProperties.None);
 
         driver = driver.RunGenerators(compilation);
         Assert.Null(driver.GetRunResult().Results.Single().Exception);

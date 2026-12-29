@@ -76,15 +76,7 @@ public sealed class McpBodyValidationReportTests
             public partial class FixtureHost
             {
                 public FixtureHost() { }
-                public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
+        """ + McpHostSource.PatHost + $$"""
             }
         }
         """;
@@ -116,9 +108,7 @@ public sealed class McpBodyValidationReportTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "McpReportContracts", Contracts, GeneratorCompileHarness.ShippedReferences());
-        using var image = new MemoryStream();
-        Assert.True(compilation.Emit(image).Success);
-        return image.ToArray();
+        return GeneratorCompileHarness.Image(compilation);
     }
 
     [Fact(DisplayName = "a rule on a property the tool does not bind is reported at the parameter, naming the "

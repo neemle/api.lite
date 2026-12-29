@@ -50,9 +50,8 @@ public sealed class RemovedSurfaceScanTests
 
     private static string[] Sources() =>
         [.. new[] { "*.cs", "*.fixture" }
-            .SelectMany(kind => Directory.EnumerateFiles(Tree, kind, SearchOption.AllDirectories))
+            .SelectMany(kind => LibraryTree.SourceFiles(Tree, kind))
             .Select(f => Path.GetRelativePath(Tree, f).Replace(Path.DirectorySeparatorChar, '/'))
-            .Where(f => !f.Split('/').Any(part => part is "bin" or "obj"))
             .Order(StringComparer.Ordinal)];
 
     private static string[] Findings(string file) => Scan(File.ReadAllText(Path.Combine(Tree, file)));

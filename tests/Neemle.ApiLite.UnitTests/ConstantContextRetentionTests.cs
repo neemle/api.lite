@@ -24,11 +24,7 @@ public sealed class ConstantContextRetentionTests
             """,
             GeneratorCompileHarness.ShippedReferences());
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new McpToolGenerator().AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new McpToolGenerator(), BuildProperties.None);
         driver = driver.RunGenerators(compilation);
 
         var result = driver.GetRunResult().Results.Single();

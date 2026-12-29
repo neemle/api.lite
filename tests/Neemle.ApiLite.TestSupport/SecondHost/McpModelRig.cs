@@ -27,7 +27,7 @@ internal sealed class McpModelRig(GateBuild build) : GateRigBase(build)
         return new GateReply(KindOf(wire), Ran() > ran, Describe(context), wire);
     }
 
-    private int Ran() => (int)Build.Type(Shape.Key + "Mcp.Act").GetField("Ran")!.GetValue(null)!;
+    private int Ran() => Build.Type(Shape.Key + "Mcp.Act").RunCount("Ran");
 
     private JsonElement Request(string op, string? id, string? item)
     {

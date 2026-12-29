@@ -509,10 +509,7 @@ public sealed class ConfiguredArraySchemaTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                public void Stamp(Guid tenantId, Guid scopeId) { }
+        """ + McpHostSource.StampedHost + """
             }
         }
         """;

@@ -198,14 +198,8 @@ public class MetadataEnvelopeTests
         var compilation = Compile(assembly, source, references);
         AssertCompiles(assembly, compilation);
 
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success,
-            $"{assembly} did not emit, so the host below would see no metadata at all: "
-            + string.Join(" | ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(d => d.Id + ":" + d.GetMessage())));
-
-        return MetadataReference.CreateFromImage(image.ToArray());
+        return GeneratorCompileHarness.ImageReference(
+            compilation, $"{assembly} did not emit, so the host below would see no metadata at all: ");
     }
 
     private static void AssertCompiles(string assembly, CSharpCompilation compilation)
@@ -449,18 +443,7 @@ public class MetadataEnvelopeTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Token token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                public void Stamp(Guid tenantId, Guid scopeId) { }
-
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);
-
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [Req("id")]),
-                };
+        """ + McpHostSource.TokenHost + """
             }
         }
         """;

@@ -94,11 +94,9 @@ public sealed class ValidationCoverageTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "Library", Source, GeneratorCompileHarness.ShippedReferences());
-        using var stream = new MemoryStream();
-        Assert.True(compilation.Emit(stream).Success);
         var consumer = GeneratorCompileHarness.Compile(
             "Consumer", "public class C { }",
-            [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(compilation)]);
         var property = consumer.GetTypeByMetadataName("V.Lost")!.GetMembers("Writer")
             .OfType<IPropertySymbol>().Single();
 

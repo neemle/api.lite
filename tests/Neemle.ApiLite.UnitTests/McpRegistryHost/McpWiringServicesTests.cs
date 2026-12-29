@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -90,7 +91,7 @@ public sealed class McpWiringServicesTests
         var registry = host.Services.GetRequiredService<IMcpToolRegistry>();
         registry.Remove("gen_mid");
         registry.Add(McpWiringProbe.Runtime("run"));
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
         using var content = new StringContent(
             """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json");
 

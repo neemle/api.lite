@@ -107,8 +107,7 @@ public sealed class JsonLiteBoundaryTests
     {
         var run = Generate(Fixture, mode);
         EndpointRuntimeHarness.AssertNoErrors(mode, run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 
@@ -354,22 +353,12 @@ public sealed class JsonLiteBoundaryTests
             GeneratorCompileHarness.Compile("Adapted", AdaptersFixture, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator(), new JsonCodecGenerator());
         EndpointRuntimeHarness.AssertNoErrors("adapters", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 
-    private static async Task<EndpointRuntimeHarness.Captured> Patch(string body)
-    {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(AdaptedPath.Value, "/api/v1/patches", sp, 1);
-        return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Utf8(body));
-        });
-    }
+    private static Task<EndpointRuntimeHarness.Captured> Patch(string body) =>
+        RestJsonLite.Post(AdaptedPath.Value, "/api/v1/patches", body, 1);
 
     [Theory(DisplayName = "the value types this package owns cross a REST body through their adapters: three clear states, a string-spelt Clearable, scalar maps with sorted keys, objects of scalars")]
     [InlineData(

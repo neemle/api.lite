@@ -182,15 +182,13 @@ public sealed class ValidationInterfaceTests
         var references = GeneratorCompileHarness.PlatformReferences();
         var built = GeneratorCompileHarness.Compile(
             "InterfaceLibrary", "using Neemle.ApiLite.Validation;\nnamespace Lib;\n" + Named + library, references);
-        using var image = new MemoryStream();
-        Assert.True(built.Emit(image).Success);
         var closed = library.Contains("Root<T>", Ordinal) ? "Root<int>" : "Root";
         var compilation = GeneratorCompileHarness.Compile(
             "InterfaceHost",
             [GeneratorCompileHarness.Parse(
                 $"using Lib;\nnamespace Probe;\npublic class First : {closed} {{ }}\n"
                 + "public class Second : First { }\npublic class Other : First { }", path: "/proj/Host.cs")],
-            [.. references, MetadataReference.CreateFromImage(image.ToArray())]);
+            [.. references, GeneratorCompileHarness.ImageReference(built)]);
 
         var outcome = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
 

@@ -39,9 +39,7 @@ public sealed class ValidationCheckResolveLimitsTests
         var library = GeneratorCompileHarness.Compile(
             "CheckImage_" + Guid.NewGuid().ToString("N"), source, GeneratorCompileHarness.PlatformReferences(),
             uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(library);
     }
 
     [Theory(DisplayName = "[UC-025] [SEC][UC-028] a static abstract or static virtual member of an interface is "

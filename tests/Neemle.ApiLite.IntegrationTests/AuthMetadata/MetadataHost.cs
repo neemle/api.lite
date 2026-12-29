@@ -54,7 +54,7 @@ internal static class MetadataHost
         _ => new AuthSchemeDescriptor("only", OpenApiSecuritySchemeObject.Http("bearer")),
     };
 
-    internal static Described Provider(string kind, AuthResult? answer = null) =>
+    internal static DescribedProvider Provider(string kind, AuthResult? answer = null) =>
         new(Descriptor(kind), answer ?? AuthResult.Anonymous());
 
     private static AuthSchemeDescriptor OAuth2()
@@ -71,40 +71,13 @@ internal static class MetadataHost
         };
     }
 
-    private static void Registered(ApiLiteMcpHostRegistration registration, Action map)
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
+    private static void Registered(ApiLiteMcpHostRegistration registration, Action map) =>
+        RegistryAlone.Run((_, hosts) =>
         {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
             hosts.Add(registration);
-            try { map(); }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
-    }
-
-    internal sealed class Described(AuthSchemeDescriptor descriptor, AuthResult answer) : IAuthenticationProvider
-    {
-        public string Name => descriptor.Name;
-
-        public AuthSchemeDescriptor Descriptor => descriptor;
-
-        public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken) =>
-            Task.FromResult(answer);
-    }
+            map();
+            return true;
+        });
 
     private sealed class EmptyHost : McpHost;
 }

@@ -37,9 +37,7 @@ public sealed class RemovedContractTests
     public void The_removed_names_are_gone()
     {
         var files = new[] { "src/Neemle.ApiLite.Generator", "src/Neemle.ApiLite/assets", "src/Neemle.ApiLite.Runner" }
-            .SelectMany(top => Directory.EnumerateFiles(
-                Path.Combine([LibraryTree.Root, .. top.Split('/')]), "*", SearchOption.AllDirectories))
-            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .SelectMany(top => LibraryTree.SourceFiles(Path.Combine([LibraryTree.Root, .. top.Split('/')]), "*"))
             .ToArray();
 
         var found = files.SelectMany(file => RemovedNames

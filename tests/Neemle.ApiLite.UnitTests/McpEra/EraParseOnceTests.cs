@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -13,7 +14,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class EraParseOnceTests
 {
     private const string Version = "MCP-Protocol-Version";
-    private const string ToolsList = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}""";
+    private const string ToolsList = WireText.ToolsList;
     private const string Broken = """{"jsonrpc":"2.0","id":7,"method":""";
 
     [Theory(DisplayName = "[SEC][UC-041] [APIL-82] the router parses a valid and an invalid body exactly once on Legacy, "
@@ -78,7 +79,7 @@ public sealed class EraParseOnceTests
     {
         var parses = new StrongBox<int>();
         await using var host = await StartAsync(eras, parses);
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(

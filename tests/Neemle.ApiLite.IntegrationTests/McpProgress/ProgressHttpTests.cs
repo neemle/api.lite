@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -41,7 +42,7 @@ public sealed class ProgressHttpTests : IAsyncLifetime
                 routes.Services.GetRequiredService<ApiLiteOptions>()));
         host.Services.GetRequiredService<IMcpToolRegistry>().Add(new McpRuntimeTool(
             new McpToolSpec("rt.work", "reports", []), null, new McpToolSecurity(McpToolAccess.Public), ReportThree));
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = Detector };
+        client = host.Client(Detector);
     }
 
     public async Task DisposeAsync()
@@ -112,8 +113,7 @@ public sealed class ProgressHttpTests : IAsyncLifetime
         };
         if (modern)
         {
-            request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-            request.Headers.Add("Mcp-Method", "tools/call");
+            request.Headers.AddModern("tools/call");
             request.Headers.Add("Mcp-Name", "rt.work");
         }
 

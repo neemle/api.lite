@@ -47,33 +47,10 @@ public sealed class ValidationOptionalClearableBodyTests
         }
         """;
 
-    private static readonly BuildProperties JsonLite = new(new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["build_property.ApiLiteJson"] = "jsonlite",
-    });
+    private static readonly Lazy<Assembly> Rest = new(() => RestJsonLite.Build("OptionalClearableRest", RestSource));
 
-    private static readonly Lazy<Assembly> Rest = new(() =>
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("OptionalClearableRest", RestSource, GeneratorCompileHarness.PlatformReferences()),
-            JsonLite, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    });
-
-    private static async Task<EndpointRuntimeHarness.Captured> Post(string json)
-    {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Rest.Value, "/api/v1/profiles/one", sp, 1);
-        return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        });
-    }
+    private static Task<EndpointRuntimeHarness.Captured> Post(string json) =>
+        RestJsonLite.Post(Rest.Value, "/api/v1/profiles/one", json, 1);
 
     public static TheoryData<string, string> Accepted() => new()
     {
@@ -172,8 +149,7 @@ public sealed class ValidationOptionalClearableBodyTests
                     McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
+        """ + McpHostSource.Arg + """
 
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {
@@ -211,7 +187,7 @@ public sealed class ValidationOptionalClearableBodyTests
         + "and the package ships no System.Text.Json converter that binds an Optional<T> or a Clearable<T> on the stj path")]
     public void The_stj_path_binds_no_wrapper_and_the_validator_does_not_depend_on_it()
     {
-        var lite = Validators(JsonLite);
+        var lite = Validators(RestJsonLite.JsonLite);
         var context = Validators(Stj);
 
         Assert.Equal(lite, context);

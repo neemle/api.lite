@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -13,7 +14,7 @@ internal sealed class VisibilityRig : IAsyncDisposable
     private VisibilityRig(LoopbackMcpHost host)
     {
         this.host = host;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        client = host.Client(10);
     }
 
     internal IMcpToolRegistry Registry => host.Services.GetRequiredService<IMcpToolRegistry>();
@@ -52,8 +53,7 @@ internal sealed class VisibilityRig : IAsyncDisposable
         };
         if (modernVersion is not null)
         {
-            request.Headers.Add("MCP-Protocol-Version", modernVersion);
-            request.Headers.Add("Mcp-Method", method);
+            request.Headers.AddModern(method, modernVersion);
         }
 
         if (user is not null) request.Headers.Add(SecHeaderAuthenticator.Header, user);

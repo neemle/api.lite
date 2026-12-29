@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -17,7 +18,7 @@ internal sealed class DiscoveryRig : IAsyncDisposable
     private DiscoveryRig(LoopbackMcpHost host)
     {
         this.host = host;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        client = host.Client(10);
     }
 
     internal IServiceProvider Services => host.Services;
@@ -58,8 +59,7 @@ internal sealed class DiscoveryRig : IAsyncDisposable
         };
         if (modernMethod is not null)
         {
-            request.Headers.Add("MCP-Protocol-Version", ModernVersion);
-            request.Headers.Add("Mcp-Method", modernMethod);
+            request.Headers.AddModern(modernMethod, ModernVersion);
         }
 
         using var response = await client.SendAsync(request);

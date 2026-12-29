@@ -172,7 +172,5 @@ internal static class McpScalarReads
     }
 
     private static string NotAGuidSet(string name, JsonValueKind kind) =>
-        $"{name} must be an array of UUIDs; got a {McpArgs.WireKind(kind)}. "
-        + "A single value is not accepted in its place: the argument names a SET, and a bare value "
-        + "would have to be guessed into one. Nothing was written.";
+        McpArgs.NoArray(name, kind, "UUIDs", "SET");
 }

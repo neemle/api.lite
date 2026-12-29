@@ -74,13 +74,8 @@ public sealed class ServedLibraryTests
         return library;
     }
 
-    internal static MetadataReference Image(CSharpCompilation library)
-    {
-        using var image = new MemoryStream();
-        var emitted = WithEndpoints(library).Emit(image);
-        Assert.True(emitted.Success, string.Join(" | ", emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
-    }
+    internal static MetadataReference Image(CSharpCompilation library) =>
+        GeneratorCompileHarness.ImageReference(WithEndpoints(library));
 
     internal static CSharpCompilation WithEndpoints(CSharpCompilation library) => library.AddSyntaxTrees(
         GeneratorCompileHarness.Parse(

@@ -338,17 +338,14 @@ public class McpCatalogueBindingSeamTests
             .Replace("{DESCRIPTION}", description is null ? "" : $",\n                Description = \"{description}\"", StringComparison.Ordinal)
             .Replace("{REGISTER}", catalogue is null ? "" : Register(catalogue), StringComparison.Ordinal);
 
-    private static string Register(string catalogue) => """
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);
-                private static Arg Opt(string n, string? hint = null) => new(n, "string", false, hint);
+    private static string Register(string catalogue) => (McpHostSource.Arg + McpHostSource.Req + McpHostSource.Opt + """
                 private static Arg OptSet(string n, string? hint = null) => new(n, "array", false, hint, true);
 
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {
                     {CATALOGUE}
                 };
-        """.Replace("{CATALOGUE}", catalogue, StringComparison.Ordinal);
+        """).Replace("{CATALOGUE}", catalogue, StringComparison.Ordinal);
 
     private const string FixtureTemplate = """
         using System;

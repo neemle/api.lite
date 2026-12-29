@@ -191,18 +191,9 @@ public sealed class ConfiguredMapDerivationTests
     {
         var corpus = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var top in new[] { "src", "demo" })
-        {
-            var stack = new Stack<string>([System.IO.Path.Combine(LibraryTree.Root, top)]);
-            while (stack.Count > 0)
-            {
-                var dir = stack.Pop();
-                foreach (var file in Directory.GetFiles(dir, "*.cs"))
-                    corpus[System.IO.Path.GetRelativePath(LibraryTree.Root, file).Replace('\\', '/')] =
-                        File.ReadAllText(file).Replace("\r\n", "\n", StringComparison.Ordinal);
-                foreach (var sub in Directory.GetDirectories(dir))
-                    if (System.IO.Path.GetFileName(sub) is not ("bin" or "obj")) stack.Push(sub);
-            }
-        }
+            foreach (var file in LibraryTree.SourceFiles(System.IO.Path.Combine(LibraryTree.Root, top)))
+                corpus[System.IO.Path.GetRelativePath(LibraryTree.Root, file).Replace('\\', '/')] =
+                    File.ReadAllText(file).Replace("\r\n", "\n", StringComparison.Ordinal);
         return corpus;
     }
 }

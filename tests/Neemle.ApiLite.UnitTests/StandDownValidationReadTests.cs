@@ -22,10 +22,7 @@ public sealed class StandDownValidationReadTests
             GeneratorCompileHarness.ShippedReferences());
 
     private static GeneratorDriver Driver(BuildProperties properties) =>
-        CSharpGeneratorDriver.Create(
-            new[] { new ValidationGenerator().AsSourceGenerator() },
-            optionsProvider: properties,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        PipelineFixture.Driver(new ValidationGenerator(), properties);
 
     // The non-null models the read step produced in the last run. A stage that did not run may leave no entry for its
     // step, which is no model; the control run asserts the entry exists (so the name is not misspelt or removed).

@@ -8,7 +8,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class ConfiguredMapWalkDocsTests
 {
     private static string Flat(string path) =>
-        Regex.Replace(File.ReadAllText(LibraryTree.Path(path.Split('/'))), @"\s+", " ");
+        GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path(path.Split('/'))));
 
     [Theory(DisplayName = "[UC-030] [APIL-131 L4] the pages state the limits of the walk for a marker below the top "
                           + "level as the code has them, and what is true of a container the walk does not see")]

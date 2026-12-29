@@ -119,8 +119,7 @@ public sealed class ApiParamGoldenBytesTests
             }),
             new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(), new JsonCodecGenerator());
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return (assembly, run.Output);
     });
 

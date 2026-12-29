@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -37,7 +38,7 @@ public sealed class McpWiringHttpTests : IAsyncLifetime
             },
             routes => McpEndpoint.Map(
                 routes, new("apil79.http", nameof(Host), _ => new Host()), new ApiLiteOptions()));
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        client = host.Client(10);
     }
 
     public async Task DisposeAsync()
@@ -75,7 +76,7 @@ public sealed class McpWiringHttpTests : IAsyncLifetime
         [.. (await ListAsync()).Select(x => x.GetProperty("name").GetString()!)];
 
     private Task<JsonElement> CallAsync(string name, string arguments = "{}") => PostAsync(
-        $$$"""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{name}}}","arguments":{{{arguments}}}}}""");
+        McpCallBody.Of(name, arguments));
 
     private static string Text(JsonElement answer) =>
         answer.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;

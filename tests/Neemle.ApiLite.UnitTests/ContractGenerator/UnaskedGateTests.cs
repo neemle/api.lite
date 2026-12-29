@@ -90,12 +90,10 @@ public sealed class UnaskedGateTests
             """, References);
         const string served = "public class A : LibMiddle { [McpTool(\"g.a\")] public Task Run() => "
             + "Task.CompletedTask; } public class C : LibRoot { }";
-        using var image = new MemoryStream();
-        Assert.True(library.Emit(image).Success);
 
         var diagnostic = Assert.Single(Reported(Compile(
             Source(served, LibraryGate),
-            MetadataReference.CreateFromImage(image.ToArray()))));
+            GeneratorCompileHarness.ImageReference(library))));
 
         Assert.Equal(
             $"LibRoot (assembly {library.AssemblyName}): the gate attribute [LibGate] is never asked: {OnAType}"

@@ -45,12 +45,7 @@ public sealed class RequiredBodyValidationRoundTwoTests
             dependency = generated.Output;
         }
 
-        using var image = new MemoryStream();
-        var emitted = dependency.Emit(image);
-        Assert.True(emitted.Success,
-            string.Join(Environment.NewLine, emitted.Diagnostics));
-
-        var reference = MetadataReference.CreateFromImage(image.ToArray());
+        var reference = GeneratorCompileHarness.ImageReference(dependency);
         var run = Generate(
             "", "Contracts.Payload", "Payload",
             references.Append(reference));

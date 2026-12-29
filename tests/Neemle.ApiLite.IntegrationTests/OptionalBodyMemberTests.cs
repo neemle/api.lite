@@ -38,8 +38,7 @@ public sealed class OptionalBodyMemberTests
             GeneratorCompileHarness.Compile("Optioned", Fixture, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator(), new JsonCodecGenerator());
         EndpointRuntimeHarness.AssertNoErrors("optional", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     });
 

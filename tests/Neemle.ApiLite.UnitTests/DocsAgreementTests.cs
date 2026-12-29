@@ -94,7 +94,7 @@ public sealed class DocsAgreementTests
     [Fact(DisplayName = "the are-warnings sentence of docs/diagnostics.md lists exactly the Warning rows")]
     public void The_warnings_sentence_lists_the_warning_rows()
     {
-        var text = Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
+        var text = GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")));
         var sentence = Regex.Match(
             text, @"((?:`APILITE\d{3}`(?:, | and )?)+) are warnings\b[^.]*?; every other one is an error");
         Assert.True(sentence.Success, "docs/diagnostics.md has no sentence 'X, Y and Z are warnings; every other one "
@@ -185,7 +185,7 @@ public sealed class DocsAgreementTests
     }
 
     // A reference label as markdown compares it: case-folded, whitespace collapsed.
-    private static string Label(string label) => Regex.Replace(label.Trim(), @"\s+", " ").ToLowerInvariant();
+    private static string Label(string label) => GeneratorCompileHarness.Flat(label.Trim()).ToLowerInvariant();
 
     // The reference links a text uses, [text][label] and the collapsed [label][], that have no definition [label]: dest
     // (without one the page shows the raw text).

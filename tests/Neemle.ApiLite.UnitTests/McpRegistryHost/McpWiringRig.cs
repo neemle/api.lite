@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -16,7 +17,7 @@ internal sealed class McpWiringRig : IAsyncDisposable
         Probe = probe;
         this.host = host;
         this.path = path;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        client = host.Client(10);
     }
 
     internal McpWiringProbe Probe { get; }
@@ -62,7 +63,7 @@ internal sealed class McpWiringRig : IAsyncDisposable
     }
 
     internal Task<string> CallAsync(string name, string arguments = "{}") => PostAsync(
-        $$$"""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"{{{name}}}","arguments":{{{arguments}}}}}""");
+        McpCallBody.WithId("3", name, arguments));
 
     internal static string Text(string answer)
     {

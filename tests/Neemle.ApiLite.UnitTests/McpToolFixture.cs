@@ -172,8 +172,7 @@ internal static class McpToolFixture
                 public void Stamp(Guid tenantId, Guid scopeId) { }
         """;
 
-    internal const string ToolsBlock = """
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
+    internal const string ToolsBlock = McpHostSource.ArgHinted + """
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {
                     ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
