@@ -8,6 +8,8 @@ name="$2"
 filter="FullyQualifiedName~ArgumentPlan|FullyQualifiedName~Mcp|FullyQualifiedName~BodyGraph"
 filter="$filter|FullyQualifiedName~PlannedShape|FullyQualifiedName~Oblivious|FullyQualifiedName~ParameterRoles"
 filter="$filter|FullyQualifiedName~EmptyAlias|FullyQualifiedName~RefusalOrder"
+filter="$filter|FullyQualifiedName~ShadowedGuid|FullyQualifiedName~RequiredOverride"
+filter="$filter|FullyQualifiedName~OperationBoundary"
 
 rm -f "$tree/tests/Neemle.ApiLite.UnitTests/QaCorpusTests.cs"
 if [ "$name" != control ]; then python3 -I kit/qa/mutate.py "$tree" "$name" || exit 2; fi

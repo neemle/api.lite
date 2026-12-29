@@ -27,12 +27,21 @@ MUTANTS = {
     "m6-graph-loses-bodies": (PLAN, "return [(INamedTypeSymbol)type];", "return [];"),
     # AC3: the graph reads the plan of the action, which ends at the first refusal.
     "m7-graph-reads-cut-plan": (PLAN,
-        "action.Parameters.SelectMany(p => Planned(p, null, compilation)"
+        "action.Parameters\n"
+        "            .Where(p => skipped is null || !skipped(p))\n"
+        "            .SelectMany(p => Planned(p, null, compilation).Take(1)"
         ".SelectMany(entry => ShapesOf(entry, p.Type)));",
         "PlanOf(action, compilation).Entries.SelectMany(e => ShapesOf(e, action.Parameters[e.Ordinal].Type));"),
     # The nullable mark from the annotation alone.
     "m8-nullable-by-annotation": (PLAN,
         "Nullable = McpEnvelopeSchema.Unwrap(p.Type).Nullable,", "Nullable = ValidTargets.IsAnnotated(p.Type),"),
+    # AC6: the blank guard no longer follows the Required option (round one of the review, finding 5).
+    "m9-required-not-demanded": (MAIN,
+        "n => groupedSpellings.ContainsKey(n) || requiredArguments.Contains(n, System.StringComparer.Ordinal));\n"
+        "            var blank",
+        "n => groupedSpellings.ContainsKey(n));\n            var blank"),
+    # The Malformed wording given to a class named System.Guid (finding 2).
+    "m10-guid-by-name": (MAIN, 'binder.Helper == "GidN" && type.IsValueType && ', 'binder.Helper == "GidN" && '),
 }
 
 tree, name = sys.argv[1], sys.argv[2]

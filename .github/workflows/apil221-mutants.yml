@@ -28,6 +28,8 @@ jobs:
           - m6-graph-loses-bodies
           - m7-graph-reads-cut-plan
           - m8-nullable-by-annotation
+          - m9-required-not-demanded
+          - m10-guid-by-name
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
