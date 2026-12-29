@@ -50,6 +50,24 @@ public sealed class HostMemberNamesTests
         "RemovedAuthorizerMember.cs RemovedAuthorizerMember HasPermissionAsync written",
     ];
 
+    private static readonly string[] Members =
+    [
+        "McpToolGenerator.Access.cs use.Model.Methods.Resolve!",
+        "McpToolGenerator.Audit.cs name",
+        "McpToolGenerator.cs EchoHelper",
+        "McpToolGenerator.cs SetReader(type) + \"At\"",
+        "McpToolGenerator.cs action.Name",
+        "McpToolGenerator.cs binder.Helper",
+        "McpToolGenerator.cs binder.Helper",
+        "McpToolGenerator.cs binder.Helper",
+        "McpToolGenerator.cs hop.Name",
+        "McpToolGenerator.cs m.Name",
+        "McpToolGenerator.cs member",
+        "McpToolGenerator.cs render.Method!.Name",
+        "McpToolGenerator.cs structured.Name",
+        "McpToolGenerator.cs typeInfo",
+    ];
+
     private static readonly CSharpParseOptions Parsing =
         new(LanguageVersion.Preview, preprocessorSymbols: ["APILITE_GENERATOR"]);
 
@@ -111,19 +129,74 @@ public sealed class HostMemberNamesTests
     [InlineData("string A = \"HasPermissionAsync\";", "HasPermissionAsync written")]
     public void A_name_is_seen(string member, string read)
     {
-        var probe = CSharpSyntaxTree.ParseText(
-            "#nullable enable\nnamespace Neemle.ApiLite.Generator; internal sealed class Probe { " + member + " }",
-            Parsing, "Probe.cs");
+        var probe = Probe(member);
 
         var seen = Names(Generator.Value.AddSyntaxTrees(probe), probe).Select(n => $"{n.Name} {n.Use}");
 
         Assert.Equal(read, string.Join(" ", seen));
     }
 
+    [Fact(DisplayName = "[APIL-219] AC4 every member an MCP emitter writes from a value is listed, so a name that a "
+        + "listed read hands on cannot reach a call unseen")]
+    public void The_mcp_emitters_write_no_unlisted_member()
+    {
+        var found = Generator.Value.SyntaxTrees
+            .Where(tree => IsEmitter(tree.FilePath)
+                && Path.GetFileName(tree.FilePath).StartsWith("Mcp", StringComparison.Ordinal))
+            .SelectMany(tree => FromValues(Generator.Value, tree)
+                .Select(name => $"{Path.GetFileName(tree.FilePath)} {name}"))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(Members.Order(StringComparer.Ordinal), found);
+    }
+
+    [Theory(DisplayName = "[APIL-219] AC4 a member written from a value is seen, a literal one is not")]
+    [InlineData("object A(CsExpression target, string held) => target.Member(held);", "held")]
+    [InlineData("object A(CsExpression target, string held) => CsEmit.ConditionalMember(target, held);", "held")]
+    [InlineData("object A(CsExpression target) => target.Member(\"Count\");", "")]
+    public void A_member_from_a_value_is_seen(string member, string names)
+    {
+        var probe = Probe(member);
+
+        var seen = FromValues(Generator.Value.AddSyntaxTrees(probe), probe);
+
+        Assert.Equal(names, string.Join(" ", seen));
+    }
+
     [Fact(DisplayName = "[APIL-219] AC4 the declaration readers, which are not searched, write no call")]
     public void The_readers_write_no_call() => Assert.DoesNotContain(
         Directory.GetFiles(Path.Combine(Sources, "Declarations"), "*.cs"),
         file => File.ReadAllText(file).Contains(".Member(", StringComparison.Ordinal));
+
+    private static SyntaxTree Probe(string member) => CSharpSyntaxTree.ParseText(
+        "#nullable enable\nusing Neemle.CSharpComposer;\nusing Neemle.CSharpComposer.Model;\n"
+        + "namespace Neemle.ApiLite.Generator; "
+        + "internal sealed class Probe { " + member + " }",
+        Parsing, "Probe.cs");
+
+    private static IEnumerable<string> FromValues(CSharpCompilation compilation, SyntaxTree tree)
+    {
+        var model = compilation.GetSemanticModel(tree);
+        return tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Select(call => MemberName(model, call))
+            .OfType<ExpressionSyntax>()
+            .Where(name => !name.IsKind(SyntaxKind.StringLiteralExpression))
+            .Select(name => name.ToString());
+    }
+
+    private static ExpressionSyntax? MemberName(SemanticModel model, InvocationExpressionSyntax call)
+    {
+        if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol method) return null;
+        var position = method.Name switch
+        {
+            "Member" when method.ContainingNamespace.ToDisplayString()
+                .StartsWith("Neemle.CSharpComposer", StringComparison.Ordinal) => 0,
+            "ConditionalMember" when method.ContainingType.Name == "CsEmit" => 1,
+            _ => -1,
+        };
+        return position < 0 ? null : call.ArgumentList.Arguments[position].Expression;
+    }
 
     private static bool IsEmitter(string file) =>
         file.StartsWith(Sources, StringComparison.Ordinal)

@@ -22,10 +22,10 @@ public sealed partial class McpToolGenerator
             yield return Guard(
                 Cs.Binary(CsOperator.Equal, ask.Value, Gen.TypeRef("System.Guid").Member("Empty")),
                 EmptyRootRefusal(input, ask));
-        var plain = PlainAsk(plan, asks, input);
+        var plain = PlainAsk(permission, plan, asks);
         for (var n = 0; n < asks.Count; n++)
             yield return RootCheck(permission, row, input, asks, n);
-        if (plain is not null) yield return plain(permission);
+        if (plain is not null) yield return plain;
     }
 
     // An empty id a ParentOf or a Resolve answered: the library refuses it with no permission asked, so it is handed to
@@ -50,22 +50,18 @@ public sealed partial class McpToolGenerator
             return new RootAsk(use, chain, value);
         })];
 
-    private System.Func<string, CsStatement>? PlainAsk(
-        DeclaredPlan plan, IReadOnlyList<RootAsk> asks, SecurityInputs input)
+    private CsStatement? PlainAsk(string permission, DeclaredPlan plan, IReadOnlyList<RootAsk> asks)
     {
         if (plan.Uses.Any(u => u.Resolved || !u.Optional)) return null;
         var absent = asks.Select(a => (CsExpression)Cs.Binary(CsOperator.Equal, a.Value, Cs.Literal(null)))
             .Aggregate<CsExpression, CsExpression?>(null, (all, next) =>
                 all is null ? next : Cs.Binary(CsOperator.AndAlso, all, next));
-        return permission =>
-        {
-            CsStatement[] asked =
-            [
-                .. AuthorizerStatements(),
-                GateQuestions.AuthorizerPermission(WrapperCaller, permission, Forbidding()),
-            ];
-            return absent is null ? Cs.Block(asked) : Guard(absent, asked);
-        };
+        CsStatement[] asked =
+        [
+            .. AuthorizerStatements(),
+            GateQuestions.AuthorizerPermission(WrapperCaller, permission, Forbidding()),
+        ];
+        return absent is null ? Cs.Block(asked) : Guard(absent, asked);
     }
 
     private CsStatement RootCheck(
