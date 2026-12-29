@@ -372,7 +372,7 @@ public sealed class ConfiguredArraySchemaTests
     private static Diagnostic[] Diagnostics(string source) => Run(source).Diagnostics;
 
     private static (Diagnostic[] Diagnostics, string Generated) Run(string source) =>
-        GeneratorCompileHarness.GenerateCompiling(CompileFrameworkOnly(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+        GeneratorCompileHarness.Generate(CompileFrameworkOnly(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
 
     private static CSharpCompilation CompileFrameworkOnly(string source) =>
         GeneratorCompileHarness.Compile("ConfiguredArrayArgument", source, FrameworkOnly);

@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -23,7 +22,34 @@ public sealed class McpBodyValidationReportTests
         }
         """;
 
-    private static string Source(string parameter, string second = "") => $$"""
+    // The shapes built on the contracts, declared only where the contracts are referenced, so every source compiles.
+    private const string ContractShapes = """
+        public sealed record Based(string Title) : Contracts.LibBase;
+        public sealed record ShadowRuled(string Title) : Contracts.LibUnruled
+        {
+            [Required] public new string? Note { get; init; }
+        }
+        public sealed record OverrideRuled(string Title) : Contracts.LibUnruledVirtual
+        {
+            [Required] public override string? Note { get; init; }
+        }
+        public sealed record HiddenNew(string Title) : Contracts.LibBase
+        {
+            [Required] public new string? Note { get; init; }
+        }
+        public record OwnMid : Contracts.LibBase { [Required] public new string? Note { get; init; } }
+        public sealed record Redeclared(string Title) : OwnMid;
+        public sealed record BothRuled(string Title) : Contracts.LibVirtual
+        {
+            [Required] public override string? Note { get; init; }
+        }
+        public sealed record Overrides(string Title) : Contracts.LibVirtual
+        {
+            public override string? Note { get; init; }
+        }
+        """;
+
+    private static string Source(string parameter, string second = "", bool referenced = false) => $$"""
         using System;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
@@ -34,29 +60,7 @@ public sealed class McpBodyValidationReportTests
             public sealed record Noted(string Title) { [Required] public string? Note { get; init; } }
             public sealed record Boxed<T>([property: Required] string Name);
             public sealed record Plain(string? Title);
-            public sealed record Based(string Title) : Contracts.LibBase;
-            public sealed record ShadowRuled(string Title) : Contracts.LibUnruled
-            {
-                [Required] public new string? Note { get; init; }
-            }
-            public sealed record OverrideRuled(string Title) : Contracts.LibUnruledVirtual
-            {
-                [Required] public override string? Note { get; init; }
-            }
-            public sealed record HiddenNew(string Title) : Contracts.LibBase
-            {
-                [Required] public new string? Note { get; init; }
-            }
-            public record OwnMid : Contracts.LibBase { [Required] public new string? Note { get; init; } }
-            public sealed record Redeclared(string Title) : OwnMid;
-            public sealed record BothRuled(string Title) : Contracts.LibVirtual
-            {
-                [Required] public override string? Note { get; init; }
-            }
-            public sealed record Overrides(string Title) : Contracts.LibVirtual
-            {
-                public override string? Note { get; init; }
-            }
+            {{(referenced ? ContractShapes : "")}}
             public sealed record Mixed([property: Required] string Title)
             {
                 [Required] public string? Note { get; init; }
@@ -95,20 +99,15 @@ public sealed class McpBodyValidationReportTests
     {
         var references = GeneratorCompileHarness.ShippedReferences().ToList();
         if (referenced) references.Add(MetadataReference.CreateFromImage(ContractsImage()));
-        var source = Source(parameter, second);
+        var source = Source(parameter, second, referenced);
         var compilation = GeneratorCompileHarness.Compile("McpReport", source, references);
-        var (output, diagnostics, _) = GeneratorCompileHarness.Compiling(
-            referenced ? compilation : WithContracts(compilation),
-            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
+        var (output, diagnostics, _) = GeneratorCompileHarness.Run(
+            compilation, new McpToolGenerator(), new ValidationGenerator());
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var text = string.Concat(output.SyntaxTrees.Select(t => t.ToString())
             .Where(t => !t.Contains("static class GeneratedValidation", StringComparison.Ordinal)));
         return new Built([.. diagnostics.Where(d => d.Id is "APILITE030" or "APILITE033")], text, source);
     }
-
-    // Source() declares types on the contracts whether or not a row binds one, so it compiles only with them.
-    private static CSharpCompilation WithContracts(CSharpCompilation compilation) =>
-        compilation.AddReferences(MetadataReference.CreateFromImage(ContractsImage()));
 
     private static byte[] ContractsImage()
     {
@@ -197,8 +196,7 @@ public sealed class McpBodyValidationReportTests
             [.. GeneratorCompileHarness.ShippedReferences(), first.ToMetadataReference(),
                 second.ToMetadataReference()]);
 
-        var run = GeneratorCompileHarness.Compiling(compilation,
-            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
 
         var report = Assert.Single(run.Diagnostics, d => d.Id == "APILITE033").GetMessage();
         Assert.EndsWith(": fix assembly McpReportAsmA and McpReportAsmB, or use a body type that does not inherit it",
@@ -282,8 +280,8 @@ public sealed class McpBodyValidationReportTests
         var compilation = GeneratorCompileHarness.Compile(
             "McpReportRefused", source, GeneratorCompileHarness.ShippedReferences());
 
-        var (_, diagnostics, _) = GeneratorCompileHarness.Compiling(WithContracts(compilation),
-            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
+        var (_, diagnostics, _) = GeneratorCompileHarness.Run(
+            compilation, new McpToolGenerator(), new ValidationGenerator());
 
         Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(diagnostics, d => d.Id is "APILITE030" or "APILITE033");

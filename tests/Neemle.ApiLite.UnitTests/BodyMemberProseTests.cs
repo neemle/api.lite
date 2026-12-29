@@ -133,7 +133,7 @@ public class BodyMemberProseTests
     private static Diagnostic[] Diagnostics(string source) => Run(source).Diagnostics;
 
     private static (Diagnostic[] Diagnostics, string Generated) Run(string source) =>
-        GeneratorCompileHarness.GenerateCompiling(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+        GeneratorCompileHarness.Generate(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
 
     private static Diagnostic Only(Diagnostic[] diagnostics, string id)
     {

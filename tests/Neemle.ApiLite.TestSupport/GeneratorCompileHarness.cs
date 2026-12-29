@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -23,6 +24,27 @@ internal static class GeneratorCompileHarness
         public string Text(string fileSuffix) => string.Concat(Output.SyntaxTrees
             .Where(t => t.FilePath.EndsWith(fileSuffix, StringComparison.Ordinal))
             .Select(t => t.ToString()));
+    }
+
+    // A fixture meant not to compile: why, and the errors it is meant to have. Each entry is looked for in
+    // "CSxxxx message", so an error that no entry names still fails.
+    public sealed record Uncompilable(string Why, params string[] Errors);
+
+    private static readonly ConditionalWeakTable<Compilation, Compilation> Checked = [];
+
+    // Every fixture compiles as given. Only a member a generator is to write (its name begins with Generated) may be
+    // absent from it. A compilation is checked once, where it is first seen.
+    public static void MustCompile(Compilation fixture, Uncompilable? meant = null)
+    {
+        if (Checked.TryGetValue(fixture, out _)) return;
+        var errors = fixture.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Id + " " + d.GetMessage())
+            .Where(error => !error.Contains("'Generated", StringComparison.Ordinal)
+                && meant?.Errors.Any(named => error.Contains(named, StringComparison.Ordinal)) != true)
+            .ToArray();
+        Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));
+        Checked.AddOrUpdate(fixture, fixture);
     }
 
     public static MetadataReference[] PlatformReferences(Func<string, bool>? exclude = null) =>
@@ -116,8 +138,10 @@ internal static class GeneratorCompileHarness
         string assemblyName,
         IEnumerable<SyntaxTree> trees,
         IEnumerable<MetadataReference> references,
-        bool nullable = true) =>
-        CSharpCompilation.Create(
+        bool nullable = true,
+        Uncompilable? doesNotCompile = null)
+    {
+        var compilation = CSharpCompilation.Create(
             assemblyName,
             trees,
             references,
@@ -125,6 +149,9 @@ internal static class GeneratorCompileHarness
                 ? new CSharpCompilationOptions(
                     OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
                 : new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        MustCompile(compilation, doesNotCompile);
+        return compilation;
+    }
 
     public static CSharpCompilation Compile(
         string assemblyName,
@@ -132,12 +159,14 @@ internal static class GeneratorCompileHarness
         IEnumerable<MetadataReference> references,
         bool nullable = true,
         bool uniqueName = true,
-        CSharpParseOptions? parseOptions = null) =>
+        CSharpParseOptions? parseOptions = null,
+        Uncompilable? doesNotCompile = null) =>
         Compile(
             uniqueName ? assemblyName + "_" + Guid.NewGuid().ToString("N") : assemblyName,
             [Parse(source, parseOptions)],
             references,
-            nullable);
+            nullable,
+            doesNotCompile);
 
     public static Outcome Run(CSharpCompilation compilation, params IIncrementalGenerator[] generators) =>
         Run(compilation, null, BuildProperties.None, generators);
@@ -154,6 +183,7 @@ internal static class GeneratorCompileHarness
         CSharpCompilation compilation, CSharpParseOptions? parseOptions, BuildProperties properties,
         params IIncrementalGenerator[] generators)
     {
+        MustCompile(compilation);
         var driver = NewDriver(parseOptions, properties, generators)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var result = driver.GetRunResult();
@@ -180,27 +210,6 @@ internal static class GeneratorCompileHarness
         var emit = outcome.Output.Emit(stream);
         Assert.True(emit.Success, string.Join(" | ", emit.Diagnostics.Select(d => d.ToString())));
         return Assembly.Load(stream.ToArray());
-    }
-
-    // The run, once the fixture the generator was given compiles. Only a member the generator is to write (its name
-    // begins with Generated) may be absent from it.
-    public static Outcome Compiling(Compilation input, Outcome run)
-    {
-        var errors = input.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error
-                && !d.GetMessage().Contains("'Generated", StringComparison.Ordinal))
-            .Select(d => d.ToString())
-            .ToArray();
-        Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));
-        return run;
-    }
-
-    // Generate, for a caller whose fixture has to compile before its run means anything.
-    public static (Diagnostic[] Diagnostics, string Generated) GenerateCompiling(
-        CSharpCompilation compilation, string generatedFileSuffix, IIncrementalGenerator generator)
-    {
-        var run = Compiling(compilation, Run(compilation, generator));
-        return ([.. run.Diagnostics], run.Text(generatedFileSuffix));
     }
 
     public static (Diagnostic[] Diagnostics, string Generated) Generate(

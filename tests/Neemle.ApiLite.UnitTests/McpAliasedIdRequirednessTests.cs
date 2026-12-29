@@ -42,9 +42,7 @@ public class McpAliasedIdRequirednessTests
 
     private static string Emit(string source)
     {
-        var compilation = Compile(source);
-        var run = GeneratorCompileHarness.Compiling(
-            compilation, GeneratorCompileHarness.Run(compilation, new McpToolGenerator()));
+        var run = GeneratorCompileHarness.Run(Compile(source), new McpToolGenerator());
 
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0,

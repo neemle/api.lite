@@ -101,10 +101,10 @@ public class ActorScopeEmissionTests
         var source = McpTemplate
             .Replace("{SCOPE}", Bound, StringComparison.Ordinal)
             .Replace("{PARAMS}", "Guid id, string scopeId", StringComparison.Ordinal) + ActorSource;
-        var compilation = GeneratorCompileHarness.Compile(
-            "ActorScope", source, GeneratorCompileHarness.FrameworkReferences(systemTextJson: false));
-        var run = GeneratorCompileHarness.Compiling(compilation, GeneratorCompileHarness.Run(
-            compilation, BuildProperties.WithActorAndUniqueCatch, new McpToolGenerator()));
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("ActorScope", source, GeneratorCompileHarness.FrameworkReferences(systemTextJson: false)),
+            BuildProperties.WithActorAndUniqueCatch,
+            new McpToolGenerator());
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var generated = run.Text("ApiLite.McpTools.g.cs");
         Assert.False(string.IsNullOrWhiteSpace(generated));

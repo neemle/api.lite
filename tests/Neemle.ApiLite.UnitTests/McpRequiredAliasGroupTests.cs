@@ -257,8 +257,7 @@ public class McpRequiredAliasGroupTests
     private static (Diagnostic[] Diagnostics, string Generated) Run(string source)
     {
         var compilation = Compile(source);
-        var run = GeneratorCompileHarness.Compiling(
-            compilation, GeneratorCompileHarness.Run(compilation, new McpToolGenerator()));
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         GeneratorCompileHarness.Image(run.Output, "the generated fixture does not compile: ");
         return ([.. run.Diagnostics], run.Text("ApiLite.McpTools.g.cs"));
     }

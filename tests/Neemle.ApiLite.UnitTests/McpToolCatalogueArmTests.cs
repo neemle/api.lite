@@ -45,9 +45,7 @@ public sealed class McpToolCatalogueArmTests
             GeneratorCompileHarness.FrameworkReferences());
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
-        Diagnostic[] reported = [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];
-        if (reported.Length == 0) GeneratorCompileHarness.Compiling(compilation, run);
-        return reported;
+        return [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];
     }
 
     private static void Refused(string tools)
