@@ -7,7 +7,7 @@
 #                         static musl NativeAOT binary; it listens on 8080 unless its own code says otherwise.
 #                         It counts as started only once its log says "Now listening on" (category
 #                         Microsoft.Hosting.Lifetime, level Information): do not filter that line out
-#   client/Dockerfile    an image, built from its own folder, that calls the host named by SERVER_HOST, prints
+#   client/Dockerfile     an image, built from its own folder, that calls the host named by SERVER_HOST, prints
 #                         "PASS <case>" or "FAIL <case>" for each case and exits 0 only when every case passed.
 #                         A second client is a folder client-<something>/ beside it
 #   pass.txt              the cases that must pass, one "<client folder> <case>" per line; # starts a comment line
