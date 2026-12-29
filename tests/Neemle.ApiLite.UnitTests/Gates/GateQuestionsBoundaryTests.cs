@@ -45,7 +45,7 @@ public sealed class GateQuestionsBoundaryTests
             .Where(t => t.IsKind(SyntaxKind.IdentifierToken) || t.IsKind(SyntaxKind.StringLiteralToken)
                 || t.IsKind(SyntaxKind.NumericLiteralToken))
             .Select(t => t.ValueText)
-            .Where(watched.IsMatch)
+            .Where(text => watched.IsMatch(text))
             .Distinct()
             .ToArray();
 

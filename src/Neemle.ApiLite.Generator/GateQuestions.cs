@@ -62,7 +62,7 @@ internal static class GateQuestions
     internal static CsExpression Stamped(CsExpression facts, ModelDeclaration model) =>
         facts.Member(DeclaredTypes.Pascal(model.Token));
 
-    private static CsStatement Stamp(CsExpression facts, ModelDeclaration model, CsExpression id) =>
+    internal static CsStatement Stamp(CsExpression facts, ModelDeclaration model, CsExpression id) =>
         Cs.Statement(Cs.Assign(Stamped(facts, model), id));
 
     private static IEnumerable<CsStatement> Hop(ModelHookPlan plan, int step, GateSource source, Refusal refusal)
