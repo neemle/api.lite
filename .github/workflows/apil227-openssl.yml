@@ -1,0 +1,17 @@
+# APIL-227: temporary, for the diagnosis only; removed before review (the step then lives in job 6 curl-prod of ci.yml).
+name: apil227-openssl
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: OpenSSL in the static image, NativeAOT
+        run: bash tests/AotOpenSslProbe/run.sh
