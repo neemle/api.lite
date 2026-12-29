@@ -5,6 +5,7 @@
 // The first port of a pair speaks HTTP/1.1, the second HTTP/2 without TLS. All three hosts put the same
 // AllowedOrigins in the services.
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.WebSockets;
 
 var alone = NewHost(8080);
 Transport.Map(alone, "/ws", connection => connection.ReadAheadAsync());
