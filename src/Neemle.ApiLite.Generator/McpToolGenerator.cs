@@ -746,7 +746,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 helpers.Add(SetReader(type) + "At");
             }
             if (reading is not { } binder) return null;
-            if (binder.Helper == "GidN" && mark.Nullable && malformed.ContainsKey(slot))
+            if (binder.Helper == "GidN" && type.IsValueType && mark.Nullable && malformed.ContainsKey(slot))
                 binder = new Binder("TryGuid", "string", true, true);
             var names = Spelled(aliases, mark);
             foreach (var n in names)
@@ -2065,12 +2065,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static bool Unfailable(Binder binder) =>
         System.Array.IndexOf(KindFaithfulBinders, binder.Helper) >= 0;
 
-    private Binder? BinderFor(ITypeSymbol type)
-    {
-        if (ClearableArgument(type) is not null || StrictNumericArgument(type) is not null)
-            return ThreeStateBinder(type);
-        return SetElement(Unwrapped(type)) is null ? ScalarBinder(type) : SetBinder(type);
-    }
+    // The reader of a type no plan is at hand for: the one of the role the plan would give it.
+    private Binder? BinderFor(ITypeSymbol type) => ReadingOf(RoleOf(type), type);
 
     // The reader of a planned argument: the plan's role says which kind of reader, the type says which one of that
     // kind. A set of shapes gets its reader where it is bound.

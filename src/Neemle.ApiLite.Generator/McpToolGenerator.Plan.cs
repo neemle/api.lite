@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -37,15 +38,21 @@ public sealed partial class McpToolGenerator
         return [Refused(p, Unbindable(p))];
     }
 
-    // The body shapes the plan names. Each parameter is planned by itself, so a refused one hides no shape after it.
-    internal IEnumerable<INamedTypeSymbol> PlannedShapes(IMethodSymbol action, Compilation compilation) =>
-        action.Parameters.SelectMany(p => Planned(p, null, compilation).SelectMany(entry => ShapesOf(entry, p.Type)));
+    // The body shapes the plan names, at most one for each parameter: its first entry tells it, so no other member of a
+    // body is planned. Each parameter is planned by itself, so a refused one hides no shape after it.
+    internal IEnumerable<INamedTypeSymbol> PlannedShapes(
+        IMethodSymbol action, Compilation compilation, Func<IParameterSymbol, bool>? skipped = null) =>
+        action.Parameters
+            .Where(p => skipped is null || !skipped(p))
+            .SelectMany(p => Planned(p, null, compilation).Take(1).SelectMany(entry => ShapesOf(entry, p.Type)));
 
-    // A member of a body stands for the shape its parameter is, and a set of shapes for its element.
-    private static IEnumerable<INamedTypeSymbol> ShapesOf(ArgumentPlan.Entry entry, ITypeSymbol type)
+    // A member of a body stands for the shape its parameter is, and a set of shapes for its element. A token of the
+    // request has no shape; a type of the host's own that is only named like it may have one.
+    private IEnumerable<INamedTypeSymbol> ShapesOf(ArgumentPlan.Entry entry, ITypeSymbol type)
     {
         if (entry.Member is not null) return [(INamedTypeSymbol)type];
-        return entry.Role == ArgumentRole.ShapeSet ? [ShapeSetElement(type)!] : [];
+        if (entry.Role == ArgumentRole.ShapeSet) return [ShapeSetElement(type)!];
+        return entry.Role == ArgumentRole.Token && BodyShapeOf(type) is { } named ? [named] : [];
     }
 
     private static ArgumentPlan.Entry Supplied(IParameterSymbol p, ArgumentRole role) =>
