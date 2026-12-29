@@ -1,4 +1,5 @@
 # APIL-227: temporary, for the diagnosis only; removed before review (the step then lives in job 6 curl-prod of ci.yml).
+# The same detector with main's Dockerfile and with this branch's: the Dockerfile is the one thing that differs.
 name: apil227-openssl
 
 on:
@@ -9,9 +10,19 @@ permissions:
 
 jobs:
   probe:
+    name: detector with the Dockerfile of ${{ matrix.dockerfile }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [main, branch]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Take the Dockerfile of main
+        if: matrix.dockerfile == 'main'
+        run: git checkout 83138c3ad48daf0f0d86dfa95a6c0127ea4ab550 -- docker/demo/Dockerfile
       - name: OpenSSL in the static image, NativeAOT
         run: bash tests/AotOpenSslProbe/run.sh

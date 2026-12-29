@@ -5,7 +5,7 @@
 # built with that Dockerfile and every check runs in a container of its own:
 #   A  the demo as it is, the shipped image: the requests that hash or sign, and the demo's --check
 #   B  one use of one API per process (Api.cs standing where the demo stands)
-#   C  the demo with its event type also delivered by webhook (one edit of Program.cs): events/subscribe signs and
+#   C  the demo with its event type also delivered by webhook (two edits of Program.cs): events/subscribe signs and
 #      posts over HTTPS to a receiver (Receiver.cs) that checks the signature; with and without a CA bundle
 # Every check runs, then the script fails if one did. CI runs it (job 6 curl-prod). It needs docker and curl.
 # usage: tests/AotOpenSslProbe/run.sh
@@ -63,9 +63,11 @@ build "$single" "$work/single"
 
 context "$work/webhook"
 cp "$repo"/demo/*.cs "$repo/demo/ApiLiteDemo.csproj" "$work/webhook/demo/"
-sed -i 's/McpEventDelivery\.Poll, """/McpEventDelivery.Poll | McpEventDelivery.Webhook, """/' "$work/webhook/demo/Program.cs"
-grep -qF 'McpEventDelivery.Webhook' "$work/webhook/demo/Program.cs" ||
-  { echo "run.sh: the edit of demo/Program.cs changed nothing" >&2; exit 1; }
+sed -i -e 's/McpEventDelivery\.Poll, """/McpEventDelivery.Poll | McpEventDelivery.Webhook, """/' \
+  -e 's/o\.Mcp\.Events = true;/o.Mcp.Events = true; o.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Webhook;/' \
+  "$work/webhook/demo/Program.cs"
+[ "$(grep -cF 'McpEventDelivery.Poll | McpEventDelivery.Webhook' "$work/webhook/demo/Program.cs")" -eq 2 ] ||
+  { echo "run.sh: the two edits of demo/Program.cs did not both apply" >&2; exit 1; }
 build "$webhook" "$work/webhook"
 
 # start <image> [docker run arguments]: a fresh server, ready when it answers its OpenAPI document; sets $url.
