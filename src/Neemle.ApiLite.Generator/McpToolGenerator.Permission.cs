@@ -9,20 +9,23 @@ namespace Neemle.ApiLite.Generator;
 
 public sealed partial class McpToolGenerator
 {
-    private sealed record RootAsk(DeclaredUse Use, ModelDeclaration Root, CsExpression Value);
+    private sealed record RootAsk(DeclaredUse Use, ImmutableArray<ModelDeclaration> Chain, CsExpression Value)
+    {
+        public ModelDeclaration Root => Chain[Chain.Length - 1];
+    }
 
     private IEnumerable<CsStatement> DeclaredPermissionChecks(
-        string permission, DenialRow? row, SecurityInputs input, DeclaredPlan plan)
+        string permission, GateQuestions.Denial? row, SecurityInputs input, DeclaredPlan plan)
     {
         var asks = RootAsks(input, plan);
         foreach (var ask in asks.Where(a => ModelHooks.IsGuid(a.Root.IdType)))
             yield return Guard(
                 Cs.Binary(CsOperator.Equal, ask.Value, Gen.TypeRef("System.Guid").Member("Empty")),
                 EmptyRootRefusal(input, ask));
-        var plain = PlainAsk(plan, asks, input);
+        var plain = PlainAsk(permission, plan, asks);
         for (var n = 0; n < asks.Count; n++)
             yield return RootCheck(permission, row, input, asks, n);
-        if (plain is not null) yield return plain(permission);
+        if (plain is not null) yield return plain;
     }
 
     // An empty id a ParentOf or a Resolve answered: the library refuses it with no permission asked, so it is handed to
@@ -44,40 +47,35 @@ public sealed partial class McpToolGenerator
         {
             var chain = ChainOf(input.Declarations, use.Model);
             var value = chain.Length == 1 ? Present(use) : Cs.Id(ParentLocal(use, chain.Length - 1));
-            return new RootAsk(use, chain[chain.Length - 1], value);
+            return new RootAsk(use, chain, value);
         })];
 
-    private System.Func<string, CsStatement>? PlainAsk(
-        DeclaredPlan plan, IReadOnlyList<RootAsk> asks, SecurityInputs input)
+    private CsStatement? PlainAsk(string permission, DeclaredPlan plan, IReadOnlyList<RootAsk> asks)
     {
         if (plan.Uses.Any(u => u.Resolved || !u.Optional)) return null;
         var absent = asks.Select(a => (CsExpression)Cs.Binary(CsOperator.Equal, a.Value, Cs.Literal(null)))
             .Aggregate<CsExpression, CsExpression?>(null, (all, next) =>
                 all is null ? next : Cs.Binary(CsOperator.AndAlso, all, next));
-        return permission =>
-        {
-            var granted = Gen.Not(Cs.Await(PlainQuestion(permission)));
-            CsStatement[] asked = [.. AuthorizerStatements(), Guard(granted, Cs.Return(Refusal(ForbiddenText)))];
-            return absent is null ? Cs.Block(asked) : Guard(absent, asked);
-        };
+        CsStatement[] asked =
+        [
+            .. AuthorizerStatements(),
+            GateQuestions.AuthorizerPermission(WrapperCaller, permission, Forbidding()),
+        ];
+        return absent is null ? Cs.Block(asked) : Guard(absent, asked);
     }
 
-    private static CsExpression PlainQuestion(string permission) =>
-        Cs.Id("__authorizer").Member("HasPermissionAsync").Call(Cs.Id("__user"), Cs.Literal(permission));
-
     private CsStatement RootCheck(
-        string permission, DenialRow? row, SecurityInputs input, IReadOnlyList<RootAsk> asks, int index)
+        string permission, GateQuestions.Denial? row, SecurityInputs input, IReadOnlyList<RootAsk> asks, int index)
     {
         var ask = asks[index];
         var granted = $"__granted{index}";
-        var denied = new List<CsStatement>();
-        if (row is not null) denied.Add(Cs.Statement(Cs.Await(DeniedRow(input, row, ask))));
-        denied.Add(Cs.Return(Refusal(ForbiddenText)));
+        var hook = new ModelHookPlan(ask.Chain, null, null, null, input.Declarations.Audit);
+        var source = Source(ask.Chain, ask.Use);
         var steps = ask.Root.Methods.Permission is null ? AuthorizerStatements() : [];
         return Guard(
             FirstOfRoot(asks, index),
-            [.. steps, Cs.Var(granted, Cs.Await(RootQuestion(permission, ask))),
-                Guard(Gen.Not(Cs.Id(granted)), [.. denied])]);
+            [.. steps, Cs.Var(granted, GateQuestions.PermissionQuestion(hook, permission, source)),
+                Guard(Gen.Not(Cs.Id(granted)), GateQuestions.Denied(hook, row, source, Forbidding()))]);
     }
 
     private static CsExpression FirstOfRoot(IReadOnlyList<RootAsk> asks, int index)
@@ -92,40 +90,9 @@ public sealed partial class McpToolGenerator
         return condition;
     }
 
-    private CsExpression RootQuestion(string permission, RootAsk ask)
-    {
-        var root = ask.Root;
-        if (root.Methods.Permission is { } method)
-            return ServiceOf(root.Service).Member(method).Call(
-                Cs.Id("__uid"), Plain(ModelHooks.Kind(root.IdType), ask.Value), Cs.Literal(permission));
-        return PlainQuestion(permission);
-    }
+    private static CsExpression ServiceOf(string service) => ServiceFrom(service, Cs.Id(Scope));
 
-    private static CsExpression ServiceOf(string service) =>
+    private static CsExpression ServiceFrom(string service, CsExpression services) =>
         Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(service)))
-            .Call(Cs.Id(Scope));
-
-    private static CsExpression DeniedRow(SecurityInputs input, DenialRow row, RootAsk ask)
-    {
-        var audit = input.Declarations.Audit!;
-        var chain = ChainOf(input.Declarations, ask.Use.Model);
-        var arguments = audit.Parameters.Select(p => p.Kind switch
-        {
-            AuditParameterKind.Actor => Cs.Id("__uid"),
-            AuditParameterKind.EntityType => Cs.Literal(row.EntityType),
-            AuditParameterKind.EntityId => row.EntityId,
-            AuditParameterKind.Attempted => Cs.Literal(row.Attempted),
-            _ => ChainId(ask.Use, chain, p),
-        }).ToArray();
-        return ServiceOf(audit.Service).Member(audit.Method).Call(arguments);
-    }
-
-    private static CsExpression ChainId(
-        DeclaredUse use, ImmutableArray<ModelDeclaration> chain, AuditParameter parameter)
-    {
-        var step = chain.ToList().FindIndex(m => m.Token == parameter.Model);
-        if (step < 0) return CsEmit.Unnamed(parameter);
-        var local = step == 0 ? Present(use) : Cs.Id(ParentLocal(use, step));
-        return Plain(ModelHooks.Kind(chain[step].IdType), local);
-    }
+            .Call(services);
 }

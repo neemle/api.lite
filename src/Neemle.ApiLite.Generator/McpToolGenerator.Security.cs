@@ -17,8 +17,6 @@ public sealed partial class McpToolGenerator
     internal const string UnauthorizedText = "Unauthorized";
     internal const string ForbiddenText = "Forbidden";
 
-    private const string AuthorizerType = "Neemle.ApiLite.IAuthorizer";
-
     // The generated member a wrapper returns a refusal of its own through, where a denial audit is declared.
     internal const string WrapperRefused = "ApiLiteWrapperRefusedAsync";
 
@@ -29,20 +27,10 @@ public sealed partial class McpToolGenerator
     // names no entity and no id of a model: the entity id is Guid.Empty and a model token is left at its default.
     internal static CsExpression RefusalRecord(
         AuditDeclaration audit, CsExpression services, CsExpression actor, CsExpression entityType,
-        CsExpression attempted)
-    {
-        var arguments = audit.Parameters.Select(p => p.Kind switch
-        {
-            AuditParameterKind.Actor => actor,
-            AuditParameterKind.EntityType => entityType,
-            AuditParameterKind.EntityId => Gen.TypeRef("System.Guid").Member("Empty"),
-            AuditParameterKind.Attempted => attempted,
-            _ => CsEmit.Unnamed(p),
-        }).ToArray();
-        return Gen.Generic(
-                Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(audit.Service)))
-            .Call(services).Member(audit.Method).Call(arguments);
-    }
+        CsExpression attempted) =>
+        GateQuestions.Refused(
+            audit, new(entityType, attempted, Gen.TypeRef("System.Guid").Member("Empty")), actor,
+            service => ServiceFrom(service, services));
 
     private const string RefusalType = "Neemle.ApiLite.AdmissionRefusal";
     private const string McpCallerType = "Neemle.ApiLite.McpCaller";
@@ -60,14 +48,12 @@ public sealed partial class McpToolGenerator
         IReadOnlyDictionary<string, (string Expr, string Helper, bool Optional)> Slots,
         ModelDeclarations Declarations, DeclaredPlan Declared, string Tool);
 
-    private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
-
     private sealed record Gates(
         CsStatement[] Authentication, CsStatement[] Access, CsStatement[] Admission, CsStatement[] Permission);
 
     private Gates? SecurityGates(SecurityInputs input)
     {
-        DenialRow? row = null;
+        GateQuestions.Denial? row = null;
         if (RolesConflict(input)) return null;
         if (!input.Security.DenialAudits.IsDefaultOrEmpty && !TryDenialRow(input, out row)) return null;
         if (DeclaredAccess(input, input.Declared) is not { } access
@@ -200,15 +186,14 @@ public sealed partial class McpToolGenerator
         var canonical = Cs.Id("__uid").Member("ToString").Call();
         return
         [
-            Cs.Var("__authorizer", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-                Gen.TypeOf(AuthorizerType)).Call(Cs.Id(Scope))),
+            Cs.Var("__authorizer", GateQuestions.Authorizer(ServiceOf)),
             Cs.Var("__user", Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)),
         ];
     }
 
     // The denial row REST files, for an MCP tool: the model id and the entity id come from tool arguments, and a
     // declaration that has no such argument cannot be filed and is reported instead of dropped.
-    private bool TryDenialRow(SecurityInputs input, out DenialRow? row)
+    private bool TryDenialRow(SecurityInputs input, out GateQuestions.Denial? row)
     {
         row = null;
         var declaration = input.Security.DenialAudits[0];
@@ -221,7 +206,7 @@ public sealed partial class McpToolGenerator
             input.Reporter.Report(InvalidMcpDenialAudit, reason);
             return false;
         }
-        row = new DenialRow(declaration.EntityType!, declaration.Attempted!, entityId);
+        row = new(Cs.Literal(declaration.EntityType!), Cs.Literal(declaration.Attempted!), entityId);
         return true;
     }
 

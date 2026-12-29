@@ -1478,9 +1478,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
-        body.AddRange(gates.Access);
-        body.AddRange(gates.Admission);
-        body.AddRange(gates.Permission);
+        body.AddRange(GateQuestions.InOrder(gates.Access, gates.Admission, gates.Permission));
         body.AddRange(bodyChecks);
         body.AddRange(patReads);
         body.Add(Cs.Var("__outcome", Cs.Await(

@@ -177,13 +177,9 @@ public sealed partial class McpToolGenerator
         var local = $"__rs{use.Index}";
         var idValue = Cs.Binary(CsOperator.Coalesce, use.Text, Cs.Literal(""));
         yield return Cs.Var(local, Cs.Await(
-            Service(use.Model).Member(use.Model.Methods.Resolve!).Call(Cs.Literal(kind), idValue)));
+            ServiceOf(use.Model.Service).Member(use.Model.Methods.Resolve!).Call(Cs.Literal(kind), idValue)));
         yield return Guard(CsEmit.IsNull(Cs.Id(local)), Cs.Return(Refusal(ForbiddenText)));
     }
-
-    private static CsExpression Service(ModelDeclaration model) =>
-        Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(model.Service)))
-            .Call(Cs.Id(Scope));
 
     private static CsExpression Cast(CsType type, CsExpression value) =>
         new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { value })) { Type = type };
@@ -344,45 +340,39 @@ public sealed partial class McpToolGenerator
         for (var step = 1; walks && step < chain.Length; step++)
             yield return Cs.Var(
                 ParentLocal(use, step), Cast(Cs.Nullable(Cs.Type(chain[step].IdType)), Cs.Literal(null)));
-        var steps = ChainSteps(use, chain, Question(input.Security, input.Declarations, use.Model), walks);
-        if (steps.Count > 0)
-            yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. steps]);
+        var (method, argument) = Question(input.Security, input.Declarations, use.Model);
+        var hook = new ModelHookPlan(
+            walks ? chain : ImmutableArray.Create(use.Model), method, argument, null, null);
+        var steps = GateQuestions.Gate(hook, Source(chain, use), Forbidding()).ToArray();
+        if (steps.Length > 0)
+            yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), steps);
     }
 
     private static string ParentLocal(DeclaredUse use, int step) => $"__p{use.Index}_{step}";
 
-    private List<CsStatement> ChainSteps(
-        DeclaredUse use, ImmutableArray<ModelDeclaration> chain, (string? Method, string? Argument) question,
-        bool walks)
-    {
-        var id = Plain(ModelHooks.Kind(use.Model.IdType), Present(use));
-        var steps = new List<CsStatement>();
-        for (var step = 0; step < chain.Length; step++)
-        {
-            var access = $"__acc{use.Index}_{step}";
-            var model = chain[step];
-            var asked = step == 0 && question.Method is not null;
-            var parentOf = walks ? model.Methods.ParentOf : null;
-            if (asked || parentOf is not null) steps.Add(Cs.Var(access, Service(model)));
-            if (asked) steps.Add(AskStatement(access, question, id));
-            if (parentOf is null) continue;
-            var parent = ParentLocal(use, step + 1);
-            steps.Add(Gen.Assign(parent, Cs.Await(Cs.Id(access).Member(parentOf).Call(id))));
-            steps.Add(Guard(CsEmit.IsNull(Cs.Id(parent)), Cs.Return(Refusal(ForbiddenText))));
-            id = Plain(ModelHooks.Kind(chain[step + 1].IdType), Cs.Id(parent));
-        }
+    private static int StepOf(ImmutableArray<ModelDeclaration> chain, ModelDeclaration model) =>
+        chain.IndexOf(model);
 
-        return steps;
+    private static GateSource.CallerValues WrapperCaller =>
+        new(Cs.Id("__uid"), Cs.Id("__user"), Cs.Id("__authorizer"));
+
+    private static GateSource Source(ImmutableArray<ModelDeclaration> chain, DeclaredUse use)
+    {
+        var steps = chain.Select((model, step) => (model.Token, step))
+            .ToDictionary(x => x.Token, x => x.step, System.StringComparer.Ordinal);
+        return new(
+            WrapperCaller,
+            new(
+                model => Plain(ModelHooks.Kind(model.IdType), Present(use)),
+                model => $"__acc{use.Index}_{steps[model.Token]}",
+                model => ParentLocal(use, steps[model.Token] + 1),
+                (type, held) => Plain(ModelHooks.Kind(type), held),
+                ParentsDeclared: true),
+            ServiceOf,
+            _ => Cs.Id("__facts"));
     }
 
-    private CsStatement AskStatement(string access, (string? Method, string? Argument) question, CsExpression id)
-    {
-        var call = Cs.Id(access).Member(question.Method!);
-        var answer = question.Argument is null
-            ? call.Call(Cs.Id("__uid"), id)
-            : call.Call(Cs.Id("__uid"), id, Cs.Literal(question.Argument));
-        return Guard(Gen.Not(Cs.Await(answer)), Cs.Return(Refusal(ForbiddenText)));
-    }
+    private GateQuestions.Refusal Forbidding() => () => [Cs.Return(Refusal(ForbiddenText))];
 
     private static string? GateRejection(SecurityInputs input, DeclaredPlan plan)
     {
