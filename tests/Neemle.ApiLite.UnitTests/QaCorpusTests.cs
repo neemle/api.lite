@@ -165,7 +165,7 @@ public sealed class QaCorpusTests
                 .Create(generator)
                 .RunGenerators(compilation)
                 .GetRunResult();
-            QaDump.Write(compilation, run);
+            QaDump.Write(compilation, run, "corpus-");
             var result = Assert.Single(run.Results);
             Console.WriteLine(
                 $"QACORPUS {generator.GetType().Name} sources={(result.Exception is null ? result.GeneratedSources.Length : -1)} "

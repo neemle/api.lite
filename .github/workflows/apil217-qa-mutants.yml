@@ -22,8 +22,6 @@ jobs:
         with: { persist-credentials: false, path: base }
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: orig, ref: 150be2e0d5258ceb1398857cbd267b82612cd492 }
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: mut }
       - name: Prepare the trees
         run: |
           rm -rf base/src/Neemle.ApiLite.Generator
@@ -43,44 +41,12 @@ jobs:
           ls base/.dev-temp/qa-dump | sort > base.list
           echo "DIFF records head=$(wc -l < head.list) base=$(wc -l < base.list)"
           echo "DIFF only-head=$(comm -23 head.list base.list | wc -l) only-base=$(comm -13 head.list base.list | wc -l)"
+          echo "DIFF corpus head=$(grep -c '^corpus-' head.list) base=$(grep -c '^corpus-' base.list) corpus-only-head=$(comm -23 head.list base.list | grep -c '^corpus-')"
           echo "DIFF exceptions head=$(grep -l '^QAEXCEPTION' head/.dev-temp/qa-dump/* | wc -l) base=$(grep -l '^QAEXCEPTION' base/.dev-temp/qa-dump/* | wc -l)"
-          comm -23 head.list base.list | head -8 | while read -r f; do
-            key="${f%-*}"
-            other="$(ls base/.dev-temp/qa-dump/$key-* 2>/dev/null | head -1)"
+          echo "DIFF corpus records with diagnostics=$(grep -l '^DIAG ' head/.dev-temp/qa-dump/corpus-* | wc -l) with sources=$(grep -l '^-- ' head/.dev-temp/qa-dump/corpus-* | wc -l)"
+          comm -23 head.list base.list | head -12 | while read -r f; do
+            key="${f%_*}"
+            other="$(ls base/.dev-temp/qa-dump/${key}_* 2>/dev/null | head -1)"
             echo "DIFF ---- $f vs ${other:-nothing}"
-            diff "${other:-/dev/null}" "head/.dev-temp/qa-dump/$f" | head -60 | cut -c 1-300
+            diff "${other:-/dev/null}" "head/.dev-temp/qa-dump/$f" | head -40 | cut -c 1-300
           done
-      - name: Demos built against each package, generated sources compared
-        continue-on-error: true
-        run: |
-          for tree in head base; do
-            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/$tree:/src" -w /src apilite-test:local bash -c '
-              set -e
-              dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 >/dev/null
-              for d in demo demo-phone; do
-                dotnet build $d -c Release -p:EmitCompilerGeneratedFiles=true >/dev/null
-              done'
-            mkdir -p "gen-$tree"
-            (cd "$tree" && find demo demo-phone -path '*/generated/*' -name '*.cs' -print0 \
-              | xargs -0 -I{} cp --parents {} "../gen-$tree/")
-            echo "DEMO $tree files=$(find gen-$tree -name '*.cs' | wc -l) apilite=$(find gen-$tree -path '*Neemle.ApiLite.Generator*' -name '*.cs' | wc -l)"
-          done
-          find gen-head -path '*Neemle.ApiLite.Generator*' -name '*.cs' | sort
-          if diff -r gen-base gen-head; then echo "DEMO identical"; else echo "DEMO DIFFERS"; fi
-      - name: QA mutants on the head generator
-        continue-on-error: true
-        run: |
-          python3 -I mut/qa/mutate.py mut
-          python3 -I - <<'PY'
-          import pathlib
-          p = pathlib.Path("mut/src/Neemle.ApiLite.Generator/OpenApiGenerator.cs")
-          s = p.read_text()
-          old = '$"{s.Name}_{operation.Name}"'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, '$"{s.Name}-{operation.Name}"'))
-          PY
-          APILITE_TEST_FILTER='FullyQualifiedName~Operation|FullyQualifiedName~QaCorpus' mut/docker/test/run.sh unit 2>&1 \
-            | grep -vE '^\s*Passed |QACORPUS' \
-            | grep -E -A12 '\[FAIL\]|error [A-Z]+[0-9]+|Total tests|Passed:|Failed:|=== |Failed ' | cut -c 1-900 || true
-          ls mut/.dev-temp/qa-dump | sort > mut.list || true
-          echo "CONTROL records of the changed operationId that the head run does not hold: $(comm -23 mut.list head.list | wc -l)"

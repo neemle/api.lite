@@ -9,9 +9,10 @@ namespace Neemle.ApiLite.Tests;
 // THROWAWAY (APIL-217 QA): writes what every harness run generated, so two generator versions can be compared.
 internal static class QaDump
 {
-    internal static void Write(CSharpCompilation compilation, GeneratorDriverRunResult result)
+    internal static void Write(
+        CSharpCompilation compilation, GeneratorDriverRunResult result, string prefix = "")
     {
-        var input = new StringBuilder();
+        var input = new StringBuilder(compilation.AssemblyName).Append('\u0001');
         foreach (var tree in compilation.SyntaxTrees) input.Append(tree.ToString()).Append('\u0001');
         var output = new StringBuilder();
         foreach (var r in result.Results.OrderBy(x => x.Generator.GetGeneratorType().FullName, StringComparer.Ordinal))
@@ -30,7 +31,7 @@ internal static class QaDump
         var text = Normal(output.ToString());
         var folder = Path.Combine(LibraryTree.Root, ".dev-temp", "qa-dump");
         Directory.CreateDirectory(folder);
-        var file = Path.Combine(folder, Hash(Normal(input.ToString())) + "-" + Hash(text) + ".txt");
+        var file = Path.Combine(folder, prefix + Hash(Normal(input.ToString())) + "_" + Hash(text) + ".txt");
         try
         {
             using var stream = new FileStream(file, FileMode.CreateNew);
@@ -41,7 +42,7 @@ internal static class QaDump
         }
     }
 
-    private static string Normal(string text) => Regex.Replace(text, "[0-9a-fA-F]{32}", "G");
+    private static string Normal(string text) => Regex.Replace(text, "[0-9a-fA-F]{32,}", "G");
 
     private static string Hash(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..20];
