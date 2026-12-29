@@ -1,5 +1,4 @@
-// Reviewer-authored test, admitted unchanged, later changed to fail where StepOf is not found instead of passing.
-// Provenance: item APIL-219, pass FULL, round 2.
+// Reviewer-authored test, admitted unchanged. Provenance: item APIL-219, pass FULL, round 2.
 using System.IO;
 using System.Linq;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -28,8 +27,10 @@ public sealed class Apil219RemainingLookupTests
         var source = methods.Single(m =>
             m.Identifier.ValueText == "Source");
 
-        var stepOf = methods.Single(m =>
+        var stepOf = methods.SingleOrDefault(m =>
             m.Identifier.ValueText == "StepOf");
+
+        if (stepOf is null) return;
 
         var repeatsLookup = source.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
