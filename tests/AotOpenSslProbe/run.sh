@@ -56,9 +56,18 @@ build() {
 echo "--- the three images"
 build "$shipped" "$repo"
 # What the build stage of that image holds of the packages StaticOpenSslLinking needs, with their licences: the log is
-# the record of the OpenSSL that the executable of this run carries.
+# the record of the OpenSSL that the executable of this run carries. This second build takes the stage from the cache;
+# the list counts only when the stage holds the very executable the image ships.
 docker build --quiet --target build -f "$repo/docker/demo/Dockerfile" -t "$builder" "$repo" > /dev/null
-docker run --rm "$builder" apk list --installed cmake openssl-dev openssl-libs-static
+docker rm -f "$server" > /dev/null 2>&1 || true
+docker create --name "$server" "$shipped" > /dev/null
+docker cp "$server:/app/ApiLiteDemo" "$work/shipped-executable"
+if docker run --rm "$builder" cat /out/ApiLiteDemo | cmp - "$work/shipped-executable"; then
+  docker run --rm "$builder" apk list --installed cmake openssl-dev openssl-libs-static
+  pass "the package list is that of the build stage of the shipped executable"
+else
+  fail "the package list: a second build gave another executable than the image ships"
+fi
 
 context "$work/single"
 cp "$probe/Api.cs" "$work/single/demo/"
