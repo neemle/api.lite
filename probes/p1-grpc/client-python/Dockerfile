@@ -4,9 +4,9 @@ FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --disable-pip-version-check --require-hashes --only-binary=:all: -r requirements.txt
-COPY probe.proto client.py ./
+COPY probe.proto client.py test_timestamp_precision.py ./
 RUN python -m grpc_tools.protoc --version \
  && python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. probe.proto \
  && echo "protoc accepted probe.proto and generated the Python client"
 USER 1654
-ENTRYPOINT ["python", "-u", "client.py"]
+ENTRYPOINT ["sh", "-c", "python -u client.py; cases=$?; python -u -m unittest -v test_timestamp_precision; review=$?; [ $cases -eq 0 ] && [ $review -eq 0 ]"]

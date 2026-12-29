@@ -135,13 +135,15 @@ internal static class GrpcEndpoint
     private static async Task<byte[]> ReadMessage(HttpContext context, CancellationToken cancellation)
     {
         var reader = context.Request.BodyReader;
-        var before = GC.GetTotalAllocatedBytes(precise: true);
         var head = await reader.ReadAtLeastAsync(5, cancellation);
         if (head.Buffer.Length < 5)
         {
             throw new ProtoException("message cut short");
         }
 
+        // From here to the refusal nothing is awaited, so this thread's counter holds only what the decision allocated
+        // (managed memory; a native allocation would not be counted).
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var (flag, length) = Prefix(head.Buffer);
         reader.AdvanceTo(head.Buffer.GetPosition(5));
         if (flag != 0)
@@ -151,7 +153,7 @@ internal static class GrpcEndpoint
 
         if (length > MaxMessageBytes)
         {
-            var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             context.Response.Headers.Append("probe-allocated-bytes", allocated.ToString(CultureInfo.InvariantCulture));
             Console.WriteLine($"grpc refused a prefix of {length} bytes above {MaxMessageBytes}, {allocated} bytes allocated while deciding");
             throw new GrpcFault(GrpcStatus.ResourceExhausted, "message is above the size limit");

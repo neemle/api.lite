@@ -7,8 +7,8 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 
 WORKDIR /src
-COPY Client.csproj ./
-RUN dotnet restore Client.csproj && cat packages.lock.json
+COPY Client.csproj packages.lock.json ./
+RUN dotnet restore Client.csproj --locked-mode
 COPY Program.cs probe.proto ./
 RUN dotnet publish Client.csproj -c Release -o /out --no-restore \
  && cp probe.proto /out/probe.proto \

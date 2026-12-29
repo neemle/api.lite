@@ -182,7 +182,7 @@ await Case("over-limit", async () =>
 await Case("over-limit-prefix", async () =>
 {
     // Only the prefix is sent and the stream stays open: an answer can only come from the prefix.
-    foreach (var claimed in new[] { 1u << 30, uint.MaxValue })
+    foreach (var claimed in new[] { 64u * 1024 + 1, 1u << 30, uint.MaxValue })
     {
         var prefix = new byte[5];
         BinaryPrimitives.WriteUInt32BigEndian(prefix.AsSpan(1), claimed);
@@ -192,7 +192,8 @@ await Case("over-limit-prefix", async () =>
         Console.WriteLine($"  claimed {claimed} bytes, answered in {watch.ElapsedMilliseconds} ms: {answer.TrailerText}; server allocated {allocated ?? "?"} bytes");
         Require(answer.Trailer("grpc-status") == "8", "no grpc-status 8");
         Require(watch.ElapsedMilliseconds < 5000, "too late");
-        Require(long.TryParse(allocated, out var count) && count < 1024 * 1024, "the server allocated for the claimed length");
+        // Less than the smallest length above the limit, so no buffer for any claimed length fits under the bound.
+        Require(long.TryParse(allocated, out var count) && count < 64 * 1024, "the server allocated for the claimed length");
         await StillAnswers();
     }
 });
@@ -205,6 +206,13 @@ async Task Case(string name, Func<Task> body)
     {
         await body().WaitAsync(TimeSpan.FromSeconds(30));
         Console.WriteLine($"PASS {name}");
+    }
+    catch (TimeoutException error)
+    {
+        // The abandoned case is still running and could disturb the next one: stop here, the rest has no PASS line.
+        Console.WriteLine($"FAIL {name}");
+        Console.WriteLine($"  {error.Message} No later case runs.");
+        Environment.Exit(1);
     }
     catch (Exception error)
     {
