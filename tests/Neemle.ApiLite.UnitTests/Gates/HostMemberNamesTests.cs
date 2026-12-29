@@ -52,6 +52,19 @@ public sealed class HostMemberNamesTests
 
     private static readonly string[] Members =
     [
+        "BodyEmit.cs body.BodyTypeName",
+        "BodyEmit.cs map.Member",
+        "BodyEmit.cs member",
+        "BodyEmit.cs member",
+        "BodyEmit.cs member",
+        "BodyEmit.cs method",
+        "BodyEmit.cs name",
+        "CheckEmit.cs rule.Args[1]",
+        "EndpointEmit.cs \"Map\" + a.Verb",
+        "EndpointEmit.cs a.Name",
+        "EndpointEmit.cs ok",
+        "EndpointEmit.cs ok",
+        "EndpointEmit.cs style",
         "McpToolGenerator.Access.cs use.Model.Methods.Resolve!",
         "McpToolGenerator.Audit.cs name",
         "McpToolGenerator.cs EchoHelper",
@@ -66,6 +79,12 @@ public sealed class HostMemberNamesTests
         "McpToolGenerator.cs render.Method!.Name",
         "McpToolGenerator.cs structured.Name",
         "McpToolGenerator.cs typeInfo",
+        "ValidEmit.cs size",
+        "ValidationEmit.cs flag.ToString()",
+        "ValidationEmit.cs method",
+        "ValidationEmit.cs rule.Args[1]",
+        "ValidationEmit.cs rule.Member",
+        "ValidationEmit.cs test",
     ];
 
     private static readonly CSharpParseOptions Parsing =
@@ -136,13 +155,12 @@ public sealed class HostMemberNamesTests
         Assert.Equal(read, string.Join(" ", seen));
     }
 
-    [Fact(DisplayName = "[APIL-219] AC4 every member an MCP emitter writes from a value is listed, so a name that a "
-        + "listed read hands on cannot reach a call unseen")]
-    public void The_mcp_emitters_write_no_unlisted_member()
+    [Fact(DisplayName = "[APIL-219] AC4 every member an emitter writes from a value is listed, so a name that a "
+        + "listed read or a deconstruction hands on cannot reach a call unseen")]
+    public void The_emitters_write_no_unlisted_member()
     {
         var found = Generator.Value.SyntaxTrees
-            .Where(tree => IsEmitter(tree.FilePath)
-                && Path.GetFileName(tree.FilePath).StartsWith("Mcp", StringComparison.Ordinal))
+            .Where(tree => IsEmitter(tree.FilePath))
             .SelectMany(tree => FromValues(Generator.Value, tree)
                 .Select(name => $"{Path.GetFileName(tree.FilePath)} {name}"))
             .Order(StringComparer.Ordinal)
