@@ -1,0 +1,3 @@
+# <client folder> <case>. The review test of the full backlog against the server as it was before the fix (b9bc9c5d).
+# Predicted: fails. Removed after its run.
+client review-backlog-close

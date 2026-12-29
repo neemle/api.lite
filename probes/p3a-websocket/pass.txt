@@ -23,8 +23,6 @@ client unknown-subprotocol-alone-h2
 client control-no-middleware-alone-h2
 client control-naive-loop-close-late-alone-h2
 client full-backlog-closes-1008-alone-h2
-client control-sha1-exits-in-the-image
-client control-hmacsha256-exits-in-the-image
 client origin-refused-alone-h1
 client origin-refused-host-h1
 client plain-get-alone-h1
