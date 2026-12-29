@@ -83,6 +83,8 @@ runs against both, so the behaviour is known to be equal in either form (see [Wh
   with `docker build --quiet`, which prints no warning, so a green build of the image is the proof: the musl-x64 publish
   has no warning exactly when CI passes. The arm64 build of this image printed none (APIL-202), and APIL-161 ran the same
   publish with the analyzers on and verbose output: 0 warnings. The library therefore has no trim warning on this path.
+- **Licence texts.** The image holds none, as it holds no file but the executable: whoever distributes a built image
+  supplies the licence texts of what is linked into it (.NET, musl, zlib and OpenSSL among it).
 - **Non-root.** `USER 1654`, a number: a scratch image has no passwd file, so a name or the chiseled image's `APP_UID`
   cannot resolve. Port 8080 needs no privilege.
 - **Health check.** `HEALTHCHECK CMD ["./ApiLiteDemo", "--health"]`, in exec form because the image has no shell. The
