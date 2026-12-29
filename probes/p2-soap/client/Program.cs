@@ -1,0 +1,282 @@
+// APIL-226: the .NET client of the SOAP probe. Raw envelopes for what a well-behaved client never sends; the calls of
+// the generated client are added once dotnet-svcutil has shown what it writes. One PASS or FAIL line per case.
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Xml.Linq;
+
+var host = Environment.GetEnvironmentVariable("SERVER_HOST") ?? "server";
+var root = $"http://{host}:8080";
+using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+var failed = 0;
+
+// The witness of "no outside call": a listener of this container that hands out a DTD to whoever asks.
+var connections = 0;
+var listener = new TcpListener(IPAddress.Any, 9999);
+listener.Start();
+_ = Task.Run(async () =>
+{
+    while (true)
+    {
+        using var socket = await listener.AcceptTcpClientAsync();
+        Interlocked.Increment(ref connections);
+        var stream = socket.GetStream();
+        _ = await stream.ReadAsync(new byte[4096]);
+        const string dtd = "<!ENTITY ext \"from-outside\">";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 200 OK\r\nContent-Type: application/xml-dtd\r\nContent-Length: {dtd.Length}\r\nConnection: close\r\n\r\n{dtd}"));
+    }
+});
+var self = (await Dns.GetHostAddressesAsync(Dns.GetHostName()))
+    .First(address => address.AddressFamily == AddressFamily.InterNetwork);
+var outside = $"http://{self}:9999";
+
+await Case("listener", async () =>
+{
+    var text = await http.GetStringAsync(outside + "/control");
+    await Task.Delay(200);
+    Check(connections == 1 && text.Contains("from-outside"), $"the listener saw {connections} connections");
+});
+
+await Case("served-wsdl", async () =>
+{
+    var served = await http.GetByteArrayAsync(root + "/soap/Orders?wsdl");
+    var generatedFrom = await File.ReadAllBytesAsync("/app/Orders.wsdl");
+    Check(served.AsSpan().SequenceEqual(generatedFrom),
+        $"served {served.Length} bytes, the generator read {generatedFrom.Length}:\n{Encoding.UTF8.GetString(served)}");
+});
+
+foreach (var v in new[] { 11, 12 })
+{
+    await Case($"raw-echo-{v}", async () =>
+    {
+        const string value = "  a & <b>\r\n\tтест 𝔸 ";
+        var sent = Order(note: "<o:note>  a &amp; &lt;b&gt;&#xD;\n\tтест 𝔸 </o:note>");
+        var result = await Placed(v, sent);
+        Check(Member(result, "noteState") == "value" && Member(result, "note") == value, $"note: {result}");
+        Check(Member(result, "total") == "12345678901234567890.123456789", $"total: {result}");
+        Check(Member(result, "quantity") == "9223372036854775807", $"quantity: {result}");
+        Check(Member(result, "dueAt") == "2026-12-31T23:59:59.1234567+02:00", $"dueAt: {result}");
+        var tags = result.Elements(Ns.Orders + "tags").Select(tag => tag.Value).ToArray();
+        Check(tags.SequenceEqual(new[] { "one", "   ", "" }), $"tags: {result}");
+        Check(result.Elements(Ns.Orders + "lines").Count() == 2, $"lines: {result}");
+
+        var absent = await Placed(v, Order(note: ""));
+        Check(Member(absent, "noteState") == "absent" && absent.Element(Ns.Orders + "note") is null, $"{absent}");
+        var nil = await Placed(v, Order(note: "<o:note i:nil=\"true\"/>"));
+        Check(Member(nil, "noteState") == "null", $"{nil}");
+    });
+
+    await Case($"raw-fault-{v}", async () =>
+    {
+        var (status, body) = await Send(v, Envelope(v, "<o:CancelOrder><o:id>404</o:id></o:CancelOrder>"), "CancelOrder");
+        Refused(v, status, body, "NotFound");
+        Check(body.Contains("Order not found."), body);
+        var (ok, answer) = await Send(v, Envelope(v, "<o:CancelOrder><o:id>1</o:id></o:CancelOrder>"), "CancelOrder");
+        Check(ok == 200 && answer.Contains("CancelOrderResponse"), $"{ok} {answer}");
+    });
+
+    await Case($"bad-data-{v}", async () =>
+    {
+        foreach (var message in new[]
+        {
+            Envelope(v, Order(note: "<o:note>a</o:note><o:note>b</o:note>")),
+            Envelope(v, Order(note: "<o:unknown/>")),
+            Envelope(v, Order(note: "").Replace("<o:express>true</o:express>", "<o:express>yes</o:express>")),
+            Envelope(v, Order(note: "").Replace("<o:total>12345678901234567890.123456789</o:total>", "<o:total i:nil=\"true\"/>")),
+            Envelope(v, "<o:Nothing/>"),
+            "not xml",
+        })
+        {
+            var (status, body) = await Send(v, message);
+            Refused(v, status, body);
+        }
+
+        var (other, fault) = await Send(v, Envelope(v, Order()), "CancelOrder");
+        Refused(v, other, fault);
+    });
+
+    // AC5. Each refusal is followed by a good call.
+    await Case($"dtd-internal-{v}", () => Refusal(v,
+        Envelope(v, Order(note: "<o:note>&x;</o:note>"), prolog: "<!DOCTYPE s:Envelope [<!ENTITY x \"inside\">]>")));
+
+    await Case($"dtd-external-{v}", async () =>
+    {
+        var before = connections;
+        var note = "<o:note>&ext;</o:note>";
+        foreach (var doctype in new[]
+        {
+            $"<!DOCTYPE s:Envelope SYSTEM \"{outside}/subset-{v}.dtd\">",
+            $"<!DOCTYPE s:Envelope [<!ENTITY ext SYSTEM \"{outside}/general-{v}\">]>",
+            $"<!DOCTYPE s:Envelope [<!ENTITY % p SYSTEM \"{outside}/parameter-{v}.dtd\"> %p;]>",
+        })
+        {
+            var (status, body) = await Send(v, Envelope(v, Order(note: note), prolog: doctype));
+            await Task.Delay(300);
+            Check(connections == before, $"the server called out ({connections - before}) for {doctype}: {status} {body}");
+            Refused(v, status, body);
+            await Alive(v);
+        }
+    });
+
+    await Case($"entity-bomb-{v}", async () =>
+    {
+        // Ten times nine levels is the classic bomb; four levels is small enough that a parser which allows a DTD
+        // takes it, so this case fails if the DTD is ever let in.
+        foreach (var levels in new[] { 9, 4 })
+        {
+            var entities = new StringBuilder("<!ENTITY e0 \"lol\">");
+            for (var level = 1; level <= levels; level++)
+            {
+                entities.Append($"<!ENTITY e{level} \"{string.Concat(Enumerable.Repeat($"&e{level - 1};", 10))}\">");
+            }
+
+            await Refusal(v, Envelope(
+                v, Order(note: $"<o:note>&e{levels};</o:note>"), prolog: $"<!DOCTYPE s:Envelope [{entities}]>"));
+        }
+    });
+
+    await Case($"deep-nesting-{v}", async () =>
+    {
+        var (status, body) = await Send(v, Envelope(v, Order(), header: Nested(20)));
+        Check(status == 200, $"20 levels in a header: {status} {body}");
+        await Refusal(v, Envelope(v, Order(), header: Nested(33)));
+        await Refusal(v, Envelope(v, Order(), header: Nested(5000)));
+    });
+
+    await Case($"processing-instruction-{v}", async () =>
+    {
+        await Refusal(v, Envelope(v, Order(), prolog: "<?probe before?>"));
+        await Refusal(v, Envelope(v, Order(note: "<o:note>a<?probe inside?>b</o:note>")));
+        await Refusal(v, Envelope(v, Order(), header: "<?probe header?>"));
+        await Refusal(v, Envelope(v, Order()) + "<?probe after?>");
+    });
+
+    await Case($"too-large-{v}", async () =>
+    {
+        var (status, body) = await Send(v, Envelope(v, Order(), header: Padding(60_000)));
+        Check(status == 200, $"below the limit: {status} {body}");
+        foreach (var (size, chunked) in new[] { (70_000, false), (70_000, true), (1_000_000, false), (1_000_000, true) })
+        {
+            var (refused, text) = await Send(v, Envelope(v, Order(), header: Padding(size)), chunked: chunked);
+            Check(refused == 413, $"{size} bytes, chunked {chunked}: {refused} {text}");
+            await Alive(v);
+        }
+    });
+}
+
+await GeneratedCases();
+return failed == 0 ? 0 : 1;
+
+Task GeneratedCases()
+{
+    Console.WriteLine("INFO the calls of the generated client are not written yet");
+    return Task.CompletedTask;
+}
+
+async Task Case(string name, Func<Task> body)
+{
+    try
+    {
+        await body();
+        Console.WriteLine($"PASS {name}");
+    }
+    catch (Exception error)
+    {
+        failed++;
+        Console.WriteLine($"FAIL {name}");
+        Console.WriteLine($"  {error.GetType().Name}: {error.Message}");
+    }
+}
+
+static void Check(bool ok, string what)
+{
+    if (!ok)
+    {
+        throw new InvalidOperationException(what.Length > 2000 ? what[..2000] : what);
+    }
+}
+
+static string Order(string note = "<o:note>hi</o:note>") =>
+    "<o:PlaceOrder><o:id>7</o:id><o:ownerId>0f8fad5b-d9cb-469f-a165-70867728950e</o:ownerId>"
+    + note
+    + "<o:quantity>9223372036854775807</o:quantity><o:total>12345678901234567890.123456789</o:total>"
+    + "<o:dueAt>2026-12-31T23:59:59.1234567+02:00</o:dueAt><o:express>true</o:express><o:priority>High</o:priority>"
+    + "<o:tags>one</o:tags><o:tags>   </o:tags><o:tags/>"
+    + "<o:lines><o:sku>A-1</o:sku><o:count>2</o:count></o:lines><o:lines><o:sku>B-2</o:sku><o:count>1</o:count></o:lines>"
+    + "</o:PlaceOrder>";
+
+static string Envelope(int v, string body, string header = "", string prolog = "") =>
+    $"{prolog}<s:Envelope xmlns:s=\"{Ns.Soap(v)}\" xmlns:o=\"{Ns.Orders}\" "
+    + "xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\">"
+    + (header.Length > 0 ? $"<s:Header>{header}</s:Header>" : "")
+    + $"<s:Body>{body}</s:Body></s:Envelope>";
+
+static string Nested(int levels) =>
+    string.Concat(Enumerable.Repeat("<o:a>", levels)) + string.Concat(Enumerable.Repeat("</o:a>", levels));
+
+static string Padding(int size) => $"<o:pad>{new string('a', size)}</o:pad>";
+
+async Task<(int Status, string Body)> Send(int v, string message, string operation = "PlaceOrder", bool chunked = false)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Post, root + "/soap/Orders");
+    var action = $"\"urn:probe:orders/{operation}\"";
+    var content = new ByteArrayContent(Encoding.UTF8.GetBytes(message));
+    content.Headers.TryAddWithoutValidation(
+        "Content-Type",
+        v == 11 ? "text/xml; charset=utf-8" : $"application/soap+xml; charset=utf-8; action={action}");
+    if (v == 11)
+    {
+        request.Headers.TryAddWithoutValidation("SOAPAction", action);
+    }
+
+    request.Content = content;
+    request.Headers.TransferEncodingChunked = chunked ? true : null;
+    using var response = await http.SendAsync(request);
+    return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+}
+
+async Task<XElement> Placed(int v, string order)
+{
+    var (status, body) = await Send(v, Envelope(v, order));
+    Check(status == 200, $"{status} {body}");
+    return XDocument.Parse(body, LoadOptions.PreserveWhitespace)
+        .Root!.Element(Ns.Soap(v) + "Body")!.Element(Ns.Orders + "PlaceOrderResponse")!.Element(Ns.Orders + "result")!;
+}
+
+static string? Member(XElement result, string name) => result.Element(Ns.Orders + name)?.Value;
+
+async Task Alive(int v)
+{
+    var result = await Placed(v, Order());
+    Check(Member(result, "id") == "7", $"after the refusal: {result}");
+}
+
+async Task Refusal(int v, string message)
+{
+    var (status, body) = await Send(v, message);
+    Refused(v, status, body);
+    await Alive(v);
+}
+
+// SOAP 1.1: HTTP 500 and faultcode Client. SOAP 1.2: HTTP 400 and Sender.
+static void Refused(int v, int status, string body, string kind = "")
+{
+    Check(status == (v == 11 ? 500 : 400), $"status {status}: {body}");
+    var envelope = Ns.Soap(v);
+    var fault = XDocument.Parse(body).Root!.Element(envelope + "Body")!.Element(envelope + "Fault")!;
+    var code = v == 11
+        ? fault.Element("faultcode")!.Value
+        : fault.Element(envelope + "Code")!.Element(envelope + "Value")!.Value;
+    Check(code.Split(':')[^1] == (v == 11 ? "Client" : "Sender"), body);
+    var detail = fault.Element(v == 11 ? XName.Get("detail") : envelope + "Detail")!;
+    Check(kind.Length == 0 || detail.Element(Ns.Orders + "kind")!.Value == kind, body);
+}
+
+internal static class Ns
+{
+    public static readonly XNamespace Orders = "urn:probe:orders";
+
+    public static XNamespace Soap(int v) =>
+        v == 11 ? "http://schemas.xmlsoap.org/soap/envelope/" : "http://www.w3.org/2003/05/soap-envelope";
+}
