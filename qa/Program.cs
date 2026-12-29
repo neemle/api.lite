@@ -195,8 +195,13 @@ sealed class ThrowingHandler(IOptionsMonitor<AuthenticationSchemeOptions> option
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var token = Request.Headers.Authorization.ToString()["Bearer ".Length..];
-        if (!Credentials.Valid(token))
+        var header = Request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer ", StringComparison.Ordinal))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        if (!Credentials.Valid(header["Bearer ".Length..]))
         {
             throw new InvalidOperationException("the introspection endpoint is down");
         }
