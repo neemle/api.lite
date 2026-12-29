@@ -89,8 +89,8 @@ public sealed class QaCorpusTests
         ("string key, States states, [CurrentPat] SessionPat pat, Ruled ruled, CancellationToken ct", ""),
         ("Ruled ruled, Marked marked, Guid last", ""), ("Sets sets, Ruled ruled", ""),
         ("Marked body",
-            "Arguments = new[] { \"body.A = a | aa\", \"body.C = cee\", \"body.D = d1 | d2\", \"body.G = gee\" }"),
-        ("Sets body", "Arguments = new[] { \"body.Tags = keywords\", \"body.Ids = a | b\", \"body.Lines = rows\" }"),
+            "Arguments = new[] { \"body.A = a | aa\", \"body.B = b1 | b2\", \"body.C = cee\", \"body.D = dee\", \"body.J = j1 | j2\" }"),
+        ("Sets body", "Arguments = new[] { \"body.Tags = keywords\", \"body.Ids = gids\", \"body.Lines = rows\" }"),
         ("Ruled body",
             "Arguments = new[] { \"body.Title = title | heading\", \"body.Tags = keywords\" }, "
             + "AliasHints = new[] { \"heading = older\" }, RequiredGroups = new[] { \"title | heading\" }, "
