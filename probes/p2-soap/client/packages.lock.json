@@ -6,7 +6,7 @@
         "type": "Direct",
         "requested": "[10.1.0, )",
         "resolved": "10.1.0",
-        "contentHash": "6V9AKWVw6q3eLBw7OH/pT8vu3azHaQcSauWiNIL7A842WNLycvoZ+ux5ZZ516idgDdIisHg0HRu0ZukdO8EVDg==",
+        "contentHash": "5V9AKWVw6q3eLBw7OH/pT8vu3azHaQcSauWiNIL7A842WNLycvoZ+ux5ZZ516idgDdIisHg0HRu0ZukdO8EVDg==",
         "dependencies": {
           "System.ServiceModel.Primitives": "10.1.0"
         }
