@@ -30,12 +30,22 @@ COPY . .
 # package is packed first, exactly as stage 2 of docker/test/run.sh does. The demo is published with NativeAOT as a
 # static executable (StaticExecutable) for musl, with the culture-invariant globalization a static binary has (no ICU).
 # demo/Directory.Build.props does not import the repository's, so the repository's TreatWarningsAsErrors does not reach
-# the demo: the publish asks for it itself, and any trim, AOT or linker warning fails the build, so a built image is the
-# proof of zero publish warnings (CI builds with --quiet and prints none). The NuGet audit warnings are exempt, as in the
-# repository's file; %3B is the escaped semicolon of an MSBuild list.
+# the demo: the publish asks for it itself, and a trim or AOT warning fails the build. A warning of the native compile
+# does not (APIL-228): CI reads the whole publish output and fails at any warning (tests/AotValidationProbe/warnings.sh,
+# job 6 curl-prod). The NuGet audit warnings are exempt, as in the repository's file; %3B is the escaped semicolon of an
+# MSBuild list.
 # OpenSSL is linked into the executable (StaticOpenSslLinking). Without it .NET loads libssl at run time, which a static
 # musl executable cannot do, and the process ends at the first hash, signature, random number of
 # System.Security.Cryptography or TLS connection (APIL-227; tests/AotOpenSslProbe).
+# For that, the publish compiles .NET's OpenSSL shim, C sources of the SDK's NativeAOT package, which print three
+# warnings of their own (.NET 10, APIL-228). The file /tmp/openssl-shim.cmake silences them:
+#   - cmake: "Manually-specified variables were not used by the project: CLR_CMAKE_TARGET_UNIX", which .NET's script
+#     passes and the shim never reads. The file reads that one variable; any other unused one still warns.
+#   - clang: -Wunused-value, switched off for pal_ssl.c alone, where two unused parameters are cast with (void*)
+#     (lines 1020 and 1021). Every other file of the shim keeps the warning.
+# It reaches the shim's cmake configure only, through CMAKE_EXTRA_ARGS, which .NET's build-local.sh appends to that one
+# command and nothing else reads. No first-party code and no other compile is touched, and no NoWarn is set. Should a
+# later SDK stop reading the variable or print another warning, the CI gate fails.
 # The runtime identifier follows the machine that builds: x64 for the production image (the CI runner), arm64 so that
 # the same Dockerfile builds on an arm64 Docker host (NativeAOT cannot cross-compile under emulation).
 RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 \
@@ -44,7 +54,10 @@ RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts
       aarch64) rid=linux-musl-arm64 ;; \
       *) echo "no musl runtime identifier for $(uname -m)" >&2; exit 1 ;; \
     esac \
- && dotnet publish demo/ApiLiteDemo.csproj -c Release -r "$rid" -p:PublishAot=true -p:StaticExecutable=true \
+ && printf '%s\n' 'if(CLR_CMAKE_TARGET_UNIX)' 'endif()' \
+      'set_source_files_properties(pal_ssl.c PROPERTIES COMPILE_OPTIONS -Wno-unused-value)' > /tmp/openssl-shim.cmake \
+ && CMAKE_EXTRA_ARGS=-DCMAKE_PROJECT_INCLUDE=/tmp/openssl-shim.cmake \
+    dotnet publish demo/ApiLiteDemo.csproj -c Release -r "$rid" -p:PublishAot=true -p:StaticExecutable=true \
       -p:StaticOpenSslLinking=true -p:InvariantGlobalization=true -p:TreatWarningsAsErrors=true \
       -p:WarningsNotAsErrors='NU1901%3BNU1902%3BNU1903%3BNU1904' -o /out
 
