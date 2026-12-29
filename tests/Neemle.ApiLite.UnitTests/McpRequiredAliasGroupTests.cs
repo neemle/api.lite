@@ -411,9 +411,9 @@ public class McpRequiredAliasGroupTests
             {
                 public FixtureHost() { }
 
-        """ + McpHostSource.PatOptionalTools + """
+        """" + McpHostSource.PatOptionalTools + """"
                     {REGISTERED}
-        """ + McpHostSource.OtherToolOptional + """
+        """" + McpHostSource.OtherToolOptional + """"
             }
         }
         """";

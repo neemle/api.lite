@@ -74,5 +74,6 @@ public sealed class DelegationBoundaryTests
     }
 
     private static IEnumerable<string> Sources(string folder, params string[] patterns) =>
-        patterns.SelectMany(pattern => LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, folder), pattern));
+        patterns.SelectMany(pattern => LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, folder), pattern))
+            .Select(file => file.Replace('\\', '/'));
 }
