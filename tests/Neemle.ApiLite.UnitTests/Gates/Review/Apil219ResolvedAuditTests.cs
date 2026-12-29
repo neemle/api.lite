@@ -1,4 +1,6 @@
-// Reviewer-authored test, admitted unchanged. Provenance: item APIL-219, pass FULL, round 2.
+// Reviewer-authored test, admitted with its source unchanged; one analyzer rule is off for the file. Provenance:
+// item APIL-219, pass FULL, round 2.
+#pragma warning disable xUnit2031
 using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
