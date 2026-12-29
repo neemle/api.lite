@@ -19,13 +19,13 @@ readonly probe repo work
 readonly sdk="mcr.microsoft.com/dotnet/sdk:10.0"
 readonly run="apilite-openssl-$$"
 readonly server="$run-server" receiver="$run-receiver" network="$run-net"
-readonly shipped="$run:shipped" single="$run:single" webhook="$run:webhook"
+readonly shipped="$run:shipped" single="$run:single" webhook="$run:webhook" builder="$run:builder"
 failures=0
 
 cleanup() {
   docker rm -f "$server" "$receiver" > /dev/null 2>&1 || true
   docker network rm "$network" > /dev/null 2>&1 || true
-  docker image rm "$shipped" "$single" "$webhook" > /dev/null 2>&1 || true
+  docker image rm "$shipped" "$single" "$webhook" "$builder" > /dev/null 2>&1 || true
   rm -rf "$work" 2> /dev/null || true
 }
 trap cleanup EXIT
@@ -55,6 +55,10 @@ build() {
 
 echo "--- the three images"
 build "$shipped" "$repo"
+# What the build stage of that image holds of the packages StaticOpenSslLinking needs, with their licences: the log is
+# the record of the OpenSSL that the executable of this run carries.
+docker build --quiet --target build -f "$repo/docker/demo/Dockerfile" -t "$builder" "$repo" > /dev/null
+docker run --rm "$builder" apk list --installed cmake openssl-dev openssl-libs-static
 
 context "$work/single"
 cp "$probe/Api.cs" "$work/single/demo/"
@@ -97,10 +101,11 @@ call() {
     --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":{$2,$meta}}")" || answer=""
 }
 
-# expect <label> <text the answer holds>: the answer holds the text and the server is still running.
+# expect <label> <text the answer holds>: the answer holds the text and the server is still running. A wrong answer
+# waits for a process that is going down, so that its state and its log are read after it ended.
 expect() {
   local state
-  sleep 1
+  [[ $answer == *"$2"* ]] || sleep 1
   state="$(docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}}' "$server")"
   if [[ $answer == *"$2"* && $state == running* ]]; then
     pass "$1: $answer"

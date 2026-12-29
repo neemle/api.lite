@@ -55,8 +55,11 @@ runs against both, so the behaviour is known to be equal in either form (see [Wh
   cannot cross-compile under amd64 emulation; the musl-x64 build is proven by the CI run of stages 6 and 7 only, and no
   claim is made about arm64 beyond the evidence of APIL-161 and APIL-202 (one build, run on arm64).
 - **OpenSSL inside the executable.** `StaticOpenSslLinking` links the build stage's OpenSSL into the binary (why:
-  [installation manual](installation-manual.md#nativeaot-on-linux-openssl)). An OpenSSL fix reaches the image only by
-  building it again with a newer package. The image holds no CA certificate bundle: the demo delivers events by poll
+  [installation manual](installation-manual.md#nativeaot-on-linux-openssl)). A plain rebuild reuses the cached `apk add`
+  layer and its old libraries; take an OpenSSL fix with
+  `docker build --pull --no-cache -f docker/demo/Dockerfile -t apilite-demo:local .`, or
+  `docker compose build --pull --no-cache`. CI job `6 curl-prod` logs the version and licence of the OpenSSL packages of
+  its build (`tests/AotOpenSslProbe`). The image holds no CA certificate bundle: the demo delivers events by poll
   only and makes no HTTPS call. An application that does needs a bundle in its final stage.
 - **Static, and checked.** The next `RUN` fails the build when the executable has a program interpreter (`PT_INTERP`) or
   a needed library (`DT_NEEDED`), read with `readelf`. A dynamic binary therefore never reaches the image.

@@ -229,8 +229,9 @@ dotnet publish -c Release -r linux-musl-x64 -p:PublishAot=true -p:StaticExecutab
 ```
 
 The build machine needs `cmake` and the OpenSSL headers and static libraries, on Alpine
-`apk add cmake openssl-dev openssl-libs-static`. The executable then holds that OpenSSL: build it again to take an
-OpenSSL fix.
+`apk add cmake openssl-dev openssl-libs-static`. The executable then holds that OpenSSL: an OpenSSL fix reaches it only
+when the build machine has the fixed packages and the application is published again. In a container build, a cached
+`apk add` layer keeps the old libraries: build with `docker build --pull --no-cache`.
 
 HTTPS calls also need the certificates of the authorities to trust, which a `FROM scratch` image does not have: without
 them a webhook subscription answers `tls_error`. Copy the bundle into the final stage, here from an Alpine build stage
@@ -242,8 +243,9 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem
 
 or put it elsewhere and name it in `SSL_CERT_FILE`.
 
-The demo is published this way ([the demo image](demo-image.md)). A publish that is not static, on an image that has
-`libssl`, loads it as usual and needs none of this.
+The demo links OpenSSL this way ([the demo image](demo-image.md)); its image has no certificate bundle, as the demo
+makes no HTTPS call. A publish that is not static loads the `libssl` of the image it runs on and needs no
+`StaticOpenSslLinking`; HTTPS calls need the certificate bundle there too.
 
 ## Protected-resource metadata of the MCP surface
 

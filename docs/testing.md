@@ -720,6 +720,9 @@ container of the same image with no network and the repository mounted read-only
   digits or capitals is refused; in CI the hash command is never asked.
 - `apil189-sast-gates.sh`, `apil189-dast-gates.sh` and `apil189-leak-gates.sh`, as container user 1000:1000: the gates of
   the security stages against canned input, and each stage's plumbing against fakes (see [Security stages](#security-stages)).
+- `apil227-misplaced-linking.sh` and `apil227-expect-delay.sh`, as container user 1000:1000: the demo image policy
+  refuses `StaticOpenSslLinking` set on the pack and not on the publish; `expect` of `tests/AotOpenSslProbe/run.sh`
+  does not wait after an answer that holds what it expects.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.
