@@ -729,6 +729,8 @@ container of the same image with no network and the repository mounted read-only
   `tests/AotValidationProbe/warnings.sh`, against canned build logs: it refuses the three warnings of the OpenSSL shim,
   a cmake, linker or trim warning, and a log whose publish step is missing or did not run; it passes a publish with no
   warning, a NuGet audit warning (`NU1901` to `NU1904`) and a warning of another step.
+- `apil228-audit-substring.sh`, as container user 1000:1000: the gate refuses a compiler warning whose message quotes an
+  audit warning code.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.
