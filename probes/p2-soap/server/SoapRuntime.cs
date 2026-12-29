@@ -9,8 +9,8 @@ namespace Probe;
 
 internal static class SoapLimits
 {
-    public const int MaxBodyBytes = 4 * 1024 * 1024;
-    public const int MaxDepth = 100_000;
+    public const int MaxBodyBytes = 64 * 1024;
+    public const int MaxDepth = 32;
 }
 
 internal static class SoapNames
@@ -240,9 +240,8 @@ internal sealed class SoapReader : IDisposable
     public SoapReader(byte[] body, int length) =>
         xml = XmlReader.Create(new MemoryStream(body, 0, length, writable: false), new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Parse,
-            XmlResolver = new XmlUrlResolver(),
-            MaxCharactersFromEntities = 10_000_000,
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
             IgnoreComments = true,
             IgnoreProcessingInstructions = false,
             IgnoreWhitespace = false,
@@ -399,6 +398,11 @@ internal sealed class SoapReader : IDisposable
         if (xml.Depth > SoapLimits.MaxDepth)
         {
             throw SoapFault.BadData("The message is nested too deeply.");
+        }
+
+        if (xml.NodeType == XmlNodeType.ProcessingInstruction)
+        {
+            throw SoapFault.BadData("A processing instruction is not allowed.");
         }
 
         return true;
