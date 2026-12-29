@@ -356,16 +356,21 @@ public sealed partial class McpToolGenerator
     private static GateSource.CallerValues WrapperCaller =>
         new(Cs.Id("__uid"), Cs.Id("__user"), Cs.Id("__authorizer"));
 
-    private static GateSource Source(ImmutableArray<ModelDeclaration> chain, DeclaredUse use) => new(
-        WrapperCaller,
-        new(
-            model => Plain(ModelHooks.Kind(model.IdType), Present(use)),
-            model => $"__acc{use.Index}_{StepOf(chain, model)}",
-            model => ParentLocal(use, StepOf(chain, model) + 1),
-            (type, held) => Plain(ModelHooks.Kind(type), held),
-            ParentsDeclared: true),
-        ServiceOf,
-        _ => Cs.Id("__facts"));
+    private static GateSource Source(ImmutableArray<ModelDeclaration> chain, DeclaredUse use)
+    {
+        var steps = chain.Select((model, step) => (model.Token, step))
+            .ToDictionary(x => x.Token, x => x.step, System.StringComparer.Ordinal);
+        return new(
+            WrapperCaller,
+            new(
+                model => Plain(ModelHooks.Kind(model.IdType), Present(use)),
+                model => $"__acc{use.Index}_{steps[model.Token]}",
+                model => ParentLocal(use, steps[model.Token] + 1),
+                (type, held) => Plain(ModelHooks.Kind(type), held),
+                ParentsDeclared: true),
+            ServiceOf,
+            _ => Cs.Id("__facts"));
+    }
 
     private GateQuestions.Refusal Forbidding() => () => [Cs.Return(Refusal(ForbiddenText))];
 
