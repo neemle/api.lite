@@ -124,6 +124,29 @@ public sealed class GateQuestionsOrderTests
         Assert.Equal(Declared, lines);
     }
 
+    [Fact(DisplayName = "[APIL-218] a wrapper that holds the answer before it judges it takes the permission question "
+        + "and the refused block apart, with the audit still awaited before the refusal")]
+    public void The_question_and_the_refused_block_are_taken_apart()
+    {
+        var source = Source(parentsDeclared: true);
+
+        var lines = Lines(
+        [
+            Cs.Var("granted", GateQuestions.PermissionQuestion(Plan(), "p.write", source)),
+            .. GateQuestions.Denied(Plan(), Row, source, Refuse),
+        ]);
+
+        Assert.Equal(
+            [
+                "var granted = await service(\"global::H.Tenants\").Holds(actor, found(\"string\", parent_projectId), "
+                    + "\"p.write\");",
+                Whole[^3],
+                "Refuse();",
+                "return;",
+            ],
+            lines);
+    }
+
     [Fact(DisplayName = "[APIL-218] a model with no question and no parent resolves no service: it stamps its fact, "
         + "and nothing where no facts type is declared")]
     public void A_model_with_nothing_to_ask_resolves_nothing()

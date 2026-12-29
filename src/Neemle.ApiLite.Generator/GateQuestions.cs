@@ -29,14 +29,20 @@ internal static class GateQuestions
     }
 
     internal static CsStatement Permission(
-        ModelHookPlan? plan, string permission, Denial? denial, GateSource source, Refusal refusal)
-    {
-        var denied = new List<CsStatement>();
-        if (plan is not null && denial is not null)
-            denied.Add(Cs.Statement(Audit(plan.Audit!, denial, plan, source).Await()));
-        denied.AddRange(refusal());
-        return Unless(Granted(plan, permission, source), denied.ToArray());
-    }
+        ModelHookPlan? plan, string permission, Denial? denial, GateSource source, Refusal refusal) =>
+        Unless(PermissionQuestion(plan, permission, source), Denied(plan, denial, source, refusal));
+
+    internal static CsExpression PermissionQuestion(ModelHookPlan? plan, string permission, GateSource source) =>
+        plan is { Root.Methods.Permission: { } method }
+            ? source.Service(plan.Root.Service).Member(method).Call(
+                source.Caller.Actor, IdAt(plan, plan.Chain.Count - 1, source), Cs.Literal(permission)).Await()
+            : source.Caller.Authorizer.Member("HasPermissionAsync")
+                .Call(source.Caller.User, Cs.Literal(permission)).Await();
+
+    internal static CsStatement[] Denied(ModelHookPlan? plan, Denial? denial, GateSource source, Refusal refusal) =>
+        plan is not null && denial is not null
+            ? [Cs.Statement(Audit(plan.Audit!, denial, plan, source).Await()), .. refusal()]
+            : refusal();
 
     internal static CsExpression Audit(AuditDeclaration audit, Denial denial, ModelHookPlan? plan, GateSource source) =>
         source.Service(audit.Service).Member(audit.Method).Call(audit.Parameters.Select(p => p.Kind switch
@@ -83,13 +89,6 @@ internal static class GateQuestions
         if (plan.Argument is { } argument) arguments.Add(Cs.Literal(argument));
         return Cs.Id(source.Ids.Access(plan.Own)).Member(question).Call(arguments.ToArray()).Await();
     }
-
-    private static CsExpression Granted(ModelHookPlan? plan, string permission, GateSource source) =>
-        plan is { Root.Methods.Permission: { } method }
-            ? source.Service(plan.Root.Service).Member(method).Call(
-                source.Caller.Actor, IdAt(plan, plan.Chain.Count - 1, source), Cs.Literal(permission)).Await()
-            : source.Caller.Authorizer.Member("HasPermissionAsync")
-                .Call(source.Caller.User, Cs.Literal(permission)).Await();
 
     private static CsStatement Unless(CsExpression granted, CsStatement[] denied) =>
         Cs.If(Cs.Unary(CsOperator.Not, granted), Cs.Body(denied));

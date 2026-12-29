@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -15,6 +17,25 @@ public sealed class GateQuestionsBoundaryTests
     private static readonly Regex Building = new(
         "^(Chain|Question|ParentOf|Methods|AuditDeclaration|AuditParameterKind|Stamp|Of)$|"
         + "HasPermissionAsync|IAuthorizer");
+
+    private static readonly string[] Written =
+    [
+        "\"AdmitAsync\"", "\"Authenticate\"", "\"Count\"", "\"Default\"", "\"ExecuteAsync\"", "\"Float\"",
+        "\"Forbidden\"", "\"GetRequiredService\"", "\"InSet\"", "\"Integer\"", "\"InvariantCulture\"",
+        "\"IsFinite\"", "\"IsFormat\"", "\"IsNullOrEmpty\"", "\"IsPadded\"", "\"Json\"", "\"Length\"",
+        "\"Map\" + a.Verb", "\"OkStatusCode\"", "\"Query\"", "\"Request\"", "\"RequestServices\"",
+        "\"RouteValues\"", "\"Select\"", "\"StatesDate\"", "\"Text\"", "\"ToList\"", "\"ToResult\"",
+        "\"ToString\"", "\"TryGetValue\"", "\"TryParse\"", "\"Unanswered\"", "\"Unauthorized\"",
+        "\"Value\"", "\"WithMetadata\"", "a.Name", "ok", "style",
+    ];
+
+    private static string[] Members(string code) =>
+        CSharpSyntaxTree.ParseText(code).GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(i => i.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Member" })
+            .Select(i => i.ArgumentList.Arguments[0].Expression.ToString())
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     private static string Read(string file) =>
         File.ReadAllText(LibraryTree.Path("src", "Neemle.ApiLite.Generator", file));
@@ -55,6 +76,21 @@ public sealed class GateQuestionsBoundaryTests
         Assert.Contains("GateQuestions.Gate(", code, StringComparison.Ordinal);
         Assert.Contains("GateQuestions.Permission(", code, StringComparison.Ordinal);
         Assert.Contains("GateQuestions.FactsOf(", code, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[APIL-218] every member the REST writer puts into an endpoint is one of its own, so a call "
+        + "to a host method cannot be written there unseen")]
+    public void The_rest_writer_calls_no_member_but_its_own() =>
+        Assert.Equal(Written.Order(StringComparer.Ordinal), Members(Read("EndpointEmit.cs")));
+
+    [Theory(DisplayName = "[APIL-218] a host call written into the REST writer adds a member that is not listed, "
+        + "whether it is spelt out or read from a declaration")]
+    [InlineData("class P { object A() => Service(\"H.Trail\").Member(\"Record\").Call().Await(); }", "\"Record\"")]
+    [InlineData("class P { object A() => Service(s).Member(hook.Audit!.Method).Call(); }", "hook.Audit!.Method")]
+    public void A_host_call_is_an_unlisted_member(string code, string member)
+    {
+        Assert.Equal([member], Members(code));
+        Assert.DoesNotContain(member, Written);
     }
 
     [Theory(DisplayName = "[APIL-218] a call of the builder's kind written elsewhere is seen")]
