@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Neemle.ApiLite.Generator;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -49,10 +50,14 @@ public sealed class GateQuestionsOrderTests
         type => Cs.Id("service").Call(Cs.Literal(type)),
         type => Cs.Id("facts").Call(Cs.Literal(type)));
 
+    private static string Unwrapped(string rendered) => Regex.Replace(
+        Regex.Replace(rendered, @",\s*\n\s*", ", "), @"(?<=\()\s*\n\s*|\s*\n\s*(?=[.)])", "");
+
     private static string[] Lines(IEnumerable<CsStatement> statements)
     {
-        var body = Cs.Document().Class("T").Method(Cs.Void, "M").Static().Async().Body(statements.ToArray()).End()
-            .End().Render()
+        var rendered = Cs.Document().Class("T").Method(Cs.Void, "M").Static().Async().Body(statements.ToArray()).End()
+            .End().Render();
+        var body = Unwrapped(rendered)
             .Split('\n')
             .SkipWhile(line => !line.Contains(" M(", StringComparison.Ordinal))
             .Skip(1)

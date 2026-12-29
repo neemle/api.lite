@@ -33,7 +33,7 @@ internal static class GateQuestions
         Unless(PermissionQuestion(plan, permission, source), Denied(plan, denial, source, refusal));
 
     internal static CsExpression PermissionQuestion(ModelHookPlan? plan, string permission, GateSource source) =>
-        plan is { Root.Methods.Permission: { } method }
+        plan?.Root.Methods.Permission is { } method
             ? source.Service(plan.Root.Service).Member(method).Call(
                 source.Caller.Actor, IdAt(plan, plan.Chain.Count - 1, source), Cs.Literal(permission)).Await()
             : source.Caller.Authorizer.Member("HasPermissionAsync")
