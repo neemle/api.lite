@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- APIL-228 QA (never merge): the message-context code of probe P3b, unchanged, under hosts the probe did not have.
+       JIT on purpose: the question is what the context shares, not what NativeAOT keeps. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsAotCompatible>false</IsAotCompatible>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../probes/p3b-wsmessage/server/*.cs" Exclude="../probes/p3b-wsmessage/server/Program.cs" />
+    <ProjectReference Include="../src/Neemle.ApiLite.Runtime/Neemle.ApiLite.Runtime.csproj" />
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" ExcludeAssets="analyzers;build;buildTransitive" />
+  </ItemGroup>
+
+</Project>

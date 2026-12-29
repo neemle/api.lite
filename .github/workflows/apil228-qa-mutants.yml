@@ -1,0 +1,24 @@
+# APIL-228 QA, throwaway, never merge. One narrow job: the probe's message context under four more host shapes.
+name: apil228-qa-mutants
+
+on:
+  push:
+    branches:
+      - apil228-qa-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  hosts:
+    name: message context under more hosts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the cases
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0
+          bash -c "mkdir -p artifacts && dotnet run -c Release --project qa/qa.csproj"
