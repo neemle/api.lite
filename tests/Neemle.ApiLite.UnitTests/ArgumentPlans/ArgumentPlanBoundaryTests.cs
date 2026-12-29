@@ -54,6 +54,20 @@ public sealed class ArgumentPlanBoundaryTests
             tokens.Where(x => x.IsKind(SyntaxKind.StringLiteralToken)), x => options.Contains(x.ValueText));
     }
 
+    [Fact(DisplayName = "[APIL-220] AC1 no member of the plan is named for a [McpTool] option")]
+    public void No_member_is_named_for_an_option()
+    {
+        const BindingFlags Declared =
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var options = typeof(McpToolAttribute).GetProperties().Select(x => x.Name).ToHashSet();
+        var members = new[] { typeof(ArgumentPlan), typeof(ArgumentPlan.Entry) }
+            .SelectMany(type => type.GetProperties(Declared))
+            .Select(x => x.Name);
+
+        // Required is the mark the item asks for, not the option that happens to share its name.
+        Assert.Equal(["Required"], members.Where(x => options.Contains(x)));
+    }
+
     [Fact(DisplayName = "[APIL-220] AC1 nothing the plan's types hold is a Roslyn type")]
     public void The_plan_holds_no_symbol()
     {
