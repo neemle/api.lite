@@ -305,7 +305,7 @@ public class ArrayOfBodyShapeBinderTests
     private static Diagnostic[] Diagnostics(string source) => Run(source).Diagnostics;
 
     private static (Diagnostic[] Diagnostics, string Generated) Run(string source) =>
-        GeneratorCompileHarness.Generate(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+        GeneratorCompileHarness.GenerateCompiling(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
 
     private static CSharpCompilation Compile(string source) =>
         GeneratorCompileHarness.Compile("Fx", source, Shipped);
@@ -313,6 +313,7 @@ public class ArrayOfBodyShapeBinderTests
     private static string Fixture(string nodes = "IReadOnlyList<TreeNode>? nodes", string required = "") =>
         FixtureTemplate
             .Replace("{NODES}", nodes, StringComparison.Ordinal)
+            .Replace("{PARAMETER}", nodes.Split(' ')[^1], StringComparison.Ordinal)
             .Replace("{REQUIRED}", required, StringComparison.Ordinal);
 
     private const string FixtureTemplate = """
@@ -359,7 +360,7 @@ public class ArrayOfBodyShapeBinderTests
                     View = typeof(ThingView),
                     Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Import({NODES}, IReadOnlyList<Strict>? strict) =>
-                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "nodes=" + Describe(nodes) }));
+                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "nodes=" + Describe({PARAMETER}) }));
 
                 private static string Describe(object? nodes) => nodes switch
                 {
