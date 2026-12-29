@@ -41,7 +41,8 @@ internal sealed record ArgumentPlan(EquatableArray<ArgumentPlan.Entry> Entries)
     internal sealed record Entry(
         ArgumentRole Role, int Ordinal, string Slot, string Name, string Type, string? Member = null,
         bool Required = false, bool Nullable = false, ArgumentDemand Demand = ArgumentDemand.None,
-        ApiParamDoc? Doc = null, EquatableArray<ValidationRule> Rules = default, string? Refusal = null);
+        ApiParamDoc? Doc = null, EquatableArray<ValidationRule> Rules = default, bool Validated = false,
+        string? Refusal = null);
 }
 
 public sealed partial class McpToolGenerator
@@ -94,11 +95,11 @@ public sealed partial class McpToolGenerator
     // The members of a body shape, in its constructor's order; the first one that cannot be taken is the last.
     private IEnumerable<ArgumentPlan.Entry> Body(IParameterSymbol p, INamedTypeSymbol shape, Compilation c)
     {
-        IReadOnlyList<ValidationRule> enforced =
-            CallsValidator(shape, c) ? ValidationGenerator.Enforced(shape, c.Assembly) : [];
+        var validated = CallsValidator(shape, c);
+        IReadOnlyList<ValidationRule> enforced = validated ? ValidationGenerator.Enforced(shape, c.Assembly) : [];
         foreach (var member in Positional(shape))
         {
-            var entry = PlannedMember(p, shape, member, enforced);
+            var entry = PlannedMember(p, shape, member, enforced) with { Validated = validated };
             yield return entry;
             if (entry.Role == ArgumentRole.Refused) yield break;
         }
