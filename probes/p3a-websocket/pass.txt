@@ -1,0 +1,44 @@
+# <client folder> <case>. A "control-" case passes when the thing it leaves out is seen to matter; "own-options-..."
+# passes when the host's options object drops the services' origins. First prediction: every case passes. Refuted: the
+# server process exits at the first HTTP/1.1 handshake it accepts ("No usable version of libssl was found"). Predicted
+# for the reordered run: every case above the HTTP/1.1 accepting ones passes, echo-alone-h1 fails, the rest NOT RUN.
+client echo-alone-h2
+client origin-accepted-alone-h2
+client ping-during-action-alone-h2
+client close-during-action-alone-h2
+client origin-refused-alone-h2
+client echo-host-h2
+client origin-accepted-host-h2
+client ping-during-action-host-h2
+client close-during-action-host-h2
+client origin-refused-host-h2
+client host-own-path-host-h2
+client own-options-drop-service-origins-options-h2
+client close-while-token-ignored-alone-h2
+client abort-fires-token-alone-h2
+client too-big-alone-h2
+client control-naive-loop-no-pong-alone-h2
+client plain-get-alone-h2
+client unknown-subprotocol-alone-h2
+client control-no-middleware-alone-h2
+client control-naive-loop-close-late-alone-h2
+client full-backlog-closes-1008-alone-h2
+client origin-refused-alone-h1
+client origin-refused-host-h1
+client plain-get-alone-h1
+client unknown-subprotocol-alone-h1
+client control-no-middleware-alone-h1
+client echo-alone-h1
+client origin-accepted-alone-h1
+client ping-during-action-alone-h1
+client close-during-action-alone-h1
+client echo-host-h1
+client origin-accepted-host-h1
+client ping-during-action-host-h1
+client close-during-action-host-h1
+client host-own-path-host-h1
+client own-options-drop-service-origins-options-h1
+client close-while-token-ignored-alone-h1
+client abort-fires-token-alone-h1
+client too-big-alone-h1
+client control-naive-loop-no-pong-alone-h1
