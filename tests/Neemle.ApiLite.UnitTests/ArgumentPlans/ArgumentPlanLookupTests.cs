@@ -4,6 +4,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
+#pragma warning disable xUnit2031 // the reviewer's assertion, kept as written
+
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
