@@ -729,12 +729,13 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var slots = new Dictionary<string, (string Expr, string Helper, bool Optional)>(System.StringComparer.Ordinal);
 
         string? Bindable(
-            string slot, ITypeSymbol type, string defaultName, string? hint = null, Binder? forced = null,
-            string keywords = "")
+            string slot, ITypeSymbol type, string defaultName, ArgumentRole role, string? hint = null,
+            Binder? forced = null, string keywords = "")
         {
             var reading = forced ?? BinderFor(type);
-            if (reading is null && ShapeSetElement(type) is { } shapeElement)
+            if (role == ArgumentRole.ShapeSet)
             {
+                var shapeElement = ShapeSetElement(type)!;
                 if (ShapeReader(spc, where, slot, shapeElement, built, []) is not { } elementReader) return null;
                 reading = new Binder(
                     SetReader(type), "array", true, true,
@@ -951,7 +952,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         + "would reach the caller as its own braces in tools/list");
                     return null;
                 }
-                if (Bindable(entry.Slot, p.Type, entry.Name, prose?.Description) is not { } scalar) return null;
+                if (Bindable(entry.Slot, p.Type, entry.Name, entry.Role, prose?.Description) is not { } scalar) return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
                     bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
@@ -961,9 +962,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             var shape = (INamedTypeSymbol)p.Type;
             var fields = Positional(shape);
+            var filled = fields.ToLookup(x => x.Name);
             var parts = new List<CsExpression>();
             var lists = new List<(string Member, string Argument)>();
-            var called = CallsValidator(shape, c);
+            var called = entry.Validated;
             foreach (var member in held)
             {
                 if (member.Refusal is { } untaken)
@@ -972,12 +974,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
 
-                var field = fields.First(x => x.Name == member.Member);
+                var field = filled[member.Member!].First();
                 if (member.Role == ArgumentRole.Map)
                 {
                     var shaped = ConfiguredMapContainer.Marks(field)!;
                     if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
-                    if (Bindable(member.Slot, field.Type, member.Name, null, container)
+                    if (Bindable(member.Slot, field.Type, member.Name, member.Role, null, container)
                         is not { } mapped) return null;
                     parts.Add(McpEnvelopeSchema.Unwrap(field.Type).Target.OriginalDefinition.ToDisplayString() == McpEnvelopeSchema.ConfiguredFieldMapType
                         ? new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { (CsExpression)Cs.Id(mapped) }))
@@ -991,17 +993,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 if (MemberProse(spc, where, p.Name, shape, field, called) is not { } read) return null;
                 if (member.Demand == ArgumentDemand.List)
                     lists.Add((member.Name, aliases.TryGetValue(member.Slot, out var spelt) ? spelt[0] : member.Name));
-                Binder? forced = SetElement(Unwrapped(field.Type)) is { SpecialType: SpecialType.System_String }
+                Binder? forced = member.Role == ArgumentRole.Set
+                    && SetElement(Unwrapped(field.Type)) is { SpecialType: SpecialType.System_String }
                     ? new Binder("TryStrSet", "array", true, true, BareString: true,
                         Trailing: [Cs.Literal(member.Demand != ArgumentDemand.None)])
                     : null;
 
                 var stated = ValidationSchemaKeywords.Render([.. member.Rules], PublishExisting, ArgumentSchemaVersion);
-                if (Bindable(member.Slot, field.Type, member.Name, read.Hint, forced, stated)
+                if (Bindable(member.Slot, field.Type, member.Name, member.Role, read.Hint, forced, stated)
                     is not { } part) return null;
                 parts.Add(Passed(field.Type, part));
             }
-            var marked = MarkedSent(held, fields, aliases);
+            var marked = MarkedSent(held, filled, aliases);
             callArgs.Add(ValidatedBody(
                 notes, c, p, tool, shape, callArgs.Count,
                 Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,

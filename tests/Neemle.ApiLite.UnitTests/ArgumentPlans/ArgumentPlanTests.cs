@@ -81,6 +81,7 @@ public sealed class ArgumentPlanTests
         var members = Entries("Body").Where(x => x.Member is not null).ToArray();
 
         Assert.Equal(expected, members.Select(x => (x.Required, x.Nullable, x.Demand)));
+        Assert.All(members, x => Assert.True(x.Validated));
         Assert.Equal(["required", "maxLength"], members[0].Rules.Select(x => x.Kind));
         Assert.Equal("free words", members.Single(x => x.Name == "note").Doc!.Description);
     }
