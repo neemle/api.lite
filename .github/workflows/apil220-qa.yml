@@ -1,0 +1,39 @@
+name: apil220-qa
+
+# THROWAWAY (APIL-220 QA), never merged.
+on:
+  push:
+    branches:
+      - apil220-qa-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: probes and mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: head }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: base, ref: b32c2e5f4a97bc0998d6a5b78694a35d0ac38fc6 }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: mut }
+      - name: Probe on the base and on the head generator
+        run: |
+          cp head/tests/Neemle.ApiLite.UnitTests/QaProbeTests.cs base/tests/Neemle.ApiLite.UnitTests/
+          for t in base head; do
+            bash head/qa/dotnet.sh $t "dotnet test $UNIT -c Release --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~Qa'" > $t.log 2>&1 || true
+            grep -E 'QAPROBE|QAPLAN|^  Failed |error [A-Z]+[0-9]+|^Total tests|^ +Passed: |^ +Failed: ' $t.log | sed "s/^/$t: /" | cut -c 1-620
+          done
+          grep -o 'QAPROBE.*' base.log | sort > base.cases
+          grep -o 'QAPROBE.*' head.log | sort > head.cases
+          echo "QADIFF cases base=$(wc -l < base.cases) head=$(wc -l < head.cases)"
+          diff base.cases head.cases | sed 's/^/QADIFF /' | cut -c 1-620 || true
+      - name: Mutants of the plan fields Build consumes
+        if: always()
+        run: bash head/qa/mutants.sh
