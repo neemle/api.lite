@@ -527,6 +527,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 aliases[slot] = entry.Substring(split + 1).Split('|')
                     .Select(x => x.Trim()).Where(x => x.Length > 0).ToImmutableArray();
+                if (aliases[slot].IsEmpty)
+                {
+                    Refuse(spc, where, $"Arguments entry '{entry}' names no alias, so '{slot}' would be read from no argument: write '<parameter> = <alias> | <alias>'");
+                    return null;
+                }
             }
 
         var aliasHints = new Dictionary<string, string>(System.StringComparer.Ordinal);
