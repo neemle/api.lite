@@ -139,6 +139,20 @@ public sealed class OperationReaderTests
         Assert.NotEqual(Only("OrgsController"), Assert.Single(OperationFixture.Read(changed, "OrgsController")));
     }
 
+    [Fact(DisplayName = "[APIL-217] an edit of one action leaves the operation of an unchanged sibling equal")]
+    public void A_sibling_edit_leaves_an_operation_equal()
+    {
+        var edited = OperationFixture.Compile(OperationFixture.Source.Replace(
+            "[Post(\"made\")]", "[Post(\"built\")]", StringComparison.Ordinal));
+
+        var before = OperationFixture.Read(Compiled, "OpenController");
+        var after = OperationFixture.Read(edited, "OpenController");
+
+        Assert.Equal(before[0], after[0]);
+        Assert.NotEqual(before[1], after[1]);
+        Assert.Equal(before[2], after[2]);
+    }
+
     private static IEnumerable<string> Strangers(Type type, string path, HashSet<Type> walked)
     {
         var held = Nullable.GetUnderlyingType(type) ?? type;
