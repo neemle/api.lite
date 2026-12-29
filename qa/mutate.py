@@ -15,8 +15,8 @@ MUTANTS = {
         "() => [Cs.Return(ToolError(Cs.Literal(ForbiddenText)))];"),
     # AC5: the id is taken from another argument.
     "m2-id-from-first-argument": ("McpToolGenerator.Access.cs",
-        "model => Plain(ModelHooks.Kind(model.IdType), Present(use!)),",
-        "model => Plain(ModelHooks.Kind(model.IdType), Present(use! with { Index = 0 })),"),
+        "model => Plain(ModelHooks.Kind(model.IdType), Present(use)),",
+        "model => Plain(ModelHooks.Kind(model.IdType), Present(use with { Index = 0 })),"),
     # AC5: the permission question is dropped for the Resolved class.
     "m3a-no-permission-resolved": ("McpToolGenerator.Permission.cs",
         "            yield return RootCheck(permission, row, input, asks, n);",

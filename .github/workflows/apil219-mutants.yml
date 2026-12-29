@@ -11,6 +11,41 @@ permissions:
   contents: read
 
 jobs:
+  review:
+    name: reviewer test, first run isolated
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: before, ref: 9e2d8cda60a958eb5a805ae1fd8a99b6cb3850ad }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: after, ref: 722ffe030a4d6e5d53e3c1814ace39146b99542a }
+      - name: Build both trees, with the network
+        run: |
+          mkdir -p before/tests/Neemle.ApiLite.UnitTests/Gates/Review
+          cp after/tests/Neemle.ApiLite.UnitTests/Gates/Review/Apil219ChainLookupTests.cs before/tests/Neemle.ApiLite.UnitTests/Gates/Review/
+          for t in before after; do
+            bash kit/qa/test.sh $t "dotnet build $UNIT -c Release" 2>&1 | grep -E 'error [A-Z]+[0-9]+|Build succeeded' | cut -c 1-300
+          done
+      - name: The test on the code before the fix, no network (must fail)
+        if: always()
+        run: |
+          bash kit/qa/isolated.sh before "dotnet test $UNIT -c Release --no-build --filter FullyQualifiedName~Apil219ChainLookup --logger 'console;verbosity=normal'" > before.log 2>&1 && status=0 || status=$?
+          grep -E '^ +Passed |^  Failed |Total tests|Passed:|Failed:' before.log | cut -c 1-300
+          echo "ISOLATED before-the-fix exit=$status failed=$(grep -cE '^  Failed ' before.log)"
+          test "$(grep -cE '^  Failed ' before.log)" -eq 2
+      - name: The test on the fixed code, no network (must pass)
+        if: always()
+        run: |
+          bash kit/qa/isolated.sh after "dotnet test $UNIT -c Release --no-build --filter FullyQualifiedName~Apil219ChainLookup --logger 'console;verbosity=normal'" > after.log 2>&1 && status=0 || status=$?
+          grep -E '^ +Passed |^  Failed |Total tests|Passed:|Failed:' after.log | cut -c 1-300
+          echo "ISOLATED after-the-fix exit=$status passed=$(grep -cE '^ +Passed ' after.log)"
+          test "$status" -eq 0 && test "$(grep -cE '^ +Passed ' after.log)" -eq 2
+
   mutants:
     name: control and mutants
     runs-on: ubuntu-latest
@@ -19,7 +54,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: mut, ref: 9e2d8cda60a958eb5a805ae1fd8a99b6cb3850ad }
+        with: { persist-credentials: false, path: mut, ref: 722ffe030a4d6e5d53e3c1814ace39146b99542a }
       - name: Control, no mutant (must be green)
         run: bash kit/qa/mutant.sh mut control
       - name: M1a a masked refusal becomes a plain one (must be red)
