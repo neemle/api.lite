@@ -2,7 +2,8 @@
 # APIL-134 AC 3(ii): the demo image of docker/demo/Dockerfile, unedited, built with the consumer's validation rules
 # (tests/PackConsumer/ValidationBodies.cs) beside the demo's own code, then run and called with bodies that break one
 # rule kind each. The build context is a copy in a temporary folder, so nothing of the repository is changed. Fails at
-# an IL2xxx or IL3xxx line of the build, at a wrong answer and at a stopped server. CI runs it (job 6 curl-prod).
+# an IL2xxx or IL3xxx line of the build, at any warning the publish prints (warnings.sh; APIL-228), at a wrong answer
+# and at a stopped server. CI runs it (job 6 curl-prod).
 # usage: tests/AotValidationProbe/run.sh
 set -euo pipefail
 unset CDPATH
@@ -42,7 +43,8 @@ cat "$log"
 warnings="$(grep -cE 'IL[23][0-9]{3}' "$log" || true)"
 echo "run.sh: docker build exit $status, IL2xxx/IL3xxx lines: $warnings"
 [ "$status" -eq 0 ] && [ "$warnings" -eq 0 ] || exit 1
-grep -qF 'ApiLiteDemo -> /out/' "$log" || { echo "run.sh: the log shows no publish of the demo" >&2; exit 1; }
+# APIL-228: no warning of any kind, the native compile's included; the gate also fails at a publish that did not run.
+bash "$probe/warnings.sh" "$log" || exit 1
 
 docker run --detach --name "$name" --pull never --no-healthcheck "$(cat "$image_id")" > /dev/null
 result=0

@@ -93,7 +93,7 @@ jobs:
   # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo. Then two NativeAOT probes of
   # the validation rules, which use the same Dockerfile and docker only: the demo image built with a consumer's rules
   # (APIL-134 AC 3(ii)) and the [Pattern] probe (APIL-151). A third probe, of the same kind, calls what needs OpenSSL in
-  # the static image (APIL-227).
+  # the static image (APIL-227). The first probe also fails at any warning the publish prints (APIL-228).
   curl-prod:
     name: 6 curl-prod
     needs: curl-dev

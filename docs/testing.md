@@ -266,7 +266,8 @@ call and a security case.
 runner, and `curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the
 two scripts of `tests/AotPatternProbe`) and one of what needs OpenSSL (`tests/AotOpenSslProbe/run.sh`), which use docker
 only: no stage job installs a .NET SDK or runs a `dotnet`
-command on the runner. A stage job `needs` the one before it, so the first failing stage stops the run and the later
+command on the runner. The first validation probe also fails at any warning the NativeAOT publish of its image prints,
+the native compile's included (`tests/AotValidationProbe/warnings.sh`). A stage job `needs` the one before it, so the first failing stage stops the run and the later
 stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
@@ -724,6 +725,10 @@ container of the same image with no network and the repository mounted read-only
   1000:1000: the demo image policy refuses `StaticOpenSslLinking` set on the pack and not on the publish, and its text
   inside another property; `expect` of `tests/AotOpenSslProbe/run.sh` does not wait after an answer that holds what it
   expects.
+- `apil228-publish-warnings.sh`, as container user 1000:1000: the publish warning gate
+  `tests/AotValidationProbe/warnings.sh`, against canned build logs: it refuses the three warnings of the OpenSSL shim,
+  a cmake, linker or trim warning, and a log whose publish step is missing or did not run; it passes a publish with no
+  warning, a NuGet audit warning (`NU1901` to `NU1904`) and a warning of another step.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.
