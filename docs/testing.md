@@ -264,7 +264,8 @@ call and a security case.
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
 `dast-evidence` whatever the verdict. Each of these stage jobs runs `docker/test/run.sh <stage>` on an `ubuntu-latest`
 runner, and `curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the
-two scripts of `tests/AotPatternProbe`), which use docker only: no stage job installs a .NET SDK or runs a `dotnet`
+two scripts of `tests/AotPatternProbe`) and one of what needs OpenSSL (`tests/AotOpenSslProbe/run.sh`), which use docker
+only: no stage job installs a .NET SDK or runs a `dotnet`
 command on the runner. A stage job `needs` the one before it, so the first failing stage stops the run and the later
 stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
