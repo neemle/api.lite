@@ -99,6 +99,8 @@ internal static class GeneratorCompileHarness
         return stream.ToArray();
     }
 
+    public static MetadataReference ImageReference(CSharpCompilation library) => ImageReference(library, "");
+
     public static MetadataReference ImageReference(Compilation library, string why = "") =>
         MetadataReference.CreateFromImage(Image(library, why));
 
