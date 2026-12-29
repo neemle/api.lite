@@ -12,6 +12,7 @@ public sealed class PlannedShapeTests
         #nullable enable
         using System;
         using System.Collections.Generic;
+        using System.Threading;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
 
@@ -26,7 +27,8 @@ public sealed class PlannedShapeTests
             {
                 [McpTool("shapes.set")]
                 public Task<Outcome<int>> Set(
-                    Uri address, Patch patch, IReadOnlyList<Line>? lines, Half half, [CurrentUser] Signer signer) =>
+                    Uri address, Patch patch, IReadOnlyList<Line>? lines, Half half, [CurrentUser] Signer signer,
+                    CancellationToken abort) =>
                     throw new NotImplementedException();
             }
         }

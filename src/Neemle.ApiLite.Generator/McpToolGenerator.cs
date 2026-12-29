@@ -1352,7 +1352,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         if (described.Length > 0)
         {
-            foreach (var duplicated in plan.Twice(x => Spelled(aliases, x)))
+            if (plan.Twice(x => Spelled(aliases, x)).FirstOrDefault() is { } duplicated)
             {
                 Disagree(spc, where,
                     $"two parameters both bind the MCP argument '{duplicated.Key}' ({List(duplicated)}). "
@@ -2074,7 +2074,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         ArgumentRole.ThreeState => ThreeStateBinder(type),
         ArgumentRole.Set => SetBinder(type),
-        _ => ScalarBinder(type),
+        ArgumentRole.Scalar => ScalarBinder(type),
+        _ => null,
     };
 
     private Binder? ThreeStateBinder(ITypeSymbol type)
@@ -2090,7 +2091,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         Schema: "\"oneOf\":[{\"type\":\"number\"},{\"type\":\"string\",\"enum\":[\"\"]}]")
                     : (Binder?)null;
 
-        if (ClearableArgument(type) is not { } clearable) return null;
+        // A three-state type that is not strict numeric is a clearable one.
+        var clearable = ClearableArgument(type)!;
         return clearable.SpecialType == SpecialType.System_Int32
             ? new Binder("TryClearableInteger", "integer", true, true)
             : clearable.ToDisplayString() == "System.Guid"

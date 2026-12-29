@@ -23,36 +23,39 @@ public sealed partial class McpToolGenerator
         return new ArgumentPlan([.. entries]);
     }
 
-    private IEnumerable<ArgumentPlan.Entry> Planned(IParameterSymbol p, string? token, Compilation c)
+    private IEnumerable<ArgumentPlan.Entry> Planned(IParameterSymbol p, string? token, Compilation c) =>
+        Whole(p, token) is { } one ? [one] : Body(p, (INamedTypeSymbol)p.Type, c);
+
+    // The one entry a parameter is, or null for a body, whose members are taken one by one.
+    private ArgumentPlan.Entry? Whole(IParameterSymbol p, string? token)
     {
-        if (ParameterRoles.Doubled(p)) return [Refused(p, BothCallers(p))];
+        if (ParameterRoles.Doubled(p)) return Refused(p, BothCallers(p));
         var role = ParameterRoles.Of(p, []);
-        if (role is ParameterRole.Current) return [Supplied(p, ArgumentRole.Caller)];
-        if (role is ParameterRole.Pat) return [Supplied(p, ArgumentRole.Pat)];
+        if (role is ParameterRole.Current) return Supplied(p, ArgumentRole.Caller);
+        if (role is ParameterRole.Pat) return Supplied(p, ArgumentRole.Pat);
         if (role is ParameterRole.Token)
-            return [token is null ? Supplied(p, ArgumentRole.Token) : Refused(p, SecondToken(token, p))];
-        if (BindsOneArgument(p.Type)) return [Single(p)];
+            return token is null ? Supplied(p, ArgumentRole.Token) : Refused(p, SecondToken(token, p));
+        if (BindsOneArgument(p.Type)) return Single(p);
         if ((ClearableRefusal(p.Type) ?? SetRefusal(p.Type)) is { } why)
-            return [Refused(p, $"parameter '{p.Name}' is {p.Type.ToDisplayString()}: {why}")];
-        if (BodyShapeOf(p.Type) is { } shape) return Body(p, shape, c);
-        return [Refused(p, Unbindable(p))];
+            return Refused(p, $"parameter '{p.Name}' is {p.Type.ToDisplayString()}: {why}");
+        return BodyShapeOf(p.Type) is null ? Refused(p, Unbindable(p)) : null;
     }
 
-    // The body shapes the plan names, at most one for each parameter: its first entry tells it, so no other member of a
-    // body is planned. Each parameter is planned by itself, so a refused one hides no shape after it.
+    // The body shapes the plan names, at most one for each parameter, told without looking into a body. Each parameter
+    // is planned by itself, so a refused one hides no shape after it. A shape's name needs nothing of the compilation.
     internal IEnumerable<INamedTypeSymbol> PlannedShapes(
         IMethodSymbol action, Compilation compilation, Func<IParameterSymbol, bool>? skipped = null) =>
         action.Parameters
             .Where(p => skipped is null || !skipped(p))
-            .SelectMany(p => Planned(p, null, compilation).Take(1).SelectMany(entry => ShapesOf(entry, p.Type)));
+            .SelectMany(p => ShapesOf(Whole(p, null), p.Type));
 
-    // A member of a body stands for the shape its parameter is, and a set of shapes for its element. A token of the
-    // request has no shape; a type of the host's own that is only named like it may have one.
-    private IEnumerable<INamedTypeSymbol> ShapesOf(ArgumentPlan.Entry entry, ITypeSymbol type)
+    // A body stands for the shape its parameter is, and a set of shapes for its element. A token of the request has no
+    // shape; a type of the host's own that is only named like it may have one.
+    private IEnumerable<INamedTypeSymbol> ShapesOf(ArgumentPlan.Entry? whole, ITypeSymbol type)
     {
-        if (entry.Member is not null) return [(INamedTypeSymbol)type];
-        if (entry.Role == ArgumentRole.ShapeSet) return [ShapeSetElement(type)!];
-        return entry.Role == ArgumentRole.Token && BodyShapeOf(type) is { } named ? [named] : [];
+        if (whole is null) return [(INamedTypeSymbol)type];
+        if (whole.Role == ArgumentRole.ShapeSet) return [ShapeSetElement(type)!];
+        return whole.Role == ArgumentRole.Token && BodyShapeOf(type) is { } named ? [named] : [];
     }
 
     private static ArgumentPlan.Entry Supplied(IParameterSymbol p, ArgumentRole role) =>
@@ -65,7 +68,7 @@ public sealed partial class McpToolGenerator
         Supplied(p, RoleOf(p.Type)) with
         {
             Required = ReadRequires(p.Type),
-            Nullable = McpEnvelopeSchema.Unwrap(p.Type).Nullable,
+            Nullable = ValidTargets.IsAnnotated(p.Type),
             Doc = ApiParams.Read(p),
         };
 
@@ -88,7 +91,7 @@ public sealed partial class McpToolGenerator
         var entry = new ArgumentPlan.Entry(
             RoleOf(member.Type), p.Ordinal, $"{p.Name}.{member.Name}", Casing.Camel(member.Name),
             member.Type.ToDisplayString(), member.Name, ReadRequires(member.Type),
-            McpEnvelopeSchema.Unwrap(member.Type).Nullable, DemandOf(member), ApiParams.Read(member),
+            ValidTargets.IsAnnotated(member.Type), DemandOf(member), ApiParams.Read(member),
             [.. enforced.Where(rule => rule.Member == member.Name)]);
         // A configured map is read as it is sent or not at all: no call has to send it.
         if (ConfiguredMapContainer.Marks(member) is not null)
