@@ -147,6 +147,7 @@ internal static class GeneratorCompileHarness
         var driver = NewDriver(parseOptions, properties, generators)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var result = driver.GetRunResult();
+        QaDump.Write(compilation, result);
         McpEmissionScan.Check(result);
         return new Outcome(output, diagnostics, result);
     }
