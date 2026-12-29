@@ -1,4 +1,0 @@
-# <client folder> <case>. The two tests of the section 803 review, round 1, against the server as the reviewer saw it:
-# their first run, before any change for their findings. Predicted: both fail. Removed after its run.
-client-revoked-session revoked-session
-client-response-disposal response-disposal

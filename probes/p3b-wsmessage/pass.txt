@@ -25,7 +25,9 @@ client mutant-static-accessor
 client mutant-uncleared-accessor
 client mutant-shared-response
 client mutant-unlinked-token
-# The tests of the section 803 review, round 1.
+# The tests of the section 803 review, rounds 1 and 2.
 client-response-disposal response-disposal
+client-revoked-features revoked-features
+client-fork-retention fork-retention
 # client-revoked-session revoked-session is HELD (rule 803.8): only a change of D6 passes it. Its exit code still
 # counts, so the run stays red with it, as with the two AC3 cases of the user host above.

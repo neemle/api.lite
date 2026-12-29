@@ -70,11 +70,12 @@ cleanup() {
 
 echo "== publish the server"
 # APIL-228: a probe that references the library brings its own server.Dockerfile and builds from the repository root.
-dockerfile="$repo/probes/server.Dockerfile" context="$probe"
+# It is built without the cache: its warnings are counted, and a cached layer would print none.
+dockerfile="$repo/probes/server.Dockerfile" context="$probe" cache=()
 if [ -f "$probe/server.Dockerfile" ]; then
-  dockerfile="$probe/server.Dockerfile" context="$repo"
+  dockerfile="$probe/server.Dockerfile" context="$repo" cache=(--no-cache)
 fi
-docker build --progress=plain -f "$dockerfile" -t "$server" "$context" 2>&1 |
+docker build --progress=plain "${cache[@]}" -f "$dockerfile" -t "$server" "$context" 2>&1 |
   tee "$out/publish.log" || die "the publish failed, see publish.log"
 # APIL-228, AC1: TreatWarningsAsErrors does not reach every warning of a publish (NuGet audit, the native compile), so
 # they are counted here. A warning fails the run at the end; the cases still run, so one run measures both.
