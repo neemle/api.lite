@@ -1,199 +1,39 @@
 name: ci
 
+# Throwaway branch apil213-qa-mutants: one QA probe job in place of the stages. Never merged.
 on:
   push:
     branches:
-      - main
-  pull_request:
+      - apil213-qa-mutants
 
 permissions:
   contents: read
 
-# One job per stage of docker/test/run.sh, in the order of docs/testing.md; each of those jobs runs its stage in
-# Docker on a GitHub-hosted ubuntu-latest runner, with no .NET SDK step and no dotnet command on the runner. A stage
-# job starts only when the one before it passed (needs), so the first failing stage stops the run. The base image
-# floats on its major version (the owner's decision, the FROM line of docker/test/Dockerfile), so a run can resolve to
-# a newer patch and every stage's log starts with the SDK and runtimes it resolved to (the sdk-info step of
-# docker/test/stage.sh). CI is set to "true" by Actions, which gives the test image its stable name
-# apilite-test:local.
-# The security stages (docs/testing.md "Security stages") are standalone: a job of them needs the stage whose artifact
-# or target it uses, not the one before it in this file, and none of them is part of `implemented` or `all` of run.sh.
-# Stages 3a, 4 and 5 (AI eval, base UI, UI) are N/A for this repository (docs/testing.md) and have no job. The coverage
-# gate runs inside the stages unit and integration, so it has no job of its own.
-# The job quick is not a stage: the strict build and the pack, run without Docker, with an SDK that setup-dotnet installs
-# for global.json, on the shared self-hosted runners (hel1-small), and on ubuntu-latest for a pull request from a fork.
-# It needs no job and no job needs it, so it reports a compile or packaging error while the stages wait for a runner. A
-# newer run of the same pull request cancels it, and only it. A push run is never cancelled: each pushed commit has a
-# concurrency group of its own. It uploads nothing and is no stage's evidence. The repository defines no style check, so
-# it runs none.
+concurrency:
+  group: apil213-qa-probe
+  cancel-in-progress: true
+
 jobs:
-  quick:
-    name: quick build and pack
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","hel1-small"]') || 'ubuntu-latest' }}
-    timeout-minutes: 15
-    concurrency:
-      group: ci-quick-${{ github.event_name == 'push' && github.sha || github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  probe:
+    name: apil213 qa probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          global-json-file: global.json
-      - name: Strict build
-        run: dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
-      - name: Pack
-        run: dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
-
-  # Stage 1: the shell tests of the runner, the strict build and every test of tests/Neemle.ApiLite.UnitTests.
-  unit:
-    name: 1 unit
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage unit
-        run: docker/test/run.sh unit
-
-  # Stage 2: the strict build, every test of tests/Neemle.ApiLite.IntegrationTests, the pre-compile runner's self-test,
-  # pack, PackCheck and the demo's --check against the packed package. Nothing is published.
-  integration:
-    name: 2 integration
-    needs: unit
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage integration
-        run: docker/test/run.sh integration
-      - name: Upload SHA256SUMS, SBOM and package
-        if: success()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: integration-evidence
-          path: |
-            .dev-temp/test-results/integration/SHA256SUMS
-            .dev-temp/test-results/integration/Neemle.ApiLite.cdx.json
-            artifacts/*.nupkg
-          if-no-files-found: error
-          include-hidden-files: true
-
-  # Stage 3: pack, build the demo (dev/runtime build), start it and drive every route with curl.
-  curl-dev:
-    name: 3 curl-dev
-    needs: integration
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage curl-dev
-        run: docker/test/run.sh curl-dev
-
-  # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo. Then two NativeAOT probes of
-  # the validation rules, which use the same Dockerfile and docker only: the demo image built with a consumer's rules
-  # (APIL-134 AC 3(ii)) and the [Pattern] probe (APIL-151). A third probe, of the same kind, calls what needs OpenSSL in
-  # the static image (APIL-227). The first probe also fails at any warning the publish prints (APIL-228).
-  curl-prod:
-    name: 6 curl-prod
-    needs: curl-dev
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage curl-prod
-        run: docker/test/run.sh curl-prod
-      - name: Demo image with every validation rule, NativeAOT
-        run: bash tests/AotValidationProbe/run.sh
-      - name: Pattern probe, NativeAOT
-        run: |
-          work="$(mktemp -d)"
-          bash tests/AotPatternProbe/publish.sh "$work" apilite-aot-pattern:local
-          bash tests/AotPatternProbe/smoke.sh apilite-aot-pattern:local
-      - name: OpenSSL in the static image, NativeAOT
-        run: bash tests/AotOpenSslProbe/run.sh
-
-  # Stage 7: the same suite against the root docker-compose.yml stack.
-  prod:
-    name: 7 prod
-    needs: curl-prod
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage prod
-        run: docker/test/run.sh prod
-
-  # Stage 8: static application security testing of the first-party C# with the pinned CodeQL bundle, after planted
-  # sources prove that each required rule class fires. Fails at a result of level error. The SARIF and the evidence are
-  # kept as a workflow artifact whatever the verdict, so a red run can be read.
-  sast:
-    name: 8 sast
-    needs: unit
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage sast
-        run: docker/test/run.sh sast
-      - name: Upload the SARIF and the SAST evidence
+          fetch-depth: 0
+      - name: Probe
+        run: bash qa/apil213/run.sh
+      - name: Upload
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: sast-evidence
+          name: apil213-qa
           path: |
-            .dev-temp/test-results/sast/*.sarif
-            .dev-temp/test-results/sast/*.txt
-            .dev-temp/test-results/sast/*.log
-          if-no-files-found: error
-          include-hidden-files: true
-
-  # Stage 9: the dev/runtime build of the demo under a fixed load, its managed heap read with dotnet-counters (pinned and
-  # verified) after each round. A profile for growth, not a proof that nothing leaks. The readings are kept whatever the
-  # verdict.
-  leak:
-    name: 9 leak
-    needs: curl-dev
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage leak
-        run: docker/test/run.sh leak
-      - name: Upload the heap readings and the verdict
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: leak-evidence
-          path: |
-            .dev-temp/test-results/leak/*.csv
-            .dev-temp/test-results/leak/*.tsv
-            .dev-temp/test-results/leak/*.txt
-            .dev-temp/test-results/leak/*.log
-          if-no-files-found: error
-          include-hidden-files: true
-
-  # Stage 10: dynamic application security testing. The production image of the demo is started as in curl-prod and
-  # attacked with OWASP ZAP (an image pinned by digest) from a container on its network, once for the served API
-  # definition and once for the MCP route. Fails at an alert of risk High. The reports are kept whatever the verdict.
-  dast:
-    name: 10 dast
-    needs: curl-prod
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - name: Run stage dast
-        run: docker/test/run.sh dast
-      - name: Upload the ZAP reports and the DAST evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: dast-evidence
-          path: |
-            .dev-temp/test-results/dast/*.json
-            .dev-temp/test-results/dast/*.html
-            .dev-temp/test-results/dast/*.txt
-            .dev-temp/test-results/dast/*.log
-          if-no-files-found: error
-          include-hidden-files: true
+            ${{ runner.temp }}/qa-out/summary.txt
+            ${{ runner.temp }}/qa-out/splice.txt
+            ${{ runner.temp }}/qa-out/differing
+            ${{ runner.temp }}/qa-out/*/helpers.txt
+            ${{ runner.temp }}/qa-out/*/trx
+            ${{ runner.temp }}/qa-out/*/out
+            ${{ runner.temp }}/qa-out/*/*.log
