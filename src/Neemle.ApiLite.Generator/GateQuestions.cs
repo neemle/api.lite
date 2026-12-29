@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace Neemle.ApiLite.Generator;
+
+internal static class GateQuestions
+{
+    private const string AuthorizerType = "global::Neemle.ApiLite.IAuthorizer";
+
+    internal delegate CsStatement[] Refusal();
+
+    internal sealed record Denial(CsExpression EntityType, CsExpression Attempted, CsExpression EntityId);
+
+    internal static IEnumerable<CsStatement> InOrder(
+        IEnumerable<CsStatement> gates, IEnumerable<CsStatement> stage, IEnumerable<CsStatement> permission) =>
+        gates.Concat(stage).Concat(permission);
+
+    internal static IEnumerable<CsStatement> Gate(ModelHookPlan plan, GateSource source, Refusal refusal)
+    {
+        var own = plan.Own;
+        if (plan.Question is not null || plan.Chain.Count > 1) yield return Resolved(own, source);
+        if (plan.Question is { } question) yield return Unless(Answer(plan, question, source), refusal());
+        if (plan.Facts is { } facts) yield return Stamp(source.Facts(facts), own, IdAt(plan, 0, source));
+        for (var step = 1; step < plan.Chain.Count; step++)
+            foreach (var statement in Hop(plan, step, source, refusal)) yield return statement;
+    }
+
+    internal static CsStatement Permission(
+        ModelHookPlan? plan, string permission, Denial? denial, GateSource source, Refusal refusal)
+    {
+        var denied = new List<CsStatement>();
+        if (plan is not null && denial is not null)
+            denied.Add(Cs.Statement(Audit(plan.Audit!, denial, plan, source).Await()));
+        denied.AddRange(refusal());
+        return Unless(Granted(plan, permission, source), denied.ToArray());
+    }
+
+    internal static CsExpression Audit(AuditDeclaration audit, Denial denial, ModelHookPlan? plan, GateSource source) =>
+        source.Service(audit.Service).Member(audit.Method).Call(audit.Parameters.Select(p => p.Kind switch
+        {
+            AuditParameterKind.Actor => source.Caller.Actor,
+            AuditParameterKind.EntityType => denial.EntityType,
+            AuditParameterKind.EntityId => denial.EntityId,
+            AuditParameterKind.Attempted => denial.Attempted,
+            _ => ModelId(plan, p, source),
+        }).ToArray());
+
+    internal static CsExpression Authorizer(Func<string, CsExpression> service) => service(AuthorizerType);
+
+    internal static CsExpression FactsOf(CsExpression factsType, CsExpression context) =>
+        factsType.Member("Of").Call(context);
+
+    internal static CsExpression Stamped(CsExpression facts, ModelDeclaration model) =>
+        facts.Member(DeclaredTypes.Pascal(model.Token));
+
+    private static CsStatement Stamp(CsExpression facts, ModelDeclaration model, CsExpression id) =>
+        Cs.Statement(Cs.Assign(Stamped(facts, model), id));
+
+    private static IEnumerable<CsStatement> Hop(ModelHookPlan plan, int step, GateSource source, Refusal refusal)
+    {
+        var child = plan.Chain[step - 1];
+        if (step > 1) yield return Resolved(child, source);
+        var found = source.Ids.Parent(child);
+        var asked = Cs.Id(source.Ids.Access(child)).Member(child.Methods.ParentOf!)
+            .Call(IdAt(plan, step - 1, source)).Await();
+        yield return source.Ids.ParentsDeclared
+            ? Cs.Statement(Cs.Assign(Cs.Id(found), asked))
+            : Cs.Var(found, asked);
+        yield return Cs.If(CsEmit.IsNull(Cs.Id(found)), Cs.Body(refusal()));
+        if (plan.Facts is { } facts)
+            yield return Stamp(source.Facts(facts), plan.Chain[step], IdAt(plan, step, source));
+    }
+
+    private static CsStatement Resolved(ModelDeclaration model, GateSource source) =>
+        Cs.Var(source.Ids.Access(model), source.Service(model.Service));
+
+    private static CsExpression Answer(ModelHookPlan plan, string question, GateSource source)
+    {
+        var arguments = new List<CsExpression> { source.Caller.Actor, IdAt(plan, 0, source) };
+        if (plan.Argument is { } argument) arguments.Add(Cs.Literal(argument));
+        return Cs.Id(source.Ids.Access(plan.Own)).Member(question).Call(arguments.ToArray()).Await();
+    }
+
+    private static CsExpression Granted(ModelHookPlan? plan, string permission, GateSource source) =>
+        plan is { Root.Methods.Permission: { } method }
+            ? source.Service(plan.Root.Service).Member(method).Call(
+                source.Caller.Actor, IdAt(plan, plan.Chain.Count - 1, source), Cs.Literal(permission)).Await()
+            : source.Caller.Authorizer.Member("HasPermissionAsync")
+                .Call(source.Caller.User, Cs.Literal(permission)).Await();
+
+    private static CsStatement Unless(CsExpression granted, CsStatement[] denied) =>
+        Cs.If(Cs.Unary(CsOperator.Not, granted), Cs.Body(denied));
+
+    private static CsExpression IdAt(ModelHookPlan plan, int step, GateSource source) =>
+        step == 0
+            ? source.Ids.Asked(plan.Own)
+            : source.Ids.Found(plan.Chain[step].IdType, Cs.Id(source.Ids.Parent(plan.Chain[step - 1])));
+
+    private static CsExpression ModelId(ModelHookPlan? plan, AuditParameter parameter, GateSource source)
+    {
+        for (var step = 0; plan is not null && step < plan.Chain.Count; step++)
+            if (plan.Chain[step].Token == parameter.Model) return IdAt(plan, step, source);
+        return CsEmit.Unnamed(parameter);
+    }
+}
