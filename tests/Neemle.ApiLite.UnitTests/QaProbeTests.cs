@@ -31,7 +31,12 @@ public sealed class QaProbeTests
             public sealed record Thing(Guid Id);
             public static class ThingView { public static string Render(Thing t) => ""; }
             [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))]
-            public partial class Context : System.Text.Json.Serialization.JsonSerializerContext { }
+            public partial class Context : System.Text.Json.Serialization.JsonSerializerContext
+            {
+                public Context() : base(null) { }
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+            }
             public sealed class SessionPat { }
             public sealed record Line(string Label, double Amount);
             public sealed record Patch(Guid? MaybeId, string Title, int? Count);
@@ -202,9 +207,11 @@ public sealed class QaProbeTests
 
                 var library = Make("ProbeLib", Usings + Types + tools, references);
                 using var stream = new MemoryStream();
-                if (!library.Emit(stream).Success)
+                var emitted = library.Emit(stream);
+                if (!emitted.Success)
                 {
-                    Console.WriteLine($"QAPROBE library-not-emitted case={at} ({parameters})");
+                    Console.WriteLine($"QAPROBE library-not-emitted case={at} ({parameters}) "
+                        + emitted.Diagnostics.First(x => x.Severity == DiagnosticSeverity.Error).Id);
                     continue;
                 }
 
@@ -225,8 +232,17 @@ public sealed class QaProbeTests
         for (var at = 0; at < Missing.Length; at++)
         {
             var (parameters, named) = Missing[at];
-            var library = GeneratorCompileHarness.ImageReference(
-                Make("ProbeLib", Usings + Types + Fill(Tools, parameters, named), [.. references, external]));
+            using var bytes = new MemoryStream();
+            var made = Make("ProbeLib", Usings + Types + Fill(Tools, parameters, named), [.. references, external])
+                .Emit(bytes);
+            if (!made.Success)
+            {
+                Console.WriteLine($"QAPROBE missing-not-emitted case={at} ({parameters}) "
+                    + made.Diagnostics.First(x => x.Severity == DiagnosticSeverity.Error).Id);
+                continue;
+            }
+
+            var library = MetadataReference.CreateFromImage(bytes.ToArray());
             Keep("missing-host", at.ToString(), Make("ProbeApp", Host, [.. references, library]), []);
             Keep("missing-nohost", at.ToString(),
                 Make("ProbeApp", "public static class Nothing { }", [.. references, library]), []);
