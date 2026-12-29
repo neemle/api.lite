@@ -9,7 +9,7 @@ filter="FullyQualifiedName~ArgumentPlan|FullyQualifiedName~Mcp|FullyQualifiedNam
 filter="$filter|FullyQualifiedName~PlannedShape|FullyQualifiedName~Oblivious|FullyQualifiedName~ParameterRoles"
 filter="$filter|FullyQualifiedName~EmptyAlias|FullyQualifiedName~RefusalOrder"
 filter="$filter|FullyQualifiedName~ShadowedGuid|FullyQualifiedName~RequiredOverride"
-filter="$filter|FullyQualifiedName~OperationBoundary"
+filter="$filter|FullyQualifiedName~OperationBoundary|FullyQualifiedName~PlanConsumption"
 
 rm -f "$tree/tests/Neemle.ApiLite.UnitTests/QaCorpusTests.cs"
 if [ "$name" != control ]; then python3 -I kit/qa/mutate.py "$tree" "$name" || exit 2; fi
