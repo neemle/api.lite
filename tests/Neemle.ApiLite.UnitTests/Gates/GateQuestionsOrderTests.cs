@@ -49,41 +49,45 @@ public sealed class GateQuestionsOrderTests
         type => Cs.Id("service").Call(Cs.Literal(type)),
         type => Cs.Id("facts").Call(Cs.Literal(type)));
 
-    private static string[] Lines(IEnumerable<CsStatement> statements) =>
-        Cs.Document().Class("T").Method(Cs.Void, "M").Static().Async().Body(statements.ToArray()).End().End()
-            .Render()
+    private static string[] Lines(IEnumerable<CsStatement> statements)
+    {
+        var body = Cs.Document().Class("T").Method(Cs.Void, "M").Static().Async().Body(statements.ToArray()).End()
+            .End().Render()
             .Split('\n')
-            .Select(line => line.Trim())
             .SkipWhile(line => !line.Contains(" M(", StringComparison.Ordinal))
             .Skip(1)
-            .Where(line => line is not ("" or "{" or "}"))
+            .Select(line => line.TrimEnd())
+            .Where(line => line.Trim(' ', '{', '}').Length > 0)
             .ToArray();
+        var margin = body.Select(line => line.Length - line.TrimStart().Length).DefaultIfEmpty().Min();
+        return body.Select(line => line[margin..]).ToArray();
+    }
 
     private static readonly string[] Whole =
     [
         "var access_entryId = service(\"global::H.Entries\");",
         "if (!await access_entryId.CanRead(actor, asked_entryId, \"x\"))",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
         "facts(\"global::H.Facts\").EntryId = asked_entryId;",
         "var parent_entryId = await access_entryId.ProjectOf(asked_entryId);",
         "if (parent_entryId is null)",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
         "facts(\"global::H.Facts\").ProjectId = found(\"int\", parent_entryId);",
         "var access_projectId = service(\"global::H.Projects\");",
         "var parent_projectId = await access_projectId.TenantOf(found(\"int\", parent_entryId));",
         "if (parent_projectId is null)",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
         "facts(\"global::H.Facts\").TenantId = found(\"string\", parent_projectId);",
         "stage();",
         "if (!await service(\"global::H.Tenants\").Holds(actor, found(\"string\", parent_projectId), "
             + "\"p.write\"))",
-        "await service(\"global::H.Trail\").Record(actor, \"entry\", rowId, \"write\", asked_entryId, "
+        "    await service(\"global::H.Trail\").Record(actor, \"entry\", rowId, \"write\", asked_entryId, "
             + "found(\"int\", parent_entryId), found(\"string\", parent_projectId), default!, default);",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
     ];
 
     [Fact(DisplayName = "[APIL-218] the gate asks, stamps the fact and walks the parents, then the stage runs, then "
@@ -102,17 +106,17 @@ public sealed class GateQuestionsOrderTests
     [
         "var access_entryId = service(\"global::H.Entries\");",
         "if (!await access_entryId.CanRead(actor, asked_entryId, \"x\"))",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
         "parent_entryId = await access_entryId.ProjectOf(asked_entryId);",
         "if (parent_entryId is null)",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
         "var access_projectId = service(\"global::H.Projects\");",
         "parent_projectId = await access_projectId.TenantOf(found(\"int\", parent_entryId));",
         "if (parent_projectId is null)",
-        "Refuse();",
-        "return;",
+        "    Refuse();",
+        "    return;",
     ];
 
     [Fact(DisplayName = "[APIL-218] a wrapper that declares its parent locals ahead and stamps no fact in the chain "
@@ -141,8 +145,8 @@ public sealed class GateQuestionsOrderTests
                 "var granted = await service(\"global::H.Tenants\").Holds(actor, found(\"string\", parent_projectId), "
                     + "\"p.write\");",
                 Whole[^3],
-                "Refuse();",
-                "return;",
+                "    Refuse();",
+                "    return;",
             ],
             lines);
     }
@@ -170,7 +174,7 @@ public sealed class GateQuestionsOrderTests
         var lines = Lines([GateQuestions.Permission(plan, "p.free", null, Source(), Refuse)]);
 
         Assert.Equal(
-            ["if (!await authorizer.HasPermissionAsync(user, \"p.free\"))", "Refuse();", "return;"], lines);
+            ["if (!await authorizer.HasPermissionAsync(user, \"p.free\"))", "    Refuse();", "    return;"], lines);
         Assert.Equal(
             lines, Lines([GateQuestions.Permission(null, "p.free", Row, Source(), Refuse)]));
     }
@@ -196,9 +200,15 @@ public sealed class GateQuestionsOrderTests
         [
             Cs.Var("a", GateQuestions.Authorizer(Source().Service)),
             Cs.Var("f", GateQuestions.Stamped(GateQuestions.FactsOf(Cs.Id("Facts"), Cs.Id("held")), Entry)),
+            GateQuestions.Stamp(Cs.Id("held"), Project, Cs.Literal(null)),
         ]);
 
         Assert.Equal(
-            ["var a = service(\"global::Neemle.ApiLite.IAuthorizer\");", "var f = Facts.Of(held).EntryId;"], lines);
+            [
+                "var a = service(\"global::Neemle.ApiLite.IAuthorizer\");",
+                "var f = Facts.Of(held).EntryId;",
+                "held.ProjectId = null;",
+            ],
+            lines);
     }
 }
