@@ -1,0 +1,9 @@
+# APIL-225 (probe, never merge): wheels only, each pinned to one hash (linux x86_64).
+grpcio==1.86.1 \
+    --hash=sha256:7467fa455c4e8c930312c8270436103b91d3c06d7a5f5f90ed25d7f923fc9c29
+grpcio-tools==1.86.1 \
+    --hash=sha256:f35fb2e85a517716db7743bdc9dfe3e5f18c0e9db43a860fc6c31879ff5dc86c
+protobuf==7.37.1 \
+    --hash=sha256:bd78ca54d30a0569dafd4230d20891906145c06a98343e83bf71b186fca81417
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
