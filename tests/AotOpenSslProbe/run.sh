@@ -178,6 +178,10 @@ else
   docker logs "$receiver" 2>&1 | tail -n 15
 fi
 
+start "$webhook" --network "$network" -v "$work/certs/ca.pem:/etc/ssl/cert.pem:ro"
+call events/subscribe "$subscribe"
+expect "C events/subscribe with the CA bundle at /etc/ssl/cert.pem" '"id":"sub_'
+
 start "$webhook" --network "$network"
 call events/subscribe "$subscribe"
 expect "C events/subscribe without a CA bundle is refused as tls_error" '"reason":"tls_error"'

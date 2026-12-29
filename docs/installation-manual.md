@@ -203,6 +203,48 @@ needs. The models, gates, facts and audits are declared with assembly attributes
    `dotnet run --project demo -c Release -- --check`, which ends with `demo ok`. Its `ApiLiteDemo.csproj` is one
    `PackageReference` and no `ApiLite*` property ([demo README](../demo/README.md)).
 
+## NativeAOT on Linux: OpenSSL
+
+On Linux .NET does its cryptography and TLS with OpenSSL, which it loads when it first needs it. A static musl
+executable (`StaticExecutable=true`, for a `FROM scratch` image) cannot load a shared library, so the publish succeeds,
+the application starts, and the process ends with `No usable version of libssl was found` at the first such call. It
+cannot be caught.
+
+What of this package makes such a call:
+
+- MCP events (`McpOptions.Events`): the built-in event source (its random key and event ids, and the HMAC of every
+  cursor), so publishing an event, `events/poll` and `events/stream`;
+- webhook delivery: the subscription id (SHA-256), the signature of every message (HMAC-SHA256), random ids and
+  challenges, and the HTTPS of the default client.
+
+The calls are `RandomNumberGenerator.Fill`, `SHA256.HashData`, `HMACSHA256.HashData`, `IncrementalHash` with HMAC and
+the TLS of `SocketsHttpHandler`; `CryptographicOperations.FixedTimeEquals` and `ZeroMemory` and `Guid.NewGuid` need no
+OpenSSL. Your own code and ASP.NET Core have calls of their own: HTTPS in either direction, and an application that
+calls `AddAuthentication` (as one with an `AspNetAuthenticationProvider` does) ends while it starts.
+
+Link OpenSSL into the executable:
+
+```
+dotnet publish -c Release -r linux-musl-x64 -p:PublishAot=true -p:StaticExecutable=true -p:StaticOpenSslLinking=true
+```
+
+The build machine needs `cmake` and the OpenSSL headers and static libraries, on Alpine
+`apk add cmake openssl-dev openssl-libs-static`. The executable then holds that OpenSSL: build it again to take an
+OpenSSL fix.
+
+HTTPS calls also need the certificates of the authorities to trust, which a `FROM scratch` image does not have: without
+them a webhook subscription answers `tls_error`. Copy the bundle into the final stage, here from an Alpine build stage
+with `ca-certificates`:
+
+```dockerfile
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem
+```
+
+or put it elsewhere and name it in `SSL_CERT_FILE`.
+
+The demo is published this way ([the demo image](demo-image.md)). A publish that is not static, on an image that has
+`libssl`, loads it as usual and needs none of this.
+
 ## Protected-resource metadata of the MCP surface
 
 `MapApiLite()` serves the protected-resource metadata document of RFC 9728 with `GET` when the application has an MCP

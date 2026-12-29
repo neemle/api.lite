@@ -19,8 +19,9 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_CLI_UI_LANGUAGE=en \
     MSBUILDDISABLENODEREUSE=1
 
-# The native toolchain of NativeAOT (clang and the linker, from build-base) and the static zlib it links in.
-RUN apk add --no-cache clang build-base zlib-dev zlib-static
+# The native toolchain of NativeAOT (clang and the linker, from build-base), the static zlib it links in, and what
+# StaticOpenSslLinking needs: the OpenSSL headers and static libraries, and cmake to compile .NET's OpenSSL shim.
+RUN apk add --no-cache clang build-base cmake zlib-dev zlib-static openssl-dev openssl-libs-static
 
 WORKDIR /src
 COPY . .
@@ -32,6 +33,9 @@ COPY . .
 # the demo: the publish asks for it itself, and any trim, AOT or linker warning fails the build, so a built image is the
 # proof of zero publish warnings (CI builds with --quiet and prints none). The NuGet audit warnings are exempt, as in the
 # repository's file; %3B is the escaped semicolon of an MSBuild list.
+# OpenSSL is linked into the executable (StaticOpenSslLinking). Without it .NET loads libssl at run time, which a static
+# musl executable cannot do, and the process ends at the first hash, signature, random number of
+# System.Security.Cryptography or TLS connection (APIL-227; tests/AotOpenSslProbe).
 # The runtime identifier follows the machine that builds: x64 for the production image (the CI runner), arm64 so that
 # the same Dockerfile builds on an arm64 Docker host (NativeAOT cannot cross-compile under emulation).
 RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 \
@@ -41,7 +45,7 @@ RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts
       *) echo "no musl runtime identifier for $(uname -m)" >&2; exit 1 ;; \
     esac \
  && dotnet publish demo/ApiLiteDemo.csproj -c Release -r "$rid" -p:PublishAot=true -p:StaticExecutable=true \
-      -p:InvariantGlobalization=true -p:TreatWarningsAsErrors=true \
+      -p:StaticOpenSslLinking=true -p:InvariantGlobalization=true -p:TreatWarningsAsErrors=true \
       -p:WarningsNotAsErrors='NU1901%3BNU1902%3BNU1903%3BNU1904' -o /out
 
 # The build fails when the executable is not static: no program interpreter (PT_INTERP) and no needed library
