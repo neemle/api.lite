@@ -32,3 +32,13 @@ sub("ApiGenerator.cs", "        internal EquatableArray<string> HookTokens =>",
 sub("OpenApiGenerator.cs", "        string? Schemes);\n    private sealed record RouteParam",
     "        string? Schemes)\n    {\n        internal object QaStamp { get; } = new();\n    }\n"
     "    private sealed record RouteParam")
+
+# The same two spellings, asked of the detector itself: a red case here is a spelling it does not see.
+boundary = pathlib.Path(sys.argv[1]) / "tests/Neemle.ApiLite.UnitTests/Operations/OperationBoundaryTests.cs"
+text = boundary.read_text()
+anchor = "    public void Every_spelling_of_an_attribute_is_seen("
+assert text.count(anchor) == 1
+raw = '    [InlineData("class P { string A = \\"\\"\\"Neemle.ApiLite.AuthorizeAttribute\\"\\"\\"; }", "AuthorizeAttribute")]\n'
+simple = ('    [InlineData("class P { bool A(string n) => n == \\"Authorize\\" + \\"Attribute\\"; }", '
+          '"AuthorizeAttribute")]\n')
+boundary.write_text(text.replace(anchor, raw + simple + anchor))
