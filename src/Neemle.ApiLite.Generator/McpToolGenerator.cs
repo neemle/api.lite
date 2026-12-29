@@ -529,7 +529,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     .Select(x => x.Trim()).Where(x => x.Length > 0).ToImmutableArray();
                 if (aliases[slot].IsEmpty)
                 {
-                    Refuse(spc, where, $"Arguments entry '{entry}' names no alias, so '{slot}' would be read from no argument: write '<parameter> = <alias> | <alias>'");
+                    Refuse(spc, where,
+                        $"Arguments entry '{entry}' names no alias, so '{slot}' would be read from no argument: "
+                        + "write '<parameter> = <alias> | <alias>'");
                     return null;
                 }
             }
@@ -952,7 +954,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         + "would reach the caller as its own braces in tools/list");
                     return null;
                 }
-                if (Bindable(entry.Slot, p.Type, entry.Name, entry.Role, prose?.Description) is not { } scalar) return null;
+                if (Bindable(entry.Slot, p.Type, entry.Name, entry.Role, prose?.Description) is not { } scalar)
+                    return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
                     bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));

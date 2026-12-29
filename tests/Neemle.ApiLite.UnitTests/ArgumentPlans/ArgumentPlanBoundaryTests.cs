@@ -40,9 +40,11 @@ public sealed class ArgumentPlanBoundaryTests
     [Fact(DisplayName = "[APIL-220] AC1 the plan's source names no alias, hint, mask or [McpTool] option")]
     public void The_source_names_no_tool_option()
     {
-        var tokens = CSharpSyntaxTree.ParseText(File.ReadAllText(
-                LibraryTree.Path("src", "Neemle.ApiLite.Generator", "ArgumentPlan.cs")))
-            .GetRoot().DescendantTokens().ToArray();
+        var tokens = new[] { "ArgumentPlan.cs", "McpToolGenerator.Plan.cs" }
+            .SelectMany(file => CSharpSyntaxTree.ParseText(File.ReadAllText(
+                    LibraryTree.Path("src", "Neemle.ApiLite.Generator", file)))
+                .GetRoot().DescendantTokens())
+            .ToArray();
         var names = tokens.Where(x => x.IsKind(SyntaxKind.IdentifierToken)).Select(x => x.ValueText).ToArray();
         var options = typeof(McpToolAttribute).GetProperties().Select(x => x.Name).ToHashSet();
 

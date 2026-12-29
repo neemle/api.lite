@@ -1,5 +1,7 @@
-// Reviewer-authored test: APIL-220, FULL pass, round 1. The only change to its source is how it finds the
-// repository file (a Release build maps source paths, so the caller's file path is not the checkout).
+// Reviewer-authored test: APIL-220, FULL pass, round 1. Three changes to its source: how it finds the repository
+// file (a Release build maps source paths, so the caller's file path is not the checkout); the
+// `using System.Runtime.CompilerServices;` that only the old lookup needed is dropped; and
+// `#pragma warning disable xUnit2031` is added for the strict build.
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
