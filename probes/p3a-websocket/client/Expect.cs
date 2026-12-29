@@ -3,6 +3,9 @@ static class Expect
 {
     public static int Failed { get; private set; }
 
+    // Set once by Program: whether the server process still accepts a TCP connection.
+    public static Func<Task<bool>> ServerUp { get; set; } = () => Task.FromResult(true);
+
     public static void That(bool holds, string otherwise)
     {
         if (!holds)
@@ -13,6 +16,14 @@ static class Expect
 
     public static async Task CaseAsync(string name, Func<CancellationToken, Task<string>> body)
     {
+        if (!await ServerUp())
+        {
+            Console.WriteLine($"  {name}: the server process is gone");
+            Console.WriteLine($"NOT RUN {name}");
+            Failed++;
+            return;
+        }
+
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         try
         {

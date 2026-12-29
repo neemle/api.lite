@@ -24,14 +24,21 @@ static class Cases
         return $"handshake {peer.Status}, server saw {who}, subprotocol {peer.Socket.SubProtocol}, 3 frames echoed";
     });
 
-    public static Task OriginAsync(Wire wire) => Expect.CaseAsync($"origin-{wire.Name}", async token =>
+    public static Task OriginRefusedAsync(Wire wire) => Expect.CaseAsync($"origin-refused-{wire.Name}", async token =>
     {
         var foreign = await Peer.HandshakeAsync(wire, "/ws", token, origin: Foreign);
+        var seen = $"origin {Foreign}: {foreign}";
+        Expect.That(foreign == 403, seen);
+        return seen;
+    });
+
+    public static Task OriginAcceptedAsync(Wire wire) => Expect.CaseAsync($"origin-accepted-{wire.Name}", async token =>
+    {
         var allowed = await Peer.HandshakeAsync(wire, "/ws", token, origin: Allowed);
         var none = await Peer.HandshakeAsync(wire, "/ws", token);
         var accepted = wire.Http2 ? 200 : 101;
-        var seen = $"origin {Foreign} {foreign}, {Allowed} {allowed}, no Origin {none}";
-        Expect.That(foreign == 403 && allowed == accepted && none == accepted, seen);
+        var seen = $"origin {Allowed}: {allowed}, no Origin: {none}";
+        Expect.That(allowed == accepted && none == accepted, seen);
         return seen;
     });
 
@@ -124,7 +131,7 @@ static class Cases
         return $"without UseWebSockets in the endpoint the same handshake is {status}";
     });
 
-    public static Task PlainGetAsync(Wire wire) => Expect.CaseAsync($"plain-get-{wire.Name}", async token =>
+    public static Task PlainGetAsync(Wire wire, Wire live) => Expect.CaseAsync($"plain-get-{wire.Name}", async token =>
     {
         using var http = new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, wire.Page("/ws"))
@@ -136,18 +143,18 @@ static class Cases
         var body = await response.Content.ReadAsStringAsync(token);
         var seen = $"GET /ws HTTP/{response.Version}: {(int)response.StatusCode} '{body}'";
         Expect.That((int)response.StatusCode == 400 && body == "not a WebSocket request", seen);
-        await StillAnswersAsync(wire, token);
-        return seen + ", the server still answers";
+        await StillAnswersAsync(live, token);
+        return seen + $", the server still answers on {live.Name}";
     });
 
-    public static Task SubProtocolAsync(Wire wire) => Expect.CaseAsync($"unknown-subprotocol-{wire.Name}", async token =>
+    public static Task SubProtocolAsync(Wire wire, Wire live) => Expect.CaseAsync($"unknown-subprotocol-{wire.Name}", async token =>
     {
         var unknown = await Peer.HandshakeAsync(wire, "/ws", token, offer: "nope.v1");
         var none = await Peer.HandshakeAsync(wire, "/ws", token, offer: null);
         var seen = $"offered nope.v1: {unknown}, offered none: {none}";
         Expect.That(unknown == 400 && none == 400, seen);
-        await StillAnswersAsync(wire, token);
-        return seen + ", the server still answers";
+        await StillAnswersAsync(live, token);
+        return seen + $", the server still answers on {live.Name}";
     });
 
     public static Task TooBigAsync(Wire wire) => Expect.CaseAsync($"too-big-{wire.Name}", async token =>
