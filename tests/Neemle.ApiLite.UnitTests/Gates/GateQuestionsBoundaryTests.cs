@@ -12,7 +12,7 @@ public sealed class GateQuestionsBoundaryTests
     private static readonly Regex Wire = new(
         @"HttpContext|^ctx$|^Ctx$|IResult|^Results$|ExecuteAsync|StatusCode|^[1-5]\d\d$|Forbidden|Unauthorized|"
         + @"Request|RouteValues|RouteBinding|EndpointEmit|EndpointAction|ApiLiteBindings|ApiHelpers|"
-        + @"ToolError|McpWire|McpArgs|McpTool");
+        + @"ToolError|McpWire|McpArgs|McpTool|TypedResults|^Response$|WriteAsync|NotFound|CallToolResult");
 
     private static readonly Regex Building = new(
         "^(Chain|Question|ParentOf|Methods|AuditDeclaration|AuditParameterKind|Stamp|Of)$|"
@@ -43,7 +43,9 @@ public sealed class GateQuestionsBoundaryTests
     private static string[] Named(Regex watched, string code) =>
         CSharpSyntaxTree.ParseText(code).GetRoot().DescendantTokens()
             .Where(t => t.IsKind(SyntaxKind.IdentifierToken) || t.IsKind(SyntaxKind.StringLiteralToken)
-                || t.IsKind(SyntaxKind.NumericLiteralToken))
+                || t.IsKind(SyntaxKind.NumericLiteralToken) || t.IsKind(SyntaxKind.InterpolatedStringTextToken)
+                || t.IsKind(SyntaxKind.SingleLineRawStringLiteralToken)
+                || t.IsKind(SyntaxKind.MultiLineRawStringLiteralToken))
             .Select(t => t.ValueText)
             .Where(text => watched.IsMatch(text))
             .Distinct()
@@ -61,6 +63,10 @@ public sealed class GateQuestionsBoundaryTests
     [InlineData("class P { object A(HttpContext c) => ToolError(McpArgs.TryGuid); }",
         "HttpContext ToolError McpArgs")]
     [InlineData("class P { string A = \"Neemle.ApiLite.ApiHelpers\"; }", "Neemle.ApiLite.ApiHelpers")]
+    [InlineData("class P { object A() => TypedResults.NotFound(); }", "TypedResults NotFound")]
+    [InlineData("class P { void A() { x.Response.WriteAsync(\"a\"); } }", "Response WriteAsync")]
+    [InlineData("class P { object A(CallToolResult r) => r; }", "CallToolResult")]
+    [InlineData("class P { string A = \"\"\"Neemle.ApiLite.McpWire\"\"\"; }", "Neemle.ApiLite.McpWire")]
     public void Every_wire_name_is_seen(string code, string names) =>
         Assert.Equal(names, string.Join(" ", Named(Wire, code)));
 
