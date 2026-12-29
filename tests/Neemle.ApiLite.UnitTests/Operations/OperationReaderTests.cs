@@ -27,6 +27,7 @@ public sealed class OperationReaderTests
                 "System.Threading.Tasks.Task<Neemle.ApiLite.Outcome<Reading.Note>>", "Neemle.ApiLite.Outcome<T>",
                 "Note", "Reading.Note", true),
             write.Returns);
+        Assert.EndsWith("<Reading.Note>>", write.Returns.Type, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[APIL-217] the parameters are in the order of the action, each with its role")]
