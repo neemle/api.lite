@@ -1,0 +1,112 @@
+name: apil219-mutants
+
+# THROWAWAY (APIL-219), never merged: the AC5 mutants with their green control, and the generator output before and
+# after over every harness run of the tests, a corpus of MCP shapes and the two demos.
+on:
+  push:
+    branches:
+      - apil219-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    name: control and mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: mut, ref: 9e2d8cda60a958eb5a805ae1fd8a99b6cb3850ad }
+      - name: Control, no mutant (must be green)
+        run: bash kit/qa/mutant.sh mut control
+      - name: M1a a masked refusal becomes a plain one (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m1a-mask-plain
+      - name: M1b the gate refusal loses its envelope (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m1b-gate-refusal-plain
+      - name: M2 the id from another argument (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m2-id-from-first-argument
+      - name: M3a no permission question for Resolved (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m3a-no-permission-resolved
+      - name: M3b no permission question for Unscoped (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m3b-no-permission-unscoped
+      - name: M4 the denial audit lost on MCP only (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m4-no-denial-audit
+      - name: M5 the MCP writer builds its own permission call (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m5-own-permission-call
+
+  differential:
+    name: generator output before and after
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+      INTEGRATION: tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj
+      KEEP: '^ *QACORPUS|QACORPUS |^  Failed |error [A-Z]+[0-9]+|^Total tests|^ +Passed: |^ +Failed: '
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: head }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: base }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: orig, ref: 596290fe368beeed5018924474061bafe5128a16 }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: mut }
+      - name: Prepare the trees
+        run: |
+          rm -rf base/src/Neemle.ApiLite.Generator
+          cp -R orig/src/Neemle.ApiLite.Generator base/src/
+          for t in head base mut; do rm $t/tests/Neemle.ApiLite.UnitTests/Gates/HostMemberNamesTests.cs; done
+          diff -r orig/src base/src && echo "base src = 596290fe"
+          diff -rq base/src head/src || true
+          diff -rq base/tests head/tests && echo "base tests = head tests"
+      - name: Tests, head generator
+        continue-on-error: true
+        run: bash head/qa/test.sh head "dotnet test $UNIT -c Release --logger 'console;verbosity=normal'; dotnet test $INTEGRATION -c Release --logger 'console;verbosity=normal'" 2>&1 | grep -E "$KEEP" | cut -c 1-400
+      - name: Tests, base generator
+        continue-on-error: true
+        run: bash head/qa/test.sh base "dotnet test $UNIT -c Release --logger 'console;verbosity=normal'; dotnet test $INTEGRATION -c Release --logger 'console;verbosity=normal'" 2>&1 | grep -E "$KEEP" | cut -c 1-400
+      - name: Compare the recorded outputs of the two generators
+        if: always()
+        run: |
+          ls head/.dev-temp/qa-dump | sort > head.list
+          ls base/.dev-temp/qa-dump | sort > base.list
+          echo "DIFF records head=$(wc -l < head.list) base=$(wc -l < base.list)"
+          echo "DIFF only-head=$(comm -23 head.list base.list | wc -l) only-base=$(comm -13 head.list base.list | wc -l)"
+          for p in corpus- runtime-; do
+            echo "DIFF $p head=$(grep -c "^$p" head.list) base=$(grep -c "^$p" base.list)"
+          done
+          cd head/.dev-temp/qa-dump
+          echo "DIFF head records with a tool wrapper=$(grep -l 'ApiLite.McpTools' * | wc -l) a model access=$(grep -l '__acc' * | wc -l) a root permission=$(grep -l '__granted' * | wc -l) the authorizer=$(grep -l '__authorizer' * | wc -l) a facts stamp=$(grep -l '__facts\.' * | wc -l) a denial audit=$(grep -lE '\.Record\(' * | wc -l) a refusal hook=$(grep -l 'ApiLiteRefused' * | wc -l)"
+          cd ../../..
+          comm -23 head.list base.list | head -12 | while read -r f; do
+            key="${f%_*}"
+            other="$(ls base/.dev-temp/qa-dump/${key}_* 2>/dev/null | head -1)"
+            echo "DIFF ---- $f vs ${other:-nothing}"
+            diff "${other:-/dev/null}" "head/.dev-temp/qa-dump/$f" | head -40 | cut -c 1-300
+          done
+          test "$(comm -3 head.list base.list | wc -l)" -eq 0 && echo "DIFF records identical"
+      - name: Demos, generated files of the two generators
+        if: always()
+        run: |
+          for t in head base; do
+            bash head/qa/test.sh $t "dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 && dotnet build demo/ApiLiteDemo.csproj -c Release -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=/src/.dev-temp/gen/demo && dotnet build demo-phone/PhoneDemo.csproj -c Release -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=/src/.dev-temp/gen/phone" 2>&1 | grep -E 'error|Warn|Build succeeded' | cut -c 1-300
+          done
+          echo "DEMO files head=$(find head/.dev-temp/gen -type f | wc -l) base=$(find base/.dev-temp/gen -type f | wc -l) bytes=$(cat $(find head/.dev-temp/gen -type f) | wc -c)"
+          echo "DEMO tool wrappers=$(grep -rl '__acc\|GeneratedToolCall\|GeneratedTool' head/.dev-temp/gen | wc -l)"
+          diff -r head/.dev-temp/gen base/.dev-temp/gen && echo "DEMO generated files identical"
+      - name: Control of the differential, one mutated generator against the base records
+        if: always()
+        run: |
+          python3 -I head/qa/mutate.py mut m2-id-from-first-argument
+          bash head/qa/test.sh mut "dotnet test $UNIT -c Release --filter FullyQualifiedName~QaCorpus" 2>&1 | grep -E 'error [A-Z]+[0-9]+|Passed!|Failed!' | cut -c 1-300
+          echo "CONTROL corpus records of the mutant that are not base records=$(comm -23 <(ls mut/.dev-temp/qa-dump | grep '^corpus-' | sort) <(ls base/.dev-temp/qa-dump | grep '^corpus-' | sort) | wc -l) of $(ls mut/.dev-temp/qa-dump | grep -c '^corpus-')"

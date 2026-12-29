@@ -40,7 +40,8 @@ internal static class EndpointRuntimeHarness
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var driver = GeneratorCompileHarness.NewDriver(properties ?? BuildProperties.None, new ApiGenerator());
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+        var ran = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+        QaDump.Write(compilation, ran.GetRunResult(), "runtime-");
 
         var generated = string.Concat(output.SyntaxTrees
             .Where(t => t.FilePath.EndsWith(EndpointsFile, StringComparison.Ordinal))
