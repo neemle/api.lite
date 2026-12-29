@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- The lock file is printed into the build log: the content hashes of what was restored (rule 804.1). -->
+    <!-- packages.lock.json is committed and the image restores in locked mode (rule 804.1). -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 

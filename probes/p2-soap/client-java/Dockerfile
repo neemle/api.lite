@@ -4,9 +4,17 @@
 FROM maven:3-eclipse-temurin-21-alpine
 
 WORKDIR /app
-COPY pom.xml ./
-RUN mvn -B -q org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DoutputDirectory=/app/lib \
- && cd /app/lib && sha256sum *.jar
+# jars.lock is every jar of the client (Eclipse Metro 4.0.5, jaxws-rt and jaxws-tools with what they need), one line
+# "<SHA-256>  <path on Maven Central>". Each is fetched by that path and checked (rule 804.1); no resolver runs, so no
+# other jar can reach the class path.
+COPY jars.lock ./
+RUN mkdir -p repo lib \
+ && cd repo \
+ && while read -r sum path; do \
+      mkdir -p "$(dirname "$path")" && wget -q -O "$path" "https://repo1.maven.org/maven2/$path" || exit 1; \
+    done < ../jars.lock \
+ && sha256sum -c ../jars.lock \
+ && find . -name '*.jar' -exec cp {} ../lib/ \;
 
 COPY Orders.wsdl ./
 # Without "-extension" first, for the record: what a user sees who does not know that SOAP 1.2 is an extension to JAX-WS.
