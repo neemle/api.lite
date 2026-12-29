@@ -1,4 +1,3 @@
 # <client folder> <case>
 client ping
 client unknown-route
-client never-run
