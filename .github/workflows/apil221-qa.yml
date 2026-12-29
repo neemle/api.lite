@@ -1,0 +1,29 @@
+name: apil221-qa
+
+# THROWAWAY (APIL-221 QA), never merged: generator output before and after on inputs DEV's comparison did not hold, and
+# mutants of the marks in the plan entry alone.
+on:
+  push:
+    branches:
+      - apil221-qa-mutants
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  probe:
+    name: qa probe and mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: head }
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Differential and mutants
+        run: bash head/qa/run.sh "$GITHUB_WORKSPACE"
