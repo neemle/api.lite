@@ -45,6 +45,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: PLANT, a log left behind by an earlier run
+        env:
+          PROBE: ${{ matrix.probe }}
+        run: mkdir -p ".dev-temp/probes/$PROBE" && echo stale > ".dev-temp/probes/$PROBE/stale.log"
       - name: Publish the server, start it and call it
         env:
           PROBE: ${{ matrix.probe }}
