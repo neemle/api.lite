@@ -32,6 +32,9 @@ die() {
   exit 1
 }
 
+# An earlier run's logs must not be uploaded as this run's.
+rm -f "$out"/*.log
+
 [ -f "$probe/server/Server.csproj" ] || die "no server/Server.csproj"
 [ -f "$probe/pass.txt" ] || die "no pass.txt"
 clients=()
