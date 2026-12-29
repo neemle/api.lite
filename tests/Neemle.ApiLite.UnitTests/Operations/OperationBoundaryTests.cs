@@ -83,6 +83,7 @@ public sealed class OperationBoundaryTests
         + "without the suffix, the bracketed form a generator would write, or an attribute of the source itself")]
     [InlineData("class P { string A = ActionSecurity.AuthorizeAttribute; }", "AuthorizeAttribute")]
     [InlineData("class P { string A = \"Neemle.ApiLite.AuthorizeAttribute\"; }", "AuthorizeAttribute")]
+    [InlineData("class P { string A = \"\"\"Neemle.ApiLite.AuthorizeAttribute\"\"\"; }", "AuthorizeAttribute")]
     [InlineData("class P { string A = \"global::Neemle.ApiLite.Authorize\"; }", "AuthorizeAttribute")]
     [InlineData("class P { string A = \"Neemle.ApiLite.CurrentUser\"; }", "CurrentUserAttribute")]
     [InlineData("class P { string A = \"[RequirePermission]\"; }", "RequirePermissionAttribute")]
@@ -120,7 +121,8 @@ public sealed class OperationBoundaryTests
     {
         if (token.IsKind(SyntaxKind.IdentifierToken))
             return Watched.Contains(token.ValueText) ? token.ValueText : null;
-        return token.IsKind(SyntaxKind.StringLiteralToken) || token.IsKind(SyntaxKind.InterpolatedStringTextToken)
+        return token.Kind() is SyntaxKind.StringLiteralToken or SyntaxKind.InterpolatedStringTextToken
+            or SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken
             ? Spelt(token.ValueText)
             : null;
     }
