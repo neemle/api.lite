@@ -34,3 +34,6 @@ client fault-witness-namespace-11
 client fault-witness-namespace-12
 client sku-character-limit-11
 client sku-character-limit-12
+client mandatory-header-detail-11
+client fault-witness-envelope-11
+client fault-witness-envelope-12

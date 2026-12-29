@@ -323,6 +323,54 @@ foreach (var v in new[] { 11, 12 })
     });
 }
 
+// Attack tests of the review pass: provenance APIL-226, FULL, round 2. The reviewer's source, unchanged.
+await Case("mandatory-header-detail-11", async () =>
+{
+    var header = "<x:Required xmlns:x=\"urn:unknown\" "
+        + "s:mustUnderstand=\"1\"/>";
+    var (status, body) = await Send(11,
+        Envelope(11, Order(), header: header));
+
+    Check(status == 500, $"{status} {body}");
+    var ns = Ns.Soap(11);
+    var fault = XDocument.Parse(body).Root!
+        .Element(ns + "Body")!.Element(ns + "Fault")!;
+    var code = fault.Element("faultcode")!;
+    var parts = code.Value.Split(':');
+    Check(parts.Length == 2
+        && parts[1] == "MustUnderstand"
+        && code.GetNamespaceOfPrefix(parts[0]) == ns, body);
+    Check(fault.Element("detail") is null,
+        $"Header fault contains body-error detail: {body}");
+    await Alive(11);
+});
+
+foreach (var v in new[] { 11, 12 })
+{
+    await Case($"fault-witness-envelope-{v}", async () =>
+    {
+        var (status, body) = await Send(v,
+            Envelope(v, "<o:CancelOrder><o:id>404</o:id></o:CancelOrder>"),
+            "CancelOrder");
+        Refused(v, status, body, "NotFound");
+
+        var doc = XDocument.Parse(body);
+        doc.Root!.Name = XName.Get("Envelope", "urn:wrong");
+
+        var rejected = false;
+        try
+        {
+            Refused(v, status, doc.ToString(), "NotFound");
+        }
+        catch (InvalidOperationException)
+        {
+            rejected = true;
+        }
+
+        Check(rejected, "Refused accepted a counterfeit SOAP envelope");
+    });
+}
+
 // Observation only, in no pass case: the same fault when the server answers a SOAP 1.2 Sender fault with HTTP 500.
 var (observer, seen) = Generated(12, "/observe/sender-500/Orders");
 try
