@@ -339,8 +339,11 @@ public static class McpArgumentValidation
              + "call was refused and nothing was written. Omit the key, or send JSON null, to leave it unset.";
     }
 
-    public static bool Representable(JsonElement number) =>
-        number.TryGetDouble(out var value) & double.IsFinite(value);
+    public static bool Representable(JsonElement number) => TryRepresentable(number, out _);
+
+    // The same test, handing over the value it read so that a caller reads the number once.
+    internal static bool TryRepresentable(JsonElement number, out double value) =>
+        number.TryGetDouble(out value) & double.IsFinite(value);
 
     public static readonly IReadOnlyList<string> ScalarKinds = [KindString, KindNumber, KindBoolean];
 

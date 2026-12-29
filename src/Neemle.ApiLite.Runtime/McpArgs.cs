@@ -204,9 +204,9 @@ public static class McpArgs
             value = StrictNumeric<double>.Cleared;
             return true;
         }
-        if (v.ValueKind == JsonValueKind.Number && McpArgumentValidation.Representable(v))
+        if (v.ValueKind == JsonValueKind.Number && McpArgumentValidation.TryRepresentable(v, out var number))
         {
-            value = StrictNumeric<double>.Of(v.GetDouble());
+            value = StrictNumeric<double>.Of(number);
             return true;
         }
         error = ClearableRefusal(name, "a finite JSON number", McpScalarReads.Sent(v));

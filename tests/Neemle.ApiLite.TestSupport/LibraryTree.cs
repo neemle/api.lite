@@ -15,10 +15,10 @@ internal static class LibraryTree
 
     // Every file under the directory that matches the pattern and lies in no bin or obj folder below it.
     internal static IEnumerable<string> SourceFiles(string directory, string pattern = "*.cs") =>
-        Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories)
-            .Where(file => !System.IO.Path.GetRelativePath(directory, file)
-                .Split(System.IO.Path.DirectorySeparatorChar)
-                .Any(part => part is "bin" or "obj"));
+        Directory.EnumerateFiles(directory, pattern)
+            .Concat(Directory.EnumerateDirectories(directory)
+                .Where(below => System.IO.Path.GetFileName(below) is not ("bin" or "obj"))
+                .SelectMany(below => SourceFiles(below, pattern)));
 
     private static string Resolve()
     {
