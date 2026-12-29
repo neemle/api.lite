@@ -79,9 +79,10 @@ for package in cmake openssl-dev openssl-libs-static; do
     || fail "the build stage does not add $package, which -p:StaticOpenSslLinking=true needs"
 done
 # The demo has a Directory.Build.props of its own that does not import the repository's (the demo guard keeps the demo
-# apart), so the repository's TreatWarningsAsErrors does not reach it: the publish itself fails on any warning (a trim,
-# AOT or linker warning of the NativeAOT publish), except the NuGet audit warnings the repository's file also exempts.
-# A green build is then the proof that the publish has zero warnings; the build's output is not read (docker build --quiet).
+# apart), so the repository's TreatWarningsAsErrors does not reach it: the publish itself asks for it and fails on a
+# trim or AOT warning, except the NuGet audit warnings the repository's file also exempts. A warning of the native
+# compile does not fail the publish, so a green build is no proof of zero warnings: CI reads the publish output
+# (tests/AotValidationProbe/warnings.sh, APIL-228).
 grep -qF -- '-p:TreatWarningsAsErrors=true' <<<"$build" \
   || fail "the build stage does not publish with -p:TreatWarningsAsErrors=true (a publish warning must fail the build)"
 for code in NU1901 NU1902 NU1903 NU1904; do

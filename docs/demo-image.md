@@ -74,15 +74,24 @@ runs against both, so the behaviour is known to be equal in either form (see [Wh
   (which sets the property for the library projects), so that file's `InvariantGlobalization` never reaches the demo.
   The curl suite shows no difference (the same 81 cases pass in stages 3, 6 and 7), but the two forms are not
   identical in culture handling, and a deployment that needs another culture does not get it from this image.
-- **Publish warnings: none, and the build enforces it.** `demo/Directory.Build.props` does not import the repository's
-  file either, so the repository's `TreatWarningsAsErrors` does not reach the demo. The publish line of the Dockerfile
-  therefore sets `-p:TreatWarningsAsErrors=true` itself, with the NuGet audit warnings (`NU1901` to `NU1904`) exempt as
-  in the repository's file: a trim, AOT or linker warning (`IL2xxx`, `IL3xxx`), of the analyzers or of the native
-  compiler, fails the build (a reachable `Type.GetType(string).GetMethods()` added to the demo stops the build with
-  `IL2057` as an error, in the analyzer and again in the compiler when the analyzers are off). Stages 6 and 7 build
-  with `docker build --quiet`, which prints no warning, so a green build of the image is the proof: the musl-x64 publish
-  has no warning exactly when CI passes. The arm64 build of this image printed none (APIL-202), and APIL-161 ran the same
-  publish with the analyzers on and verbose output: 0 warnings. The library therefore has no trim warning on this path.
+- **Publish warnings: none.** `demo/Directory.Build.props` does not import the repository's file either, so the
+  repository's `TreatWarningsAsErrors` does not reach the demo. The publish line of the Dockerfile therefore sets
+  `-p:TreatWarningsAsErrors=true` itself, with the NuGet audit warnings (`NU1901` to `NU1904`) exempt as in the
+  repository's file: a trim or AOT warning (`IL2xxx`, `IL3xxx`) fails the build (a reachable
+  `Type.GetType(string).GetMethods()` added to the demo stops the build with `IL2057` as an error, in the analyzer and
+  again in the compiler when the analyzers are off). A warning of the native compile does not fail it, so a green image
+  build alone is no proof. CI checks the output instead: job `6 curl-prod` builds this Dockerfile with a consumer's
+  validation rules added to the demo (`tests/AotValidationProbe/run.sh`) and fails at any warning line of the publish
+  step, whoever printed it (`tests/AotValidationProbe/warnings.sh`; the audit warnings pass).
+- **What is silenced, and why (APIL-228).** `StaticOpenSslLinking` makes the publish compile .NET's OpenSSL shim, C
+  sources that the NativeAOT compiler package of the SDK carries, and with .NET 10 that compile prints three warnings:
+  cmake's "Manually-specified variables were not used by the project: CLR_CMAKE_TARGET_UNIX" (.NET's script passes a
+  variable the shim does not read) and clang's `-Wunused-value` at `pal_ssl.c` lines 1020 and 1021 (two unused
+  parameters cast with `(void*)`). None is of this library or of the demo, and the code is not changed. The publish step
+  writes a two-statement cmake file that reads that one variable and adds `-Wno-unused-value` to `pal_ssl.c` alone, and
+  hands it to the shim's configure as `CMAKE_EXTRA_ARGS=-DCMAKE_PROJECT_INCLUDE=<file>`. .NET's `build-local.sh`
+  appends that variable to its one cmake command; this is how the script is written, not a documented setting, so a
+  later SDK may change it, and the CI check then fails.
 - **Licence texts.** The image holds none, as it holds no file but the executable: whoever distributes a built image
   supplies the licence texts of what is linked into it (.NET, musl, zlib and OpenSSL among it).
 - **Non-root.** `USER 1654`, a number: a scratch image has no passwd file, so a name or the chiseled image's `APP_UID`
