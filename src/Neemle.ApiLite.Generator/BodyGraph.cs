@@ -43,9 +43,9 @@ internal static class BodyGraph
             ? nullable.TypeArguments[0]
             : type;
 
-    // The MCP body shapes, decided as the tool wrapper decides them (McpToolGenerator.BodyShapeOf, the one predicate it
-    // asks too): a parameter that carries the caller or the token is no shape, a set of shapes contributes its element,
-    // and any other type that is a body shape is one. A shape reaches the element of each set among its members. Each
+    // The MCP body shapes, taken from the plan the tool wrapper walks (McpToolGenerator.PlannedShapes): a parameter
+    // that carries the caller or the token is no shape, a set of shapes contributes its element, and a parameter the
+    // plan takes member by member is one. A shape reaches the element of each set among its members. Each
     // shape is kept as met (Wrapper<Item> keeps its argument for the walk of what a shape reaches) and is walked as its
     // definition, so a generic that nests itself with a growing argument still ends.
     private static IEnumerable<ITypeSymbol> McpShapesOf(
@@ -64,13 +64,7 @@ internal static class BodyGraph
         foreach (var action in McpToolGenerator.Actions(compilation))
         {
             cancellation.ThrowIfCancellationRequested();
-            foreach (var p in action.Parameters)
-            {
-                if (McpToolGenerator.Carries(p, McpToolGenerator.CurrentUserAttribute)
-                    || McpToolGenerator.Carries(p, McpToolGenerator.CurrentPatAttribute)) continue;
-                if (McpToolGenerator.ShapeSetElement(p.Type) is { } element) Add(element);
-                else if (binder.BodyShapeOf(p.Type) is { } shape) Add(shape);
-            }
+            foreach (var shape in binder.PlannedShapes(action, compilation)) Add(shape);
         }
         return shapes;
     }

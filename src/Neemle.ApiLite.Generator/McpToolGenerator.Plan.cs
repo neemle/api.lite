@@ -37,6 +37,17 @@ public sealed partial class McpToolGenerator
         return [Refused(p, Unbindable(p))];
     }
 
+    // The body shapes the plan names. Each parameter is planned by itself, so a refused one hides no shape after it.
+    internal IEnumerable<INamedTypeSymbol> PlannedShapes(IMethodSymbol action, Compilation compilation) =>
+        action.Parameters.SelectMany(p => Planned(p, null, compilation).SelectMany(entry => ShapesOf(entry, p.Type)));
+
+    // A member of a body stands for the shape its parameter is, and a set of shapes for its element.
+    private static IEnumerable<INamedTypeSymbol> ShapesOf(ArgumentPlan.Entry entry, ITypeSymbol type)
+    {
+        if (entry.Member is not null) return [(INamedTypeSymbol)type];
+        return entry.Role == ArgumentRole.ShapeSet ? [ShapeSetElement(type)!] : [];
+    }
+
     private static ArgumentPlan.Entry Supplied(IParameterSymbol p, ArgumentRole role) =>
         new(role, p.Ordinal, p.Name, p.Name, p.Type.ToDisplayString());
 
@@ -47,7 +58,7 @@ public sealed partial class McpToolGenerator
         Supplied(p, RoleOf(p.Type)) with
         {
             Required = ReadRequires(p.Type),
-            Nullable = ValidTargets.IsAnnotated(p.Type),
+            Nullable = McpEnvelopeSchema.Unwrap(p.Type).Nullable,
             Doc = ApiParams.Read(p),
         };
 
@@ -70,9 +81,11 @@ public sealed partial class McpToolGenerator
         var entry = new ArgumentPlan.Entry(
             RoleOf(member.Type), p.Ordinal, $"{p.Name}.{member.Name}", Casing.Camel(member.Name),
             member.Type.ToDisplayString(), member.Name, ReadRequires(member.Type),
-            ValidTargets.IsAnnotated(member.Type), DemandOf(member), ApiParams.Read(member),
+            McpEnvelopeSchema.Unwrap(member.Type).Nullable, DemandOf(member), ApiParams.Read(member),
             [.. enforced.Where(rule => rule.Member == member.Name)]);
-        if (ConfiguredMapContainer.Marks(member) is not null) return entry with { Role = ArgumentRole.Map };
+        // A configured map is read as it is sent or not at all: no call has to send it.
+        if (ConfiguredMapContainer.Marks(member) is not null)
+            return entry with { Role = ArgumentRole.Map, Required = false };
         return BindsOneArgument(member.Type)
             ? entry
             : entry with { Role = ArgumentRole.Refused, Refusal = UnboundMember(p, shape, member) };

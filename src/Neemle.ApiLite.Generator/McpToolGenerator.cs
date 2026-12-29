@@ -731,11 +731,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var slots = new Dictionary<string, (string Expr, string Helper, bool Optional)>(System.StringComparer.Ordinal);
 
         string? Bindable(
-            string slot, ITypeSymbol type, string defaultName, ArgumentRole role, string? hint = null,
-            Binder? forced = null, string keywords = "")
+            ArgumentPlan.Entry mark, ITypeSymbol type, string? hint = null, Binder? forced = null,
+            string keywords = "")
         {
-            var reading = forced ?? BinderFor(type);
-            if (role == ArgumentRole.ShapeSet)
+            var slot = mark.Slot;
+            var reading = forced ?? ReadingOf(mark.Role, type);
+            if (mark.Role == ArgumentRole.ShapeSet)
             {
                 var shapeElement = ShapeSetElement(type)!;
                 if (ShapeReader(spc, where, slot, shapeElement, built, []) is not { } elementReader) return null;
@@ -745,9 +746,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 helpers.Add(SetReader(type) + "At");
             }
             if (reading is not { } binder) return null;
-            if (binder is { Optional: true, Guard: false } && IsOptionalGuid(type) && malformed.ContainsKey(slot))
+            if (binder.Helper == "GidN" && mark.Nullable && malformed.ContainsKey(slot))
                 binder = new Binder("TryGuid", "string", true, true);
-            var names = aliases.TryGetValue(slot, out var listed) ? listed : ImmutableArray.Create(defaultName);
+            var names = Spelled(aliases, mark);
             foreach (var n in names)
             {
                 var published = hint;
@@ -776,7 +777,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     aliasHintsUsed.Add(n);
                 }
 
-                var isRequired = !binder.Optional;
+                var isRequired = mark.Required;
                 if (groupedSpellings.ContainsKey(n)) isRequired = false;
                 else if (requiredArguments.Contains(n, System.StringComparer.Ordinal))
                 {
@@ -802,7 +803,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             var index = bindings.Count;
             var local = $"__k{index}";
-            var demanded = !binder.Optional || names.Any(
+            var demanded = mark.Required || names.Any(
                 n => groupedSpellings.ContainsKey(n) || requiredArguments.Contains(n, System.StringComparer.Ordinal));
             var blank = McpReadGuards.Blank(Args, names, binder.Helper, demanded, Invalid);
             if (binder.Guard)
@@ -842,7 +843,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             var read = Cs.Var(local, Gen.FirstOf(names
                 .Select(n => Args.Member(binder.Helper).Call(Cs.Id("__a"), Cs.Literal(n)))
                 .ToList()));
-            if (binder.Optional)
+            if (!mark.Required)
             {
                 bindings.Add([.. blank, .. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
@@ -893,7 +894,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
 
         var patReads = new List<CsStatement>();
-        foreach (var held in PlanOf(action, c).Entries.GroupBy(x => x.Ordinal))
+        var plan = PlanOf(action, c);
+        foreach (var held in plan.Entries.GroupBy(x => x.Ordinal))
         {
             var p = action.Parameters[held.Key];
             var entry = held.First();
@@ -954,12 +956,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         + "would reach the caller as its own braces in tools/list");
                     return null;
                 }
-                if (Bindable(entry.Slot, p.Type, entry.Name, entry.Role, prose?.Description) is not { } scalar)
+                if (Bindable(entry, p.Type, prose?.Description) is not { } scalar)
                     return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
                     bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
-                callArgs.Add(Passed(p.Type, scalar));
+                callArgs.Add(Passed(entry.Role, scalar));
                 continue;
             }
 
@@ -982,8 +984,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 {
                     var shaped = ConfiguredMapContainer.Marks(field)!;
                     if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
-                    if (Bindable(member.Slot, field.Type, member.Name, member.Role, null, container)
-                        is not { } mapped) return null;
+                    if (Bindable(member, field.Type, null, container) is not { } mapped) return null;
                     parts.Add(McpEnvelopeSchema.Unwrap(field.Type).Target.OriginalDefinition.ToDisplayString() == McpEnvelopeSchema.ConfiguredFieldMapType
                         ? new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { (CsExpression)Cs.Id(mapped) }))
                         {
@@ -1003,9 +1004,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     : null;
 
                 var stated = ValidationSchemaKeywords.Render([.. member.Rules], PublishExisting, ArgumentSchemaVersion);
-                if (Bindable(member.Slot, field.Type, member.Name, member.Role, read.Hint, forced, stated)
-                    is not { } part) return null;
-                parts.Add(Passed(field.Type, part));
+                if (Bindable(member, field.Type, read.Hint, forced, stated) is not { } part) return null;
+                parts.Add(Passed(member.Role, part));
             }
             var marked = MarkedSent(held, filled, aliases);
             callArgs.Add(ValidatedBody(
@@ -1352,11 +1352,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         if (described.Length > 0)
         {
-            foreach (var duplicated in boundNames.GroupBy(x => x.Argument, System.StringComparer.Ordinal)
-                         .Where(g => g.Count() > 1).OrderBy(g => g.Key, System.StringComparer.Ordinal))
+            foreach (var duplicated in plan.Twice(x => Spelled(aliases, x)))
             {
                 Disagree(spc, where,
-                    $"two parameters both bind the MCP argument '{duplicated.Key}' ({List(duplicated.Select(x => x.Slot))}). "
+                    $"two parameters both bind the MCP argument '{duplicated.Key}' ({List(duplicated)}). "
                     + "The generated catalogue entry would name it twice, and a caller sending it once would be "
                     + "read into both slots — give each parameter its own argument name, or alias them apart");
                 return null;
@@ -1919,10 +1918,13 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         FrameworkKeys.Contains(string.Concat(type.ContainingAssembly.Identity.PublicKeyToken.Select(Hex)))
         && type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
 
-    private static CsExpression Passed(ITypeSymbol type, string local) =>
-        SetElement(Unwrapped(type)) is not null
-            ? EndpointEmit.NotNull(Cs.Id(local))
-            : Cs.Id(local);
+    private static CsExpression Passed(ArgumentRole role, string local) =>
+        role is ArgumentRole.Set or ArgumentRole.ShapeSet ? EndpointEmit.NotNull(Cs.Id(local)) : Cs.Id(local);
+
+    // The names one argument is sent under: what Arguments gives its slot, else the plan's own name.
+    private static ImmutableArray<string> Spelled(
+        IReadOnlyDictionary<string, ImmutableArray<string>> aliases, ArgumentPlan.Entry mark) =>
+        aliases.TryGetValue(mark.Slot, out var listed) ? listed : ImmutableArray.Create(mark.Name);
 
     private static bool NullElements(ITypeSymbol type) => ValidTargets.IsAnnotated(SetElement(Unwrapped(type)));
 
@@ -2055,9 +2057,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         return method;
     }
 
-    private static bool IsOptionalGuid(ITypeSymbol type) =>
-        NullableValue(type) is { } nullable && nullable.TypeArguments[0].ToDisplayString() == "System.Guid";
-
     internal bool BindsOneArgument(ITypeSymbol type) =>
         BinderFor(type) is not null || ShapeSetElement(type) is not null;
 
@@ -2067,6 +2066,22 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         System.Array.IndexOf(KindFaithfulBinders, binder.Helper) >= 0;
 
     private Binder? BinderFor(ITypeSymbol type)
+    {
+        if (ClearableArgument(type) is not null || StrictNumericArgument(type) is not null)
+            return ThreeStateBinder(type);
+        return SetElement(Unwrapped(type)) is null ? ScalarBinder(type) : SetBinder(type);
+    }
+
+    // The reader of a planned argument: the plan's role says which kind of reader, the type says which one of that
+    // kind. A set of shapes gets its reader where it is bound.
+    private Binder? ReadingOf(ArgumentRole role, ITypeSymbol type) => role switch
+    {
+        ArgumentRole.ThreeState => ThreeStateBinder(type),
+        ArgumentRole.Set => SetBinder(type),
+        _ => ScalarBinder(type),
+    };
+
+    private Binder? ThreeStateBinder(ITypeSymbol type)
     {
         if (StrictNumericArgument(type) is { } numeric)
             return numeric.SpecialType == SpecialType.System_Int32
@@ -2079,32 +2094,27 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         Schema: "\"oneOf\":[{\"type\":\"number\"},{\"type\":\"string\",\"enum\":[\"\"]}]")
                     : (Binder?)null;
 
-        if (ClearableArgument(type) is { } clearable)
-            return clearable.SpecialType == SpecialType.System_Int32
-                ? new Binder("TryClearableInteger", "integer", true, true)
-                : clearable.ToDisplayString() == "System.Guid"
-                    ? new Binder("TryClearableGuid", "string", true, true)
-                    : (Binder?)null;
+        if (ClearableArgument(type) is not { } clearable) return null;
+        return clearable.SpecialType == SpecialType.System_Int32
+            ? new Binder("TryClearableInteger", "integer", true, true)
+            : clearable.ToDisplayString() == "System.Guid"
+                ? new Binder("TryClearableGuid", "string", true, true)
+                : (Binder?)null;
+    }
 
-        var optional = false;
-        var target = type;
-        if (NullableValue(target) is { } nullable)
-        {
-            target = nullable.TypeArguments[0];
-            optional = true;
-        }
-        else if (target.IsReferenceType && target.NullableAnnotation == NullableAnnotation.Annotated)
-            optional = true;
+    private static Binder? SetBinder(ITypeSymbol type) => SetElement(Unwrapped(type)) switch
+    {
+        { SpecialType: SpecialType.System_String } =>
+            new Binder("TryStrSet", "array", true, true, BareString: true),
+        { } element when element.ToDisplayString() == "System.Guid" => new Binder("TryGuidSet", "array", true, true),
+        _ => null,
+    };
 
+    private static Binder? ScalarBinder(ITypeSymbol type)
+    {
+        var (target, optional) = McpEnvelopeSchema.Unwrap(type);
         if (target.OriginalDefinition.ToDisplayString() == JsonLiteValueType)
             return new Binder("ValueN", "any", false, optional);
-
-        if (SetElement(target) is { } element)
-            return element.SpecialType == SpecialType.System_String
-                ? new Binder("TryStrSet", "array", true, true, BareString: true)
-                : element.ToDisplayString() == "System.Guid"
-                    ? new Binder("TryGuidSet", "array", true, true)
-                    : (Binder?)null;
 
         return target.OriginalDefinition.ToDisplayString() switch
         {
@@ -2114,7 +2124,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             "double" => new Binder("DblN", "number", false, optional),
             "bool" => new Binder("BoolN", "boolean", false, optional),
             "System.DateTime" when optional => new Binder("TryDate", "string", true, true),
-            _ => (Binder?)null,
+            _ => null,
         };
     }
 

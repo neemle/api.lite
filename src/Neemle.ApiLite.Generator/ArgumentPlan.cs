@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Neemle.ApiLite.Generator;
 
 // What an argument of an action is, decided by the action's declarations alone.
@@ -38,5 +42,18 @@ internal sealed record ArgumentPlan(EquatableArray<ArgumentPlan.Entry> Entries)
         ArgumentRole Role, int Ordinal, string Slot, string Name, string Type, string? Member = null,
         bool Required = false, bool Nullable = false, ArgumentDemand Demand = ArgumentDemand.None,
         ApiParamDoc? Doc = null, EquatableArray<ValidationRule> Rules = default, bool Validated = false,
-        string? Refusal = null);
+        string? Refusal = null)
+    {
+        internal bool Sent =>
+            Role is not (ArgumentRole.Caller or ArgumentRole.Pat or ArgumentRole.Token or ArgumentRole.Refused);
+    }
+
+    // The flat names that more than one sent argument takes, in ordinal order, each with the slots that take it.
+    // spelled gives the names one argument is sent under; a slot is listed once for each time it takes the name.
+    internal IReadOnlyList<IGrouping<string, string>> Twice(Func<Entry, IEnumerable<string>> spelled) =>
+        [.. Entries.Where(x => x.Sent)
+            .SelectMany(spelled, (entry, name) => (entry.Slot, Name: name))
+            .GroupBy(x => x.Name, x => x.Slot, StringComparer.Ordinal)
+            .Where(x => x.Count() > 1)
+            .OrderBy(x => x.Key, StringComparer.Ordinal)];
 }
