@@ -141,7 +141,8 @@ public sealed class QaCorpusTests
             ? BuildProperties.None
             : new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal) { [chosen.Key] = chosen.Value });
 
-        var tally = Bound.Concat(Refused).Select(item => One(item.Parameters, item.Named + chosen.Named, "", properties))
+        var tally = Bound.Concat(Refused)
+            .Select(item => Told(variant, item.Parameters, One(item.Parameters, item.Named + chosen.Named, "", properties)))
             .Concat([One(
                 "[ApiParam(\"l\", Minimum = 1)] int? limit, [ApiParam(\"q\", MaxLength = 3)] string q", chosen.Named,
                 "[Get(\"find\")]", properties)])
@@ -150,6 +151,14 @@ public sealed class QaCorpusTests
         Console.WriteLine($"QACORPUS variant={variant} cases={tally.Length} wrappers={tally.Count(t => t.Chars > 0)} "
             + $"chars={tally.Sum(t => t.Chars)} refused={tally.Count(t => t.Diagnostics > 0)} "
             + $"crashed={tally.Count(t => t.Crashed)}");
+    }
+
+    private static (int Chars, int Diagnostics, bool Crashed) Told(
+        string variant, string parameters, (int Chars, int Diagnostics, bool Crashed) one)
+    {
+        if (variant == "default")
+            Console.WriteLine($"QACORPUS case chars={one.Chars} diagnostics={one.Diagnostics} ({parameters})");
+        return one;
     }
 
     private static (int Chars, int Diagnostics, bool Crashed) One(

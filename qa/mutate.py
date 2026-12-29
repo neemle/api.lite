@@ -22,6 +22,12 @@ MUTANTS = {
     # The crash fix taken out again: its test must be red.
     "m5-no-alias-refusal": ("McpToolGenerator.cs", "                if (aliases[slot].IsEmpty)\n",
         "                if (aliases[slot].IsDefault)\n"),
+    # The role is what picks the reading: a set of shapes planned as a scalar.
+    "m6-shape-set-role-lost": ("ArgumentPlan.cs",
+        "return ArgumentRole.ShapeSet;", "return ArgumentRole.Scalar;"),
+    # The same for a set of strings.
+    "m7-set-role-lost": ("ArgumentPlan.cs",
+        "? ArgumentRole.Scalar : ArgumentRole.Set;", "? ArgumentRole.Scalar : ArgumentRole.Scalar;"),
 }
 
 tree, name = sys.argv[1], sys.argv[2]

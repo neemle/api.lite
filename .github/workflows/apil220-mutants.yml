@@ -37,6 +37,12 @@ jobs:
       - name: M5 the empty alias refusal taken out (must be red)
         if: always()
         run: bash kit/qa/mutant.sh mut m5-no-alias-refusal
+      - name: M6 the role of a set of shapes lost (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m6-shape-set-role-lost
+      - name: M7 the role of a set lost (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m7-set-role-lost
 
   differential:
     name: generator output before and after

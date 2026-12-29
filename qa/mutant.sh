@@ -6,7 +6,7 @@ set -uo pipefail
 tree="$1"
 name="$2"
 filter="FullyQualifiedName~ArgumentPlan|FullyQualifiedName~EmptyAlias|FullyQualifiedName~McpGeneratedGolden"
-filter="$filter|FullyQualifiedName~McpBuildRefusalPin|FullyQualifiedName~McpCancellation"
+filter="$filter|FullyQualifiedName~McpBuildRefusalPin|FullyQualifiedName~McpCancellation|FullyQualifiedName~RefusalOrder"
 
 for file in ArgumentPlan.cs McpToolGenerator.cs; do
   git -C "$tree" show "HEAD:src/Neemle.ApiLite.Generator/$file" > "$tree/src/Neemle.ApiLite.Generator/$file"
