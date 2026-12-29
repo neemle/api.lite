@@ -169,7 +169,7 @@ public class GeneratorCapabilityTests
     private static Diagnostic[] Diagnostics(string source) => Run(source).Diagnostics;
 
     private static (Diagnostic[] Diagnostics, string Generated) Run(string source) =>
-        GeneratorCompileHarness.Generate(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+        GeneratorCompileHarness.GenerateCompiling(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
 
     private static CSharpCompilation Compile(string source) =>
         GeneratorCompileHarness.Compile("FxCapability", source, FrameworkOnly);

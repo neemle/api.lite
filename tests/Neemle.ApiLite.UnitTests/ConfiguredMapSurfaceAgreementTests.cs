@@ -364,7 +364,7 @@ public sealed class ConfiguredMapSurfaceAgreementTests
     }
 
     private static (Diagnostic[] Diagnostics, string Generated) RunArgumentWalk(string source) =>
-        GeneratorCompileHarness.Generate(CompileFrameworkOnly(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+        GeneratorCompileHarness.GenerateCompiling(CompileFrameworkOnly(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
 
     private const string ArgumentFixtureTemplate = """
         using System;
