@@ -1,0 +1,34 @@
+# APIL-227: temporary, the first run of the section 803 review tests, isolated (no network, the tree read-only); removed
+# before review, the tests then run in stage unit.
+name: apil227-review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: review tests, no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Take the image before the isolated step
+        run: docker pull --quiet mcr.microsoft.com/dotnet/sdk:10.0
+      - name: Run each review test with no network
+        run: |
+          status=0
+          for name in apil227-misplaced-linking apil227-expect-delay; do
+            if docker run --rm --network none --user 1000:1000 -v "$PWD:/src:ro" \
+              mcr.microsoft.com/dotnet/sdk:10.0 bash "/src/tests/shell/$name.sh"; then
+              echo "RESULT $name: PASSED"
+            else
+              echo "RESULT $name: FAILED"
+              status=1
+            fi
+          done
+          exit "$status"
