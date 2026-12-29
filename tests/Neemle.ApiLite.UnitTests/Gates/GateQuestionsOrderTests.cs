@@ -142,13 +142,16 @@ public sealed class GateQuestionsOrderTests
         var lines = Lines(
         [
             Cs.Var("granted", GateQuestions.PermissionQuestion(Plan(), "p.write", source)),
-            .. GateQuestions.Denied(Plan(), Row, source, Refuse),
+            Cs.If(
+                Cs.Unary(CsOperator.Not, Cs.Id("granted")),
+                Cs.Body(GateQuestions.Denied(Plan(), Row, source, Refuse))),
         ]);
 
         Assert.Equal(
             [
                 "var granted = await service(\"global::H.Tenants\").Holds(actor, found(\"string\", parent_projectId), "
                     + "\"p.write\");",
+                "if (!granted)",
                 Whole[^3],
                 "    Refuse();",
                 "    return;",
