@@ -254,8 +254,14 @@ public class McpRequiredAliasGroupTests
 
     private static Diagnostic[] Diagnostics(string source) => Run(source).Diagnostics;
 
-    private static (Diagnostic[] Diagnostics, string Generated) Run(string source) =>
-        GeneratorCompileHarness.Generate(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+    private static (Diagnostic[] Diagnostics, string Generated) Run(string source)
+    {
+        var compilation = Compile(source);
+        var run = GeneratorCompileHarness.Compiling(
+            compilation, GeneratorCompileHarness.Run(compilation, new McpToolGenerator()));
+        GeneratorCompileHarness.Image(run.Output, "the generated fixture does not compile: ");
+        return ([.. run.Diagnostics], run.Text("ApiLite.McpTools.g.cs"));
+    }
 
     private static CSharpCompilation Compile(string source) =>
         GeneratorCompileHarness.Compile("AliasGroupFixture", source, FrameworkOnly);
@@ -360,7 +366,7 @@ public class McpRequiredAliasGroupTests
             public readonly record struct McpToolSpec(
                 string Name, string Description, System.Collections.Generic.IReadOnlyList<McpToolArgumentSpec> Args);
 
-            public sealed class McpCaller { }
+            public sealed class McpCaller { public string? UserId { get; set; } }
 
             public static class McpArgs
             {

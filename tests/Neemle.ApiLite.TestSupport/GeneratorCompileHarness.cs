@@ -182,14 +182,13 @@ internal static class GeneratorCompileHarness
         return Assembly.Load(stream.ToArray());
     }
 
-    // The run, once its fixture compiles. A refusing generator may write nothing, so then the input is what has to
-    // compile, and only an absent Generated member is excused.
+    // The run, once the fixture the generator was given compiles. Only a member the generator is to write (its name
+    // begins with Generated) may be absent from it.
     public static Outcome Compiling(Compilation input, Outcome run)
     {
-        var refused = run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
-        var errors = (refused ? input : run.Output).GetDiagnostics()
+        var errors = input.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error
-                && !(refused && d.GetMessage().Contains("'Generated", StringComparison.Ordinal)))
+                && !d.GetMessage().Contains("'Generated", StringComparison.Ordinal))
             .Select(d => d.ToString())
             .ToArray();
         Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));
