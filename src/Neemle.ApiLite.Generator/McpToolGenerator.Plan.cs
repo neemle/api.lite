@@ -65,7 +65,7 @@ public sealed partial class McpToolGenerator
         Supplied(p, RoleOf(p.Type)) with
         {
             Required = ReadRequires(p.Type),
-            Nullable = McpEnvelopeSchema.Unwrap(p.Type).Nullable,
+            Nullable = ValidTargets.IsAnnotated(p.Type),
             Doc = ApiParams.Read(p),
         };
 
@@ -88,7 +88,7 @@ public sealed partial class McpToolGenerator
         var entry = new ArgumentPlan.Entry(
             RoleOf(member.Type), p.Ordinal, $"{p.Name}.{member.Name}", Casing.Camel(member.Name),
             member.Type.ToDisplayString(), member.Name, ReadRequires(member.Type),
-            McpEnvelopeSchema.Unwrap(member.Type).Nullable, DemandOf(member), ApiParams.Read(member),
+            ValidTargets.IsAnnotated(member.Type), DemandOf(member), ApiParams.Read(member),
             [.. enforced.Where(rule => rule.Member == member.Name)]);
         // A configured map is read as it is sent or not at all: no call has to send it.
         if (ConfiguredMapContainer.Marks(member) is not null)
