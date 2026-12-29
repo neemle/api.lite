@@ -24,7 +24,12 @@ sealed class Connection(WebSocket socket, HttpContext context) : IDisposable
         {
             while (await ReadAsync() is { } message)
             {
-                await inbox.Writer.WriteAsync(message, context.RequestAborted);
+                // Waiting for room would leave no receive outstanding, so a peer beyond the bound is closed instead.
+                if (!inbox.Writer.TryWrite(message))
+                {
+                    await RefuseAsync(WebSocketCloseStatus.PolicyViolation, "too many messages waiting");
+                    break;
+                }
             }
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or IOException)
@@ -61,7 +66,7 @@ sealed class Connection(WebSocket socket, HttpContext context) : IDisposable
         }
     }
 
-    // One text message; null once the connection is closed, by the peer or for a message above the limit.
+    // One text message; null once the connection is closed, by the peer or for a refused message.
     private async Task<string?> ReadAsync()
     {
         var length = 0;
@@ -78,7 +83,7 @@ sealed class Connection(WebSocket socket, HttpContext context) : IDisposable
             length += part.Count;
             if (length > MaxMessageBytes)
             {
-                await RefuseTooBigAsync();
+                await RefuseAsync(WebSocketCloseStatus.MessageTooBig, "message too big");
                 return null;
             }
 
@@ -90,10 +95,10 @@ sealed class Connection(WebSocket socket, HttpContext context) : IDisposable
     }
 
     // Reads what the peer still sends until its close frame, so the refusal is not lost to a reset.
-    private async Task RefuseTooBigAsync()
+    private async Task RefuseAsync(WebSocketCloseStatus status, string reason)
     {
-        Console.WriteLine($"probe: {context.Request.Protocol} message above {MaxMessageBytes} bytes, close 1009");
-        await CloseAsync(WebSocketCloseStatus.MessageTooBig, "message too big");
+        Console.WriteLine($"probe: {context.Request.Protocol} {reason}, close {(int)status}");
+        await CloseAsync(status, reason);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (socket.State == WebSocketState.CloseSent)
         {

@@ -1,0 +1,4 @@
+# <client folder> <case>. The tests of the section 803 review of APIL-227, against a copy of the server of
+# probes/p3a-websocket (same files). Predicted: review-backlog-close passes, review-origin fails (held).
+client review-origin
+client-backlog review-backlog-close

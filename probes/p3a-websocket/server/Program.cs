@@ -4,8 +4,18 @@
 //   8084 / 8085  the host calls UseWebSockets(options) with an options object of its own, which names no origin
 // The first port of a pair speaks HTTP/1.1, the second HTTP/2 without TLS. All three hosts put the same
 // AllowedOrigins in the services.
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.WebSockets;
+
+// Control: the process the "crypto" command starts from this same binary, to see what one hash does in the image.
+if (args is ["crypto", var algorithm])
+{
+    var data = "probe"u8.ToArray();
+    var hash = algorithm == "sha1" ? SHA1.HashData(data) : HMACSHA256.HashData(data, data);
+    Console.WriteLine(Convert.ToHexString(hash));
+    return;
+}
 
 var alone = NewHost(8080);
 Transport.Map(alone, "/ws", connection => connection.ReadAheadAsync());

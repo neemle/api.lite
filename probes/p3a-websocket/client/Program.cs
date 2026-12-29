@@ -22,6 +22,8 @@ await Cases.SubProtocolAsync(aloneH2, aloneH2);
 await Cases.BareAsync(aloneH2);
 await Controls.NaiveCloseAsync(aloneH2);
 await Controls.BacklogAsync(aloneH2);
+await Cases.CryptoAsync(aloneH2, "sha1");
+await Cases.CryptoAsync(aloneH2, "hmacsha256");
 
 // 2. The HTTP/1.1 refusals: no socket is accepted.
 await Cases.OriginRefusedAsync(aloneH1);

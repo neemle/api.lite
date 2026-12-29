@@ -57,7 +57,7 @@ static class Cases
     {
         using var peer = await Peer.OpenAsync(wire, "/ws", token, pings: true);
         var watch = Stopwatch.StartNew();
-        var id = $"ping-{wire.Name}";
+        var id = NewId("ping", wire);
         await peer.SendAsync($"slow 5000 {id}", token);
         await peer.SendAsync("echo second", token);
         await peer.SendAsync("echo third", token);
@@ -73,10 +73,10 @@ static class Cases
 
     public static Task CloseAsync(Wire wire) => Expect.CaseAsync($"close-during-action-{wire.Name}", async token =>
     {
-        var id = $"close-{wire.Name}";
+        var id = NewId("close", wire);
         using var peer = await Peer.OpenAsync(wire, "/ws", token);
         await peer.SendAsync($"slow 30000 {id}", token);
-        await Task.Delay(500, token);
+        await RunningAsync(wire, id, token);
         var watch = Stopwatch.StartNew();
         await peer.Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "enough", token);
         var took = watch.Elapsed.TotalSeconds;
@@ -88,10 +88,10 @@ static class Cases
 
     public static Task StubbornAsync(Wire wire) => Expect.CaseAsync($"close-while-token-ignored-{wire.Name}", async token =>
     {
-        var id = $"stubborn-{wire.Name}";
+        var id = NewId("stubborn", wire);
         using var peer = await Peer.OpenAsync(wire, "/ws", token);
         await peer.SendAsync($"stubborn 4000 {id}", token);
-        await Task.Delay(500, token);
+        await RunningAsync(wire, id, token);
         var watch = Stopwatch.StartNew();
         await peer.Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "enough", token);
         var took = watch.Elapsed.TotalSeconds;
@@ -104,10 +104,10 @@ static class Cases
 
     public static Task AbortAsync(Wire wire) => Expect.CaseAsync($"abort-fires-token-{wire.Name}", async token =>
     {
-        var id = $"abort-{wire.Name}";
+        var id = NewId("abort", wire);
         using var peer = await Peer.OpenAsync(wire, "/ws", token);
         await peer.SendAsync($"slow 30000 {id}", token);
-        await Task.Delay(500, token);
+        await RunningAsync(wire, id, token);
         peer.Socket.Abort();
         var outcome = await OutcomeAsync(wire, id, "running", token);
         Expect.That(outcome == "cancelled", $"action outcome '{outcome}'");
@@ -198,6 +198,25 @@ static class Cases
         using var peer = await Peer.OpenAsync(wire, "/ws", token);
         var reply = await peer.AskAsync("echo still here", token);
         Expect.That(reply == "echo still here", $"echoed '{reply}'");
+    }
+
+    // Control for the exit of the server at an HTTP/1.1 handshake: the same binary, one hash, nothing else.
+    public static Task CryptoAsync(Wire wire, string algorithm) =>
+        Expect.CaseAsync($"control-{algorithm}-exits-in-the-image", async token =>
+        {
+            using var peer = await Peer.OpenAsync(wire, "/ws", token);
+            var seen = await peer.AskAsync($"crypto {algorithm}", token);
+            Expect.That(!seen.StartsWith("exit 0:", StringComparison.Ordinal) && seen.Contains("libssl"), seen);
+            return $"a child of the server binary computing {algorithm} ended: {seen}";
+        });
+
+    public static string NewId(string what, Wire wire) => $"{what}-{wire.Name}-{Guid.NewGuid():N}";
+
+    // The action is seen running, so a later outcome is the outcome of this call.
+    public static async Task RunningAsync(Wire wire, string id, CancellationToken token)
+    {
+        var outcome = await OutcomeAsync(wire, id, "none", token);
+        Expect.That(outcome == "running", $"action outcome '{outcome}' before the step under test");
     }
 
     // The action's outcome on a new connection, once it is no longer `while`.
