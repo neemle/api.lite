@@ -24,6 +24,7 @@ internal enum SoapFaultCode
 {
     Sender,
     VersionMismatch,
+    MustUnderstand,
     Receiver,
 }
 
@@ -198,6 +199,7 @@ internal static class SoapEndpoint
         {
             SoapFaultCode.Sender => soap12 ? "Sender" : "Client",
             SoapFaultCode.VersionMismatch => "VersionMismatch",
+            SoapFaultCode.MustUnderstand => "MustUnderstand",
             _ => soap12 ? "Receiver" : "Server",
         };
         writer.WriteStartElement("soap", "Fault", envelope);
@@ -283,7 +285,7 @@ internal sealed class SoapReader : IDisposable
         throw SoapFault.BadData("The message is not a SOAP envelope.");
     }
 
-    // From the Envelope start tag to inside Body. Header blocks are walked, none is understood.
+    // From the Envelope start tag to inside Body. No header block is understood: one that says it must be is refused.
     public void EnterBody()
     {
         var envelope = xml.NamespaceURI;
@@ -297,6 +299,12 @@ internal sealed class SoapReader : IDisposable
             var headerEmpty = xml.IsEmptyElement;
             while (!headerEmpty && NextElement())
             {
+                if (MustBeUnderstood(envelope))
+                {
+                    throw new SoapFault(
+                        SoapFaultCode.MustUnderstand, "Validation", "A header that must be understood is unknown.");
+                }
+
                 Skip();
             }
 
@@ -315,9 +323,14 @@ internal sealed class SoapReader : IDisposable
     // After the operation element: nothing else in Body, nothing after it, and the document ends well.
     public void Finish()
     {
-        if (NextElement() || NextElement())
+        if (NextElement())
         {
             throw SoapFault.BadData("The SOAP body holds more than one element.");
+        }
+
+        if (NextElement())
+        {
+            throw SoapFault.BadData("An element follows the SOAP body.");
         }
 
         while (Read())
@@ -370,6 +383,15 @@ internal sealed class SoapReader : IDisposable
 
         throw SoapFault.BadData("The message ends too early.");
     }
+
+    // A header block for this receiver (no actor or role, "next", or in 1.2 "ultimateReceiver") that says it must be
+    // understood.
+    private bool MustBeUnderstood(string envelope) =>
+        xml.GetAttribute("mustUnderstand", envelope) is "1" or "true"
+        && xml.GetAttribute(envelope == SoapNames.Envelope12 ? "role" : "actor", envelope) is null or ""
+            or "http://schemas.xmlsoap.org/soap/actor/next"
+            or "http://www.w3.org/2003/05/soap-envelope/role/next"
+            or "http://www.w3.org/2003/05/soap-envelope/role/ultimateReceiver";
 
     private void Skip()
     {

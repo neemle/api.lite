@@ -23,13 +23,21 @@ _ = Task.Run(async () =>
 {
     while (true)
     {
-        using var socket = await listener.AcceptTcpClientAsync();
-        Interlocked.Increment(ref connections);
-        var stream = socket.GetStream();
-        _ = await stream.ReadAsync(new byte[4096]);
-        const string dtd = "<!ENTITY ext \"from-outside\">";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 200 OK\r\nContent-Type: application/xml-dtd\r\nContent-Length: {dtd.Length}\r\nConnection: close\r\n\r\n{dtd}"));
+        // One broken connection must not end the loop: a dead witness would count nothing and every case would pass.
+        try
+        {
+            using var socket = await listener.AcceptTcpClientAsync();
+            Interlocked.Increment(ref connections);
+            var stream = socket.GetStream();
+            _ = await stream.ReadAsync(new byte[4096]);
+            const string dtd = "<!ENTITY ext \"from-outside\">";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 200 OK\r\nContent-Type: application/xml-dtd\r\nContent-Length: {dtd.Length}\r\nConnection: close\r\n\r\n{dtd}"));
+        }
+        catch (Exception error) when (error is IOException or SocketException)
+        {
+            Console.WriteLine($"INFO the witness listener: {error.Message}");
+        }
     }
 });
 var self = (await Dns.GetHostAddressesAsync(Dns.GetHostName()))
@@ -102,8 +110,14 @@ foreach (var v in new[] { 11, 12 })
     });
 
     // AC5. Each refusal is followed by a good call.
-    await Case($"dtd-internal-{v}", () => Refusal(v,
-        Envelope(v, Order(note: "<o:note>&x;</o:note>"), prolog: "<!DOCTYPE s:Envelope [<!ENTITY x \"inside\">]>")));
+    await Case($"dtd-internal-{v}", async () =>
+    {
+        const string declared = "<!DOCTYPE s:Envelope [<!ENTITY x \"inside\">]>";
+        await Refusal(v, Envelope(v, Order(note: "<o:note>&x;</o:note>"), prolog: declared));
+        // A DTD nothing refers to is refused too: a reader that only trips over an unknown entity would take these.
+        await Refusal(v, Envelope(v, Order(), prolog: declared));
+        await Refusal(v, Envelope(v, Order(), prolog: "<!DOCTYPE s:Envelope>"));
+    });
 
     await Case($"dtd-external-{v}", async () =>
     {
@@ -122,6 +136,12 @@ foreach (var v in new[] { 11, 12 })
             Refused(v, status, body);
             await Alive(v);
         }
+
+        // The witness still counts after the requests it saw nothing of.
+        var last = connections;
+        await http.GetStringAsync(outside + "/control");
+        await Task.Delay(200);
+        Check(connections == last + 1, "the witness no longer counts");
     });
 
     await Case($"entity-bomb-{v}", async () =>
@@ -190,7 +210,7 @@ foreach (var v in new[] { 11, 12 })
         Check(result.dueAt.ToUniversalTime() == dueAt, $"dueAt {result.dueAt:o}");
         Check(result.express && result.priority == Priority.High, "express or priority");
         Check(result.lines.Length == 2 && result.lines[1].sku == "B-2" && result.lines[1].count == 1, "lines");
-        Check(result.tags.Length == 3 && result.tags[0] == "one", $"tags {result.tags.Length}");
+        Check(result.tags.SequenceEqual(tags), $"tags {result.tags.Length}");
         Console.WriteLine(
             $"INFO .NET {v} read the tags as [{string.Join(",", result.tags.Select(tag => $"'{tag}'"))}]");
 
@@ -427,9 +447,11 @@ static void Refused(int v, int status, string body, string kind = "")
     var envelope = Ns.Soap(v);
     var fault = XDocument.Parse(body).Root!.Element(envelope + "Body")!.Element(envelope + "Fault")!;
     var code = v == 11
-        ? fault.Element("faultcode")!.Value
-        : fault.Element(envelope + "Code")!.Element(envelope + "Value")!.Value;
-    Check(code.Split(':')[^1] == (v == 11 ? "Client" : "Sender"), body);
+        ? fault.Element("faultcode")!
+        : fault.Element(envelope + "Code")!.Element(envelope + "Value")!;
+    var parts = code.Value.Split(':');
+    Check(parts.Length == 2 && code.GetNamespaceOfPrefix(parts[0]) == envelope
+        && parts[1] == (v == 11 ? "Client" : "Sender"), body);
     var detail = fault.Element(v == 11 ? XName.Get("detail") : envelope + "Detail")!;
     Check(kind.Length == 0 || detail.Element(Ns.Orders + "kind")!.Value == kind, body);
 }

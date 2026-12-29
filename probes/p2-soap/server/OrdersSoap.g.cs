@@ -201,7 +201,8 @@ internal static class OrdersSoap
         }
 
         var line = new OrderLine(sku ?? throw Missing("sku"), count ?? throw Missing("count"));
-        return line.Sku.Length <= 20 && line.Count >= 1 ? line : throw SoapFault.BadData("A line is not valid.");
+        // xs:maxLength counts characters, not UTF-16 code units.
+        return line.Sku.EnumerateRunes().Count() <= 20 && line.Count >= 1 ? line : throw SoapFault.BadData("A line is not valid.");
     }
 
     private static void EncodePlaceOrder(XmlWriter writer, PlaceOrderArgs order)
