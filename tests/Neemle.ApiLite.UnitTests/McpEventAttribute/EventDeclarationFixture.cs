@@ -67,7 +67,7 @@ internal static class EventDeclarationFixture
     private static string Value(ExpressionSyntax expression) =>
         expression is LiteralExpressionSyntax { Token.Value: string text }
             ? text
-            : string.Concat(expression.ToString().Where(c => !char.IsWhiteSpace(c)));
+            : GeneratorCompileHarness.Unspaced(expression.ToString());
 
     internal static ServiceProvider Services(
         bool events = true, IAuthorizer? authorizer = null, Action<IServiceCollection>? services = null)

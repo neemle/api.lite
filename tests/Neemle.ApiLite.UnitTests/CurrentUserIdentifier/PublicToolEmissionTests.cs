@@ -40,7 +40,7 @@ public sealed class PublicToolEmissionTests
     {
         var wrapper = McpSecurityHarness.Wrapper(Emitted.Value, McpToolGenerator.MethodName(tool));
 
-        Assert.Matches(Scope, Regex.Replace(wrapper, @"\s", ""));
+        Assert.Matches(Scope, GeneratorCompileHarness.Unspaced(wrapper));
         var refusal = wrapper.IndexOf("__pat.UserId", StringComparison.Ordinal);
         Assert.Equal(records, refusal >= 0);
         Assert.Equal(records, wrapper.Contains(CurrentUserRefusal.Text, StringComparison.Ordinal));

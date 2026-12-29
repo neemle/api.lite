@@ -106,6 +106,9 @@ internal static class GeneratorCompileHarness
 
     public static string Flat(string generated) => System.Text.RegularExpressions.Regex.Replace(generated, @"\s+", " ");
 
+    // The text with all its white space removed.
+    public static string Unspaced(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
+
     public static SyntaxTree Parse(string source, CSharpParseOptions? options = null, string path = "") =>
         CSharpSyntaxTree.ParseText(source, options ?? new CSharpParseOptions(LanguageVersion.Latest), path);
 
@@ -179,10 +182,24 @@ internal static class GeneratorCompileHarness
         return Assembly.Load(stream.ToArray());
     }
 
+    // The run, once its fixture compiles. A refusing generator may write nothing, so then the input is what has to
+    // compile, and only an absent Generated member is excused.
+    public static Outcome Compiling(Compilation input, Outcome run)
+    {
+        var refused = run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
+        var errors = (refused ? input : run.Output).GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                && !(refused && d.GetMessage().Contains("'Generated", StringComparison.Ordinal)))
+            .Select(d => d.ToString())
+            .ToArray();
+        Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));
+        return run;
+    }
+
     public static (Diagnostic[] Diagnostics, string Generated) Generate(
         CSharpCompilation compilation, string generatedFileSuffix, IIncrementalGenerator generator)
     {
-        var run = Run(compilation, generator);
+        var run = Compiling(compilation, Run(compilation, generator));
         return ([.. run.Diagnostics], run.Text(generatedFileSuffix));
     }
 }

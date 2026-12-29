@@ -68,19 +68,8 @@ public sealed class PrivateHidingValidationAttackTests
 
         var assembly = GeneratedFixture.Load(run);
 
-        using var services = EndpointRuntimeHarness.BaseServices(null)
-            .BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(
-            assembly, "/api/v1/shadow/create", services, 1);
-
-        var answer = await EndpointRuntimeHarness.InvokeAsync(
-            endpoint, services, new Dictionary<string, string>(), ctx =>
-            {
-                ctx.Request.Method = "POST";
-                ctx.Request.ContentType = "application/json";
-                ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(
-                    """{"id":"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11"}"""));
-            });
+        var answer = await RestJsonLite.Post(
+            assembly, "/api/v1/shadow/create", """{"id":"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11"}""", 1);
 
         // Current code is expected to return 204.
         Assert.Equal(400, answer.StatusCode);

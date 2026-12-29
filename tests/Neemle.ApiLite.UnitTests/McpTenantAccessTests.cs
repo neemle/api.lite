@@ -482,8 +482,7 @@ public sealed class McpTenantAccessTests
     {
         var run = SkipRun.Value;
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
-        return System.Text.RegularExpressions.Regex.Replace(
-            Wrapper(run.Text("ApiLite.McpTools.g.cs"), method), @"\s+", "");
+        return GeneratorCompileHarness.Unspaced(Wrapper(run.Text("ApiLite.McpTools.g.cs"), method));
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][R3-F13][R4-F01][R4-F09][APIL-199] generated text: the skip flag of a "

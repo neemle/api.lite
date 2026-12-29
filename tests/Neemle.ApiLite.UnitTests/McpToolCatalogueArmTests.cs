@@ -13,7 +13,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpToolCatalogueArmTests
 {
-    private const string Record = McpHostSource.ArgBare;
+    private const string Record = McpHostSource.ArgBareLine;
 
     private const string Typed = "private static readonly (string Name, string Desc, Arg[] Args)[] Tools =\n";
 
@@ -45,7 +45,9 @@ public sealed class McpToolCatalogueArmTests
             GeneratorCompileHarness.FrameworkReferences());
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
-        return [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];
+        Diagnostic[] reported = [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];
+        if (reported.Length == 0) GeneratorCompileHarness.Compiling(compilation, run);
+        return reported;
     }
 
     private static void Refused(string tools)

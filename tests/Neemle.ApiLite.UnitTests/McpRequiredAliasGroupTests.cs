@@ -360,9 +360,17 @@ public class McpRequiredAliasGroupTests
             public readonly record struct McpToolSpec(
                 string Name, string Description, System.Collections.Generic.IReadOnlyList<McpToolArgumentSpec> Args);
 
+            public sealed class McpCaller { }
+
             public static class McpArgs
             {
                 public static Guid? GidN(JsonElement a, string name) => null;
+                public static bool OnlyEmpty(JsonElement a, params string[] names) => false;
+                public static bool TryReadable(JsonElement a, string name, string form, out string error)
+                {
+                    error = "";
+                    return true;
+                }
             }
         }
 

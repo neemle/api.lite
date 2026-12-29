@@ -101,19 +101,8 @@ public sealed class ValidationOpenApiBodyTests
             .GetProperty("properties").Clone();
     }
 
-    private static async Task<int> Post(Assembly assembly, string json)
-    {
-        await using var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(assembly, "/api/v1/orders/one", services, 1);
-        var answer = await EndpointRuntimeHarness.InvokeAsync(
-            endpoint, services, new Dictionary<string, string>(), context =>
-            {
-                context.Request.Method = "POST";
-                context.Request.ContentType = "application/json";
-                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-            });
-        return answer.StatusCode;
-    }
+    private static async Task<int> Post(Assembly assembly, string json) =>
+        (await RestJsonLite.Post(assembly, "/api/v1/orders/one", json, 1)).StatusCode;
 
     [Fact(DisplayName = "[SEC][UC-026] the served document states the bounds, set and pattern, and the length only on "
                         + "opt-in")]

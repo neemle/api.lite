@@ -138,7 +138,7 @@ public sealed class AuthOpenApiRouteParamTests
             + "public Task<IResult> A([CurrentUser] Guid user, " + idType + " orgId) => "
             + "Task.FromResult(Results.Text(\"ok\")); } }";
         var assembly = AuthOpenApiRuntime.Build(source, declarations: declarations);
-        var asked = assembly.GetType("R.Org")!.GetField("Asked")!;
+        var org = assembly.GetType("R.Org")!;
         var routeValues = new Dictionary<string, string> { ["orgId"] = value };
 
         var answer = await AuthOpenApiRuntime.Call(
@@ -146,6 +146,6 @@ public sealed class AuthOpenApiRouteParamTests
                 routeValues, Guid1, services => services.AddTransient(assembly.GetType("R.Org")!)));
 
         Assert.Equal((400, RouteRefusal.Body("orgId", kind)), answer);
-        Assert.Equal(0, asked.GetValue(null));
+        Assert.Equal(0, org.RunCount("Asked"));
     }
 }

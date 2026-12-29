@@ -41,8 +41,8 @@ public sealed class McpUnboundRuleGrammarTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "McpGrammar", Source(shape), GeneratorCompileHarness.ShippedReferences());
-        var (_, diagnostics, _) = GeneratorCompileHarness.Run(
-            compilation, new McpToolGenerator(), new ValidationGenerator());
+        var (_, diagnostics, _) = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         return Assert.Single(diagnostics, d => d.Id == "APILITE033").GetMessage();
     }

@@ -32,7 +32,7 @@ internal static class RestJsonLite
     internal static async Task<EndpointRuntimeHarness.Captured> Post(
         Assembly assembly, string path, string json, int endpoints)
     {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
+        await using var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         var endpoint = EndpointRuntimeHarness.EndpointFor(assembly, path, sp, endpoints);
         return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
         {

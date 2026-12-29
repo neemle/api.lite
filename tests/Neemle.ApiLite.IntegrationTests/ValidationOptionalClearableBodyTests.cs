@@ -166,7 +166,8 @@ public sealed class ValidationOptionalClearableBodyTests
         var compilation = GeneratorCompileHarness.Compile(
             "OptionalClearableMcp", McpSource, GeneratorCompileHarness.ShippedReferences());
 
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var run = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
 
         var refusal = Assert.Single(run.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
         var message = refusal.GetMessage();

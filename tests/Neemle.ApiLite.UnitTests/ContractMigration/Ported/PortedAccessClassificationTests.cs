@@ -96,7 +96,7 @@ public sealed class PortedAccessClassificationTests
     }
 
     private static string Flat(ModelMcpRun.Built built) =>
-        System.Text.RegularExpressions.Regex.Replace(ModelMcpRun.Wrapper(built, "t.x"), @"\s+", "");
+        GeneratorCompileHarness.Unspaced(ModelMcpRun.Wrapper(built, "t.x"));
 
     [Fact(DisplayName = "[APIL-198] a Bound declaration is honoured when its argument is renamed: the Reach question "
         + "is asked about the renamed argument, once")]

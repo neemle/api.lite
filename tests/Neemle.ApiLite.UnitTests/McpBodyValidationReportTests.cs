@@ -96,8 +96,8 @@ public sealed class McpBodyValidationReportTests
         if (referenced) references.Add(MetadataReference.CreateFromImage(ContractsImage()));
         var source = Source(parameter, second);
         var compilation = GeneratorCompileHarness.Compile("McpReport", source, references);
-        var (output, diagnostics, _) = GeneratorCompileHarness.Run(
-            compilation, new McpToolGenerator(), new ValidationGenerator());
+        var (output, diagnostics, _) = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var text = string.Concat(output.SyntaxTrees.Select(t => t.ToString())
             .Where(t => !t.Contains("static class GeneratedValidation", StringComparison.Ordinal)));
@@ -191,7 +191,8 @@ public sealed class McpBodyValidationReportTests
             [.. GeneratorCompileHarness.ShippedReferences(), first.ToMetadataReference(),
                 second.ToMetadataReference()]);
 
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var run = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
 
         var report = Assert.Single(run.Diagnostics, d => d.Id == "APILITE033").GetMessage();
         Assert.EndsWith(": fix assembly McpReportAsmA and McpReportAsmB, or use a body type that does not inherit it",
@@ -275,8 +276,8 @@ public sealed class McpBodyValidationReportTests
         var compilation = GeneratorCompileHarness.Compile(
             "McpReportRefused", source, GeneratorCompileHarness.ShippedReferences());
 
-        var (_, diagnostics, _) = GeneratorCompileHarness.Run(
-            compilation, new McpToolGenerator(), new ValidationGenerator());
+        var (_, diagnostics, _) = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
 
         Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(diagnostics, d => d.Id is "APILITE030" or "APILITE033");

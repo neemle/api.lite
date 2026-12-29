@@ -185,7 +185,7 @@ public sealed class ValidationNestedCollectionSecurityTests
         var assembly = stj ? OnceStj.Value : OnceLite.Value;
         var seen = assembly.GetType("F.Seen")!;
         seen.ResetRunCount();
-        seen.GetField("Firsts")!.SetValue(null, 0);
+        seen.ResetRunCount("Firsts");
         ((HashSet<string>)seen.GetField("Codes")!.GetValue(null)!).Clear();
         var (status, text) = await AuthOpenApiRuntime.Call(assembly, route, "POST", body);
         return (status, text, seen.RunCount());

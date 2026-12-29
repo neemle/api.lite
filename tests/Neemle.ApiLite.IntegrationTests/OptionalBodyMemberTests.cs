@@ -42,17 +42,8 @@ public sealed class OptionalBodyMemberTests
         return assembly;
     });
 
-    private static async Task<EndpointRuntimeHarness.Captured> Post(string body)
-    {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Built.Value, "/api/v1/probes", sp, 1);
-        return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
-        });
-    }
+    private static Task<EndpointRuntimeHarness.Captured> Post(string body) =>
+        RestJsonLite.Post(Built.Value, "/api/v1/probes", body, 1);
 
     [Theory(DisplayName = "an Optional<T> body member tells an absent member from a null one and from a value")]
     [InlineData("""{"name":"n"}""", """{"present":false,"value":null,"name":"n"}""")]

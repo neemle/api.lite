@@ -42,8 +42,8 @@ public sealed class McpUnboundRuleMessageTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "McpMixed", Source, GeneratorCompileHarness.ShippedReferences());
-        var (output, diagnostics, _) = GeneratorCompileHarness.Run(
-            compilation, new McpToolGenerator(), new ValidationGenerator());
+        var (output, diagnostics, _) = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var text = string.Concat(output.SyntaxTrees.Select(t => t.ToString())
             .Where(t => !t.Contains("static class GeneratedValidation", StringComparison.Ordinal)));

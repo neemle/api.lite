@@ -11,17 +11,13 @@ internal static class McpHostSource
 
         """;
 
-    internal const string ArgHinted = """
+    // The declarations of the two shorter records as one line, for sources joined from plain strings.
+    internal const string ArgHintedLine =
+        "private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);\n";
 
-        private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
+    internal const string ArgBareLine = "private sealed record Arg(string Name, string Type, bool Required);\n";
 
-        """;
-
-    internal const string ArgBare = """
-
-        private sealed record Arg(string Name, string Type, bool Required);
-
-        """;
+    internal const string ArgHinted = "\n" + ArgHintedLine;
 
     internal const string Req = """
 

@@ -183,7 +183,7 @@ internal static class GeneratedCancellationFixtures
     internal static McpHost HostOf(Built built) =>
         (McpHost)Activator.CreateInstance(built.Assembly!.GetType("Pin.PinHost")!)!;
 
-    internal static string Compact(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
+    internal static string Compact(string text) => GeneratorCompileHarness.Unspaced(text);
 
     internal static string GeneratedText(Built built) =>
         string.Concat(built.Run.Output.SyntaxTrees.Select(t => t.ToString()));

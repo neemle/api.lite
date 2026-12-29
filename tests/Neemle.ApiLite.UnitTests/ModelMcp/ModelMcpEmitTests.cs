@@ -45,7 +45,7 @@ public sealed class ModelMcpEmitTests
     private const string IdParse = @"global::System\.Guid\.TryParse\((?!__pat\.UserId)";
 
     private static string Wrapper(string tool) =>
-        System.Text.RegularExpressions.Regex.Replace(ModelMcpRun.Wrapper(Shared.Value, tool), @"\s+", "");
+        GeneratorCompileHarness.Unspaced(ModelMcpRun.Wrapper(Shared.Value, tool));
 
     private static int At(string text, string part, int from = 0)
     {

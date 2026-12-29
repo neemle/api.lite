@@ -54,10 +54,10 @@ public sealed class ModelMcpRegistrationTests
         """;
 
     private static string Registration(string tools) =>
-        System.Text.RegularExpressions.Regex.Replace(
+        GeneratorCompileHarness.Flat(
             ModelMcpRun.Compile(
                 ModelMcpHosts.Source(tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal)))
-                .RegistrationText, @"\s+", " ");
+                .RegistrationText);
 
     [Fact(DisplayName = "a tool that asks a model's Reach names that model's host service as a start-up requirement, "
         + "and no runtime access type")]

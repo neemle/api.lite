@@ -29,8 +29,8 @@ public sealed class ValidationNestedDocsListTests
         return text[start..end];
     }
 
-    private static string Bullet() => Regex.Replace(
-        Between(Doc("diagnostics.md"), "- **APILITE030**:", "- **APILITE033**:"), @"\s+", " ");
+    private static string Bullet() => GeneratorCompileHarness.Flat(
+        Between(Doc("diagnostics.md"), "- **APILITE030**:", "- **APILITE033**:"));
 
     [Fact(DisplayName = "[UC-025] [APIL-109 E1 E2] each docs list of the validation attributes is the runtime's set, "
                         + "exactly, and the count word is its size")]

@@ -20,7 +20,7 @@ public sealed class PortedStageEmissionTests
         var built = PortedAccessClassificationTests.Compile(attributes, parameters, before);
         Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("t.x", built.Tools, StringComparison.Ordinal);
-        return Regex.Replace(ModelMcpRun.Wrapper(built, "t.x"), @"\s+", "").Replace("global::", "", StringComparison.Ordinal);
+        return GeneratorCompileHarness.Unspaced(ModelMcpRun.Wrapper(built, "t.x")).Replace("global::", "", StringComparison.Ordinal);
     }
 
     // The local a tool argument is bound to: the unwrapped binding when the argument is required, else the raw read.

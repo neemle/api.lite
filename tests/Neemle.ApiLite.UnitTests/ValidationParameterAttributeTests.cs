@@ -338,7 +338,8 @@ public sealed class ValidationParameterAttributeTests
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationParameterMcp", McpSource, GeneratorCompileHarness.ShippedReferences());
 
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var run = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator()));
 
         Assert.Equal(Id, Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Id);
     }

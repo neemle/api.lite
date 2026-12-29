@@ -161,7 +161,8 @@ public sealed class McpEnvelopeConfiguredIgnoreTests
             ? new Dictionary<string, string>()
             : new Dictionary<string, string> { ["build_property.JsonLiteIgnoreAttributes"] = configured });
 
-        var run = GeneratorCompileHarness.Run(compilation, properties, new McpToolGenerator());
+        var run = GeneratorCompileHarness.Compiling(compilation,
+            GeneratorCompileHarness.Run(compilation, properties, new McpToolGenerator()));
 
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         var text = string.Concat(run.Output.SyntaxTrees.Select(t => t.ToString()));
