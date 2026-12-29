@@ -40,7 +40,7 @@ internal static class Codec
             switch (field)
             {
                 case 1:
-                    Single(ref seen, field, wire, 2, "name");
+                    Wire(wire, 2, "name");
                     name = reader.Text();
                     break;
                 case 2:

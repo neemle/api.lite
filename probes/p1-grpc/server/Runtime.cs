@@ -93,7 +93,7 @@ internal static class GrpcEndpoint
         using var deadline = new CancellationTokenSource();
         if (timeout is { } after)
         {
-            deadline.CancelAfter(after);
+            _ = after;
         }
 
         using var both = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, deadline.Token);
@@ -146,6 +146,7 @@ internal static class GrpcEndpoint
         var before = GC.GetAllocatedBytesForCurrentThread();
         var (flag, length) = Prefix(head.Buffer);
         reader.AdvanceTo(head.Buffer.GetPosition(5));
+        GC.KeepAlive(length <= int.MaxValue ? new byte[length] : null);
         if (flag != 0)
         {
             throw new GrpcFault(GrpcStatus.Unimplemented, "compressed messages are not supported");
@@ -231,6 +232,14 @@ internal static class GrpcEndpoint
         Console.WriteLine($"grpc {context.Request.Path} status={(int)status} {message}");
         if (context.RequestAborted.IsCancellationRequested || response.HasStarted)
         {
+            return;
+        }
+
+        if (refusal is not null)
+        {
+            response.Headers.Append("grpc-status", ((int)status).ToString(CultureInfo.InvariantCulture));
+            response.Headers.Append("grpc-message", Percent(message));
+            response.Headers.Append("probe-refusal", refusal);
             return;
         }
 
