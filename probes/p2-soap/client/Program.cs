@@ -77,7 +77,8 @@ foreach (var v in new[] { 11, 12 })
         var absent = await Placed(v, Order(note: ""));
         Check(Member(absent, "noteState") == "absent" && absent.Element(Ns.Orders + "note") is null, $"{absent}");
         var nil = await Placed(v, Order(note: "<o:note i:nil=\"true\"/>"));
-        Check(Member(nil, "noteState") == "null", $"{nil}");
+        var echoed = nil.Element(Ns.Orders + "note")?.Attribute(XName.Get("nil", "http://www.w3.org/2001/XMLSchema-instance"));
+        Check(Member(nil, "noteState") == "null" && echoed?.Value == "true", $"{nil}");
     });
 
     await Case($"raw-fault-{v}", async () =>
@@ -493,7 +494,9 @@ static void Refused(int v, int status, string body, string kind = "")
 {
     Check(status == (v == 11 ? 500 : 400), $"status {status}: {body}");
     var envelope = Ns.Soap(v);
-    var fault = XDocument.Parse(body).Root!.Element(envelope + "Body")!.Element(envelope + "Fault")!;
+    var root = XDocument.Parse(body).Root!;
+    Check(root.Name == envelope + "Envelope", body);
+    var fault = root.Element(envelope + "Body")!.Element(envelope + "Fault")!;
     var code = v == 11
         ? fault.Element("faultcode")!
         : fault.Element(envelope + "Code")!.Element(envelope + "Value")!;

@@ -224,11 +224,21 @@ internal static class SoapEndpoint
             writer.WriteQualifiedName(code, envelope);
             writer.WriteEndElement();
             writer.WriteElementString("faultstring", fault.Message);
+        }
+
+        // SOAP 1.1 section 4.4: "detail" is for errors of the body and must be absent for a header or envelope one.
+        var headerFault = fault.Code is SoapFaultCode.MustUnderstand or SoapFaultCode.VersionMismatch;
+        if (!soap12 && !headerFault)
+        {
             writer.WriteStartElement("detail");
         }
 
-        writer.WriteElementString("kind", serviceNamespace, fault.Kind);
-        writer.WriteEndElement();
+        if (soap12 || !headerFault)
+        {
+            writer.WriteElementString("kind", serviceNamespace, fault.Kind);
+            writer.WriteEndElement();
+        }
+
         writer.WriteEndElement();
     }
 }
@@ -255,7 +265,12 @@ internal sealed class SoapReader : IDisposable
 
     public bool IsEmpty => xml.IsEmptyElement;
 
-    public bool IsNil => xml.GetAttribute("nil", SoapNames.Instance) is "true" or "1";
+    public bool IsNil => xml.GetAttribute("nil", SoapNames.Instance)?.Trim() switch
+    {
+        null or "false" or "0" => false,
+        "true" or "1" => true,
+        _ => throw SoapFault.BadData("The value of 'nil' cannot be read."),
+    };
 
     public void Dispose() => xml.Dispose();
 
@@ -386,12 +401,19 @@ internal sealed class SoapReader : IDisposable
 
     // A header block for this receiver (no actor or role, "next", or in 1.2 "ultimateReceiver") that says it must be
     // understood.
-    private bool MustBeUnderstood(string envelope) =>
-        xml.GetAttribute("mustUnderstand", envelope) is "1" or "true"
-        && xml.GetAttribute(envelope == SoapNames.Envelope12 ? "role" : "actor", envelope) is null or ""
-            or "http://schemas.xmlsoap.org/soap/actor/next"
-            or "http://www.w3.org/2003/05/soap-envelope/role/next"
-            or "http://www.w3.org/2003/05/soap-envelope/role/ultimateReceiver";
+    private bool MustBeUnderstood(string envelope)
+    {
+        if (xml.GetAttribute("mustUnderstand", envelope) is not ("1" or "true"))
+        {
+            return false;
+        }
+
+        return envelope == SoapNames.Envelope12
+            ? xml.GetAttribute("role", envelope) is null or ""
+                or "http://www.w3.org/2003/05/soap-envelope/role/next"
+                or "http://www.w3.org/2003/05/soap-envelope/role/ultimateReceiver"
+            : xml.GetAttribute("actor", envelope) is null or "" or "http://schemas.xmlsoap.org/soap/actor/next";
+    }
 
     private void Skip()
     {
