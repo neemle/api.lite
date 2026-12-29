@@ -234,6 +234,12 @@ dotnet publish -c Release -r linux-musl-x64 -p:PublishAot=true -p:StaticExecutab
 The demo publishes with `InvariantGlobalization=true` too: its executable has no ICU, and every culture is the invariant
 one.
 
+With `StaticOpenSslLinking` the publish compiles .NET's OpenSSL shim, and with .NET 10 (seen with the NativeAOT compiler
+10.0.16) the command above prints three warnings for any application, with or without this package: cmake's
+"Manually-specified variables were not used by the project: CLR_CMAKE_TARGET_UNIX" and clang's `-Wunused-value` twice in
+`pal_ssl.c` (lines 1020 and 1021). They come from the SDK's C sources, and `TreatWarningsAsErrors` does not fail the
+publish on them. The demo silences exactly these three ([the demo image](demo-image.md), "What is silenced, and why").
+
 The build machine needs `cmake` and the OpenSSL headers and static libraries, on Alpine
 `apk add cmake openssl-dev openssl-libs-static`. The executable then holds that OpenSSL: an OpenSSL fix reaches it only
 when the build machine has the fixed packages and the application is published again. In a container build, a cached
