@@ -1,0 +1,96 @@
+name: apil218-qa-mutants
+
+on:
+  push:
+    branches:
+      - apil218-qa-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: output differential and QA mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+      INTEGRATION: tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj
+      GATES: "FullyQualifiedName~GateQuestions|FullyQualifiedName~Golden|FullyQualifiedName~ModelHook|FullyQualifiedName~PermissionDenial"
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: head }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: base }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: orig, ref: 479a43c79385fab9e0556e0b8616566b1ebaa46b }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: mut }
+      - name: Prepare the trees
+        run: |
+          rm -rf base/src/Neemle.ApiLite.Generator
+          cp -R orig/src/Neemle.ApiLite.Generator base/src/
+          rm -rf head/tests/Neemle.ApiLite.UnitTests/Gates base/tests/Neemle.ApiLite.UnitTests/Gates
+          diff -r orig/src/Neemle.ApiLite.Generator base/src/Neemle.ApiLite.Generator && echo "base generator = 479a43c7"
+          diff -rq base/src head/src || true
+          diff -rq base/tests head/tests && echo "base tests = head tests"
+      - name: Tests, head generator
+        continue-on-error: true
+        run: bash head/qa/test.sh head "dotnet test $UNIT -c Release --logger 'console;verbosity=normal'; dotnet test $INTEGRATION -c Release --logger 'console;verbosity=normal'" 2>&1 | grep -E '^ *QACORPUS|QACORPUS |^  Failed |error [A-Z]+[0-9]+|Total tests|Passed:|Failed:' | cut -c 1-700
+      - name: Tests, base generator
+        continue-on-error: true
+        run: bash head/qa/test.sh base "dotnet test $UNIT -c Release --logger 'console;verbosity=normal'; dotnet test $INTEGRATION -c Release --logger 'console;verbosity=normal'" 2>&1 | grep -E '^ *QACORPUS|QACORPUS |^  Failed |error [A-Z]+[0-9]+|Total tests|Passed:|Failed:' | cut -c 1-700
+      - name: Compare the recorded outputs of the two generators
+        if: always()
+        run: |
+          ls head/.dev-temp/qa-dump | sort > head.list
+          ls base/.dev-temp/qa-dump | sort > base.list
+          echo "DIFF records head=$(wc -l < head.list) base=$(wc -l < base.list)"
+          echo "DIFF only-head=$(comm -23 head.list base.list | wc -l) only-base=$(comm -13 head.list base.list | wc -l)"
+          for p in corpus- runtime-; do
+            echo "DIFF $p head=$(grep -c "^$p" head.list) base=$(grep -c "^$p" base.list)"
+          done
+          cd head/.dev-temp/qa-dump
+          echo "DIFF exceptions head=$(grep -l '^QAEXCEPTION' * | wc -l) base=$(cd ../../../base/.dev-temp/qa-dump && grep -l '^QAEXCEPTION' * | wc -l)"
+          echo "DIFF head records that hold a model access local=$(grep -lE '__[A-Za-z]+Access' * | wc -l) a parent local=$(grep -lE '__[A-Za-z]+Parent' * | wc -l) HasPermissionAsync=$(grep -l 'HasPermissionAsync' * | wc -l) a denial audit=$(grep -lE '\.Record\(' * | wc -l)"
+          for f in corpus-*; do
+            echo "DIFF $f lines=$(wc -l < $f) access=$(grep -cE 'var __[A-Za-z]+Access' $f) parents=$(grep -cE 'var __[A-Za-z]+Parent' $f) records=$(grep -cE '\.Record\(' $f) stamps=$(grep -cE 'Facts\.Of\(ctx\)\.[A-Za-z]+ = ' $f) refusals=$(grep -c 'Forbidden()' $f)"
+          done
+          cd ../../..
+          comm -23 head.list base.list | head -12 | while read -r f; do
+            key="${f%_*}"
+            other="$(ls base/.dev-temp/qa-dump/${key}_* 2>/dev/null | head -1)"
+            echo "DIFF ---- $f vs ${other:-nothing}"
+            diff "${other:-/dev/null}" "head/.dev-temp/qa-dump/$f" | head -40 | cut -c 1-300
+          done
+      - name: Demos, generated files of the two generators
+        if: always()
+        run: |
+          for t in head base; do
+            bash head/qa/test.sh $t "dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 && dotnet build demo/ApiLiteDemo.csproj -c Release -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=/src/.dev-temp/gen/demo && dotnet build demo-phone/PhoneDemo.csproj -c Release -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=/src/.dev-temp/gen/phone" 2>&1 | grep -E 'error|Warn|Build succeeded' | cut -c 1-300
+          done
+          echo "DEMO files head=$(find head/.dev-temp/gen -type f | wc -l) base=$(find base/.dev-temp/gen -type f | wc -l) bytes=$(cat $(find head/.dev-temp/gen -type f) | wc -c)"
+          echo "DEMO permission questions=$(grep -r 'HasPermissionAsync' head/.dev-temp/gen | wc -l) authenticate=$(grep -r 'IAuthenticator' head/.dev-temp/gen | wc -l)"
+          diff -r head/.dev-temp/gen base/.dev-temp/gen && echo "DEMO generated files identical"
+      - name: Control of the differential, one mutated generator against the base records
+        if: always()
+        run: |
+          python3 -I head/qa/mutate.py mut q3
+          bash head/qa/test.sh mut "dotnet test $UNIT -c Release --filter FullyQualifiedName~QaCorpus" 2>&1 | grep -E 'error [A-Z]+[0-9]+|Passed!|Failed!' | cut -c 1-300
+          echo "CONTROL corpus records of the mutant that are not base records=$(comm -23 <(ls mut/.dev-temp/qa-dump | grep '^corpus-' | sort) <(ls base/.dev-temp/qa-dump | grep '^corpus-' | sort) | wc -l) of $(ls mut/.dev-temp/qa-dump | grep -c '^corpus-')"
+      - name: Gate tests with no QA mutant (must be green)
+        if: always()
+        run: |
+          git -C mut show HEAD:src/Neemle.ApiLite.Generator/GateQuestions.cs > mut/src/Neemle.ApiLite.Generator/GateQuestions.cs
+          bash head/qa/test.sh mut "dotnet test $UNIT -c Release --filter '$GATES'" 2>&1 | grep -E '^  Failed |error [A-Z]+[0-9]+|Passed!|Failed!' | cut -c 1-300
+      - name: Q1 every facts stamp after the permission question (must be red)
+        if: always()
+        run: |
+          python3 -I head/qa/mutate.py mut q1
+          bash head/qa/test.sh mut "dotnet test $UNIT -c Release --filter '$GATES'" 2>&1 | grep -E '^  Failed |error [A-Z]+[0-9]+|Passed!|Failed!' | cut -c 1-300
+      - name: Q2 the audited refusal goes on (must be red)
+        if: always()
+        run: |
+          git -C mut show HEAD:src/Neemle.ApiLite.Generator/GateQuestions.cs > mut/src/Neemle.ApiLite.Generator/GateQuestions.cs
+          python3 -I head/qa/mutate.py mut q2
+          bash head/qa/test.sh mut "dotnet test $UNIT -c Release --filter '$GATES'" 2>&1 | grep -E '^  Failed |error [A-Z]+[0-9]+|Passed!|Failed!' | cut -c 1-300
