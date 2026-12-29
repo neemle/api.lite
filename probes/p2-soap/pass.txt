@@ -28,3 +28,9 @@ client-java gen-echo-11
 client-java gen-echo-12
 client-java gen-fault-11
 client-java gen-fault-12
+client mandatory-header-11
+client mandatory-header-12
+client fault-witness-namespace-11
+client fault-witness-namespace-12
+client sku-character-limit-11
+client sku-character-limit-12

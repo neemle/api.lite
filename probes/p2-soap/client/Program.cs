@@ -230,6 +230,79 @@ foreach (var v in new[] { 11, 12 })
     });
 }
 
+// Attack tests of the review pass: provenance APIL-226, FULL, round 1. The reviewer's source, unchanged.
+foreach (var v in new[] { 11, 12 })
+{
+    await Case($"mandatory-header-{v}", async () =>
+    {
+        var header = "<x:Required xmlns:x=\"urn:unknown\" "
+            + "s:mustUnderstand=\"1\"/>";
+        var (status, body) = await Send(v,
+            Envelope(v, Order(), header: header));
+
+        Check(status == 500, $"mandatory header accepted: {status} {body}");
+        var ns = Ns.Soap(v);
+        var fault = XDocument.Parse(body).Root!
+            .Element(ns + "Body")!.Element(ns + "Fault")!;
+        var code = v == 11
+            ? fault.Element("faultcode")!
+            : fault.Element(ns + "Code")!.Element(ns + "Value")!;
+        var parts = code.Value.Split(':');
+        Check(parts.Length == 2
+            && parts[1] == "MustUnderstand"
+            && code.GetNamespaceOfPrefix(parts[0]) == ns, body);
+        await Alive(v);
+    });
+}
+
+foreach (var v in new[] { 11, 12 })
+{
+    await Case($"fault-witness-namespace-{v}", async () =>
+    {
+        var (status, body) = await Send(v,
+            Envelope(v, "<o:CancelOrder><o:id>404</o:id></o:CancelOrder>"),
+            "CancelOrder");
+        Refused(v, status, body, "NotFound");
+
+        var ns = Ns.Soap(v);
+        var doc = XDocument.Parse(body);
+        var fault = doc.Root!.Element(ns + "Body")!.Element(ns + "Fault")!;
+        var code = v == 11
+            ? fault.Element("faultcode")!
+            : fault.Element(ns + "Code")!.Element(ns + "Value")!;
+        code.SetAttributeValue(XNamespace.Xmlns + "fake", "urn:wrong");
+        code.Value = v == 11 ? "fake:Client" : "fake:Sender";
+
+        var rejected = false;
+        try
+        {
+            Refused(v, status, doc.ToString(), "NotFound");
+        }
+        catch (InvalidOperationException)
+        {
+            rejected = true;
+        }
+
+        Check(rejected, "Refused accepted a counterfeit fault QName");
+    });
+}
+
+foreach (var v in new[] { 11, 12 })
+{
+    await Case($"sku-character-limit-{v}", async () =>
+    {
+        var sku = string.Concat(Enumerable.Repeat("𝔸", 11));
+        var order = Order().Replace("<o:sku>A-1</o:sku>",
+            $"<o:sku>{sku}</o:sku>");
+        var (status, body) = await Send(v, Envelope(v, order));
+        Check(status == 200, $"11 XML characters: {status} {body}");
+
+        var first = XDocument.Parse(body)
+            .Descendants(Ns.Orders + "sku").First();
+        Check(first.Value == sku, first.Value);
+    });
+}
+
 // Observation only, in no pass case: the same fault when the server answers a SOAP 1.2 Sender fault with HTTP 500.
 var (observer, seen) = Generated(12, "/observe/sender-500/Orders");
 try
