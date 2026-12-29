@@ -884,23 +884,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return bound;
         }
 
-        IParameterSymbol? requestToken = null;
         var patReads = new List<CsStatement>();
-        foreach (var p in action.Parameters)
+        foreach (var held in PlanOf(action, c).Entries.GroupBy(x => x.Ordinal))
         {
-            var carriesUser = Carries(p, CurrentUserAttribute);
-            var carriesPat = Carries(p, CurrentPatAttribute);
-
-            if (carriesUser && carriesPat)
+            var p = action.Parameters[held.Key];
+            var entry = held.First();
+            if (entry is { Member: null, Refusal: { } refusal })
             {
-                Refuse(spc, where,
-                    $"parameter '{p.Name}' carries BOTH [CurrentUser] and [CurrentPat]. Those are two different "
-                    + "values the wrapper holds side by side — the id of the user this call acts as, and the token "
-                    + "that authenticated it — and one parameter cannot be bound from both");
+                Refuse(spc, where, refusal);
                 return null;
             }
 
-            if (carriesUser)
+            if (entry.Role == ArgumentRole.Caller)
             {
                 if (p.Type.ToDisplayString() != "System.Guid")
                 {
@@ -911,7 +906,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (carriesPat)
+            if (entry.Role == ArgumentRole.Pat)
             {
                 if (p.Type.OriginalDefinition.ToDisplayString() == McpCallerType)
                 {
@@ -934,24 +929,15 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             // The token of the request is a role the framework fills (ParameterRoles): the wrapper holds one, so it is
             // handed to the parameter wherever it stands, and it is never an argument a caller sends or a schema lists.
-            if (ParameterRoles.IsRequestToken(p))
+            if (entry.Role == ArgumentRole.Token)
             {
-                if (requestToken is not null)
-                {
-                    Refuse(spc, where,
-                        $"the action declares more than one CancellationToken parameter ('{requestToken.Name}' and "
-                        + $"'{p.Name}'). The wrapper holds one token, the abort token of the request, and a second "
-                        + "parameter would be handed the same one: declare it once");
-                    return null;
-                }
-                requestToken = p;
                 callArgs.Add(Cs.Id("__ct"));
                 continue;
             }
 
-            if (BinderFor(p.Type) is not null || ShapeSetElement(p.Type) is not null)
+            if (entry.Member is null)
             {
-                var prose = ApiParams.Read(p);
+                var prose = entry.Doc;
                 if (prose?.DescriptionError is { } unrenderable)
                 {
                     Refuse(spc, where,
@@ -960,7 +946,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         + "would reach the caller as its own braces in tools/list");
                     return null;
                 }
-                if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
+                if (Bindable(entry.Slot, p.Type, entry.Name, prose?.Description) is not { } scalar) return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
                     bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
@@ -968,89 +954,55 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (ClearableRefusal(p.Type) is { } unclearable)
+            var shape = (INamedTypeSymbol)p.Type;
+            var fields = Positional(shape);
+            var parts = new List<CsExpression>();
+            var lists = new List<(string Member, string Argument)>();
+            var called = CallsValidator(shape, c);
+            foreach (var member in held)
             {
-                Refuse(spc, where, $"parameter '{p.Name}' is {p.Type.ToDisplayString()}: {unclearable}");
-                return null;
-            }
-
-            if (SetRefusal(p.Type) is { } unreadableElement)
-            {
-                Refuse(spc, where, $"parameter '{p.Name}' is {p.Type.ToDisplayString()}: {unreadableElement}");
-                return null;
-            }
-
-            if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
-            {
-                var parts = new List<CsExpression>();
-                var lists = new List<(string Member, string Argument)>();
-                var called = CallsValidator(shape, c);
-                IReadOnlyList<ValidationRule> enforced =
-                    called ? ValidationGenerator.Enforced(shape, c.Assembly) : [];
-                foreach (var field in fields)
+                if (member.Refusal is { } untaken)
                 {
-                    if (ConfiguredMapContainer.Marks(field) is { } shaped)
-                    {
-                        if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
-                        if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), null, container)
-                            is not { } mapped) return null;
-                        parts.Add(McpEnvelopeSchema.Unwrap(field.Type).Target.OriginalDefinition.ToDisplayString() == McpEnvelopeSchema.ConfiguredFieldMapType
-                            ? new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { (CsExpression)Cs.Id(mapped) }))
-                            {
-                                Type = Gen.TypeOf(McpEnvelopeSchema.ConfiguredFieldMapType + "?"),
-                            }
-                            : Cs.Id(mapped));
-                        continue;
-                    }
-
-                    if (BinderFor(field.Type) is null && ShapeSetElement(field.Type) is null)
-                    {
-                        Refuse(spc, where,
-                            $"parameter '{p.Name}' is the body shape {shape.ToDisplayString()}, whose member "
-                            + $"'{field.Name}' is {field.Type.ToDisplayString()} — a body is bound member by member "
-                            + "from the SAME argument vocabulary a scalar is, and "
-                            + (ClearableRefusal(field.Type) ?? SetRefusal(field.Type) ?? "that type has no binder"));
-                        return null;
-                    }
-                    if (MemberProse(spc, where, p.Name, shape, field, called) is not { } read) return null;
-                    var slot = $"{p.Name}.{field.Name}";
-                    Binder? forced = null;
-                    if (SetElement(Unwrapped(field.Type)) is { } element)
-                    {
-                        var demanded = field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
-                        if (demanded)
-                        {
-                            var wire = Casing.Camel(field.Name);
-                            lists.Add((wire, aliases.TryGetValue(slot, out var spelt) ? spelt[0] : wire));
-                        }
-                        if (element.SpecialType == SpecialType.System_String)
-                            forced = new Binder("TryStrSet", "array", true, true, BareString: true,
-                                Trailing: [Cs.Literal(demanded || McpReadGuards.AsksSent(field, !B.UsesJsonLite))]);
-                    }
-
-                    var stated = ValidationSchemaKeywords.Render(
-                        [.. enforced.Where(rule => rule.Member == field.Name)], PublishExisting, ArgumentSchemaVersion);
-                    if (Bindable(slot, field.Type, Casing.Camel(field.Name), read.Hint, forced, stated)
-                        is not { } part) return null;
-                    parts.Add(Passed(field.Type, part));
+                    Refuse(spc, where, untaken);
+                    return null;
                 }
-                var marked = MarkedSent(p.Name, fields, aliases);
-                callArgs.Add(ValidatedBody(
-                    notes, c, p, tool, shape, callArgs.Count,
-                    Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,
-                    new ShapeArguments(Renamed(aliases, p.Name, fields), p.Ordinal, lists, marked)));
-                demandedLists.UnionWith(lists.Select(x => x.Argument));
-                demandedLists.UnionWith(marked.Where(x => x.Names.Length == 1).Select(x => x.Names[0]));
-                continue;
-            }
 
-            Refuse(spc, where,
-                $"parameter '{p.Name}' is {p.Type.ToDisplayString()}, which is neither an argument this wrapper can "
-                + "bind (Guid, string, int, double, bool, DateTime?, a set of strings, a set of Guids or a "
-                + $"{ClearableType.Replace("<T>", "<Guid>")}/{ClearableType.Replace("<T>", "<int>")}, each "
-                + "optionally nullable) nor a positional body shape whose members are, and it is not marked "
-                + "[CurrentUser] or [CurrentPat]");
-            return null;
+                var field = fields.First(x => x.Name == member.Member);
+                if (member.Role == ArgumentRole.Map)
+                {
+                    var shaped = ConfiguredMapContainer.Marks(field)!;
+                    if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
+                    if (Bindable(member.Slot, field.Type, member.Name, null, container)
+                        is not { } mapped) return null;
+                    parts.Add(McpEnvelopeSchema.Unwrap(field.Type).Target.OriginalDefinition.ToDisplayString() == McpEnvelopeSchema.ConfiguredFieldMapType
+                        ? new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { (CsExpression)Cs.Id(mapped) }))
+                        {
+                            Type = Gen.TypeOf(McpEnvelopeSchema.ConfiguredFieldMapType + "?"),
+                        }
+                        : Cs.Id(mapped));
+                    continue;
+                }
+
+                if (MemberProse(spc, where, p.Name, shape, field, called) is not { } read) return null;
+                if (member.Demand == ArgumentDemand.List)
+                    lists.Add((member.Name, aliases.TryGetValue(member.Slot, out var spelt) ? spelt[0] : member.Name));
+                Binder? forced = SetElement(Unwrapped(field.Type)) is { SpecialType: SpecialType.System_String }
+                    ? new Binder("TryStrSet", "array", true, true, BareString: true,
+                        Trailing: [Cs.Literal(member.Demand != ArgumentDemand.None)])
+                    : null;
+
+                var stated = ValidationSchemaKeywords.Render([.. member.Rules], PublishExisting, ArgumentSchemaVersion);
+                if (Bindable(member.Slot, field.Type, member.Name, read.Hint, forced, stated)
+                    is not { } part) return null;
+                parts.Add(Passed(field.Type, part));
+            }
+            var marked = MarkedSent(held, fields, aliases);
+            callArgs.Add(ValidatedBody(
+                notes, c, p, tool, shape, callArgs.Count,
+                Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,
+                new ShapeArguments(Renamed(aliases, p.Name, fields), p.Ordinal, lists, marked)));
+            demandedLists.UnionWith(lists.Select(x => x.Argument));
+            demandedLists.UnionWith(marked.Where(x => x.Names.Length == 1).Select(x => x.Names[0]));
         }
 
         foreach (var slot in malformed.Keys.Except(malformedUsed)
