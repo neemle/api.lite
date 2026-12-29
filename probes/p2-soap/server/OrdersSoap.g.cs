@@ -1,5 +1,7 @@
 // APIL-226: what the generator would write for two actions of one controller: the decoder of each request element, the
 // call and the encoder of each response element. Values are read with XmlConvert, names are matched one by one.
+#nullable enable
+
 using System.Xml;
 
 namespace Probe;

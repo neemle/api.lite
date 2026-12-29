@@ -1,5 +1,7 @@
 // APIL-226: the contract text as the generator would write it, a constant. {location} is filled from the request. Byte
 // for byte the Orders.wsdl of both client folders once filled in; the case "served-wsdl" compares them.
+#nullable enable
+
 namespace Probe;
 
 internal static class OrdersContract
