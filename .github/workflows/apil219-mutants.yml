@@ -12,39 +12,52 @@ permissions:
 
 jobs:
   review:
-    name: reviewer test, first run isolated
+    name: reviewer tests, first runs isolated
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+      FOLDER: tests/Neemle.ApiLite.UnitTests/Gates/Review
+      KEEP: '^ +Passed |^  Failed |Total tests|Passed:|Failed:'
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: before, ref: 9e2d8cda60a958eb5a805ae1fd8a99b6cb3850ad }
+        with: { persist-credentials: false, path: one, ref: 9e2d8cda60a958eb5a805ae1fd8a99b6cb3850ad }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: after, ref: 722ffe030a4d6e5d53e3c1814ace39146b99542a }
-      - name: Build both trees, with the network
+        with: { persist-credentials: false, path: two, ref: 722ffe030a4d6e5d53e3c1814ace39146b99542a }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: after, ref: d44e32ad488929cfd887a252729eec681f6f8163 }
+      - name: Build the three trees, with the network
         run: |
-          mkdir -p before/tests/Neemle.ApiLite.UnitTests/Gates/Review
-          cp after/tests/Neemle.ApiLite.UnitTests/Gates/Review/Apil219ChainLookupTests.cs before/tests/Neemle.ApiLite.UnitTests/Gates/Review/
-          for t in before after; do
+          mkdir -p one/$FOLDER two/$FOLDER
+          cp after/$FOLDER/Apil219ChainLookupTests.cs one/$FOLDER/
+          cp after/$FOLDER/Apil219ResolvedAuditTests.cs after/$FOLDER/Apil219RemainingLookupTests.cs two/$FOLDER/
+          for t in one two after; do
             bash kit/qa/test.sh $t "dotnet build $UNIT -c Release" 2>&1 | grep -E 'error [A-Z]+[0-9]+|Build succeeded' | cut -c 1-300
           done
-      - name: The test on the code before the fix, no network (must fail)
+      - name: Round one on the code it was written for, no network (2 fail)
         if: always()
         run: |
-          bash kit/qa/isolated.sh before "dotnet test $UNIT -c Release --no-build --filter FullyQualifiedName~Apil219ChainLookup --logger 'console;verbosity=normal'" > before.log 2>&1 && status=0 || status=$?
-          grep -E '^ +Passed |^  Failed |Total tests|Passed:|Failed:' before.log | cut -c 1-300
-          echo "ISOLATED before-the-fix exit=$status failed=$(grep -cE '^  Failed ' before.log)"
-          test "$(grep -cE '^  Failed ' before.log)" -eq 2
-      - name: The test on the fixed code, no network (must pass)
+          bash kit/qa/isolated.sh one "dotnet test $UNIT -c Release --no-build --filter FullyQualifiedName~Apil219ChainLookup --logger 'console;verbosity=normal'" > one.log 2>&1 || true
+          grep -E "$KEEP" one.log | cut -c 1-300
+          echo "ISOLATED round-1 before passed=$(grep -cE '^ +Passed ' one.log) failed=$(grep -cE '^  Failed ' one.log)"
+          test "$(grep -cE '^  Failed ' one.log)" -eq 2
+      - name: Round two on the code it was written for, no network (the lookup test fails, the security test passes)
         if: always()
         run: |
-          bash kit/qa/isolated.sh after "dotnet test $UNIT -c Release --no-build --filter FullyQualifiedName~Apil219ChainLookup --logger 'console;verbosity=normal'" > after.log 2>&1 && status=0 || status=$?
-          grep -E '^ +Passed |^  Failed |Total tests|Passed:|Failed:' after.log | cut -c 1-300
-          echo "ISOLATED after-the-fix exit=$status passed=$(grep -cE '^ +Passed ' after.log)"
-          test "$status" -eq 0 && test "$(grep -cE '^ +Passed ' after.log)" -eq 2
+          bash kit/qa/isolated.sh two "dotnet test $UNIT -c Release --no-build --filter 'FullyQualifiedName~Apil219RemainingLookup|FullyQualifiedName~Apil219ResolvedAudit' --logger 'console;verbosity=normal'" > two.log 2>&1 || true
+          grep -E "$KEEP" two.log | cut -c 1-300
+          grep -A4 -E '^  Failed ' two.log | head -20 | cut -c 1-300
+          echo "ISOLATED round-2 before passed=$(grep -cE '^ +Passed ' two.log) failed=$(grep -cE '^  Failed ' two.log)"
+          test "$(grep -cE '^ +Passed .*Apil219ResolvedAudit' two.log)" -eq 1 && test "$(grep -cE '^  Failed .*Apil219RemainingLookup' two.log)" -eq 1
+      - name: Every reviewer test on the fixed code, no network (all pass)
+        if: always()
+        run: |
+          bash kit/qa/isolated.sh after "dotnet test $UNIT -c Release --no-build --filter FullyQualifiedName~Apil219 --logger 'console;verbosity=normal'" > after.log 2>&1 && status=0 || status=$?
+          grep -E "$KEEP" after.log | cut -c 1-300
+          echo "ISOLATED after exit=$status passed=$(grep -cE '^ +Passed ' after.log) failed=$(grep -cE '^  Failed ' after.log)"
+          test "$status" -eq 0 && test "$(grep -cE '^ +Passed ' after.log)" -eq 4
 
   mutants:
     name: control and mutants
@@ -54,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: mut, ref: 722ffe030a4d6e5d53e3c1814ace39146b99542a }
+        with: { persist-credentials: false, path: mut, ref: d44e32ad488929cfd887a252729eec681f6f8163 }
       - name: Control, no mutant (must be green)
         run: bash kit/qa/mutant.sh mut control
       - name: M1a a masked refusal becomes a plain one (must be red)
@@ -78,6 +91,9 @@ jobs:
       - name: M5 the MCP writer builds its own permission call (must be red)
         if: always()
         run: bash kit/qa/mutant.sh mut m5-own-permission-call
+      - name: M6 a handed-on method name written into a call (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m6-question-name-into-call
 
   differential:
     name: generator output before and after
@@ -100,7 +116,9 @@ jobs:
         run: |
           rm -rf base/src/Neemle.ApiLite.Generator
           cp -R orig/src/Neemle.ApiLite.Generator base/src/
-          for t in head base mut; do rm $t/tests/Neemle.ApiLite.UnitTests/Gates/HostMemberNamesTests.cs; done
+          for t in head base mut; do
+            rm $t/tests/Neemle.ApiLite.UnitTests/Gates/HostMemberNamesTests.cs $t/tests/Neemle.ApiLite.UnitTests/Gates/Review/*Lookup*.cs
+          done
           diff -r orig/src base/src && echo "base src = 596290fe"
           diff -rq base/src head/src || true
           diff -rq base/tests head/tests && echo "base tests = head tests"

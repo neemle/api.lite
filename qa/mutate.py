@@ -23,8 +23,8 @@ MUTANTS = {
         "            if (!asks[n].Use.Resolved) yield return RootCheck(permission, row, input, asks, n);"),
     # AC5: the permission question is dropped for the Unscoped class.
     "m3b-no-permission-unscoped": ("McpToolGenerator.Permission.cs",
-        "        if (plain is not null) yield return plain(permission);",
-        "        if (plain is not null && plan.Uses.Count > 0) yield return plain(permission);"),
+        "        if (plain is not null) yield return plain;",
+        "        if (plain is not null && plan.Uses.Count > 0) yield return plain;"),
     # AC5: the denial audit is lost on MCP only.
     "m4-no-denial-audit": ("McpToolGenerator.Permission.cs",
         "GateQuestions.Denied(hook, row, source, Forbidding())",
@@ -36,6 +36,11 @@ MUTANTS = {
         "                ? Cs.Await(ServiceOf(ask.Root.Service).Member(own).Call(\n"
         "                    Cs.Id(\"__uid\"), Plain(ModelHooks.Kind(ask.Root.IdType), ask.Value), Cs.Literal(permission)))\n"
         "                : GateQuestions.PermissionQuestion(hook, permission, source)),"),
+    # AC4: the name a listed read hands on is written into a call; the output is the same.
+    "m6-question-name-into-call": ("McpToolGenerator.Access.cs",
+        "var (method, argument) = Question(input.Security, input.Declarations, use.Model);",
+        "var (method, argument) = Question(input.Security, input.Declarations, use.Model);\n"
+        "        _ = method is null ? null : Cs.Id(\"x\").Member(method);"),
 }
 
 tree, name = sys.argv[1], sys.argv[2]
