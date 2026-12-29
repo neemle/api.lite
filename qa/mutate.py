@@ -28,6 +28,21 @@ MUTANTS = {
     # The same for a set of strings.
     "m7-set-role-lost": ("ArgumentPlan.cs",
         "? ArgumentRole.Scalar : ArgumentRole.Set;", "? ArgumentRole.Scalar : ArgumentRole.Scalar;"),
+    # AC1: a member of the plan named for a tool option.
+    "m8-option-named-member": ("ArgumentPlan.cs",
+        "internal sealed record ArgumentPlan(EquatableArray<ArgumentPlan.Entry> Entries)\n{\n",
+        "internal sealed record ArgumentPlan(EquatableArray<ArgumentPlan.Entry> Entries)\n{\n"
+        "    internal string? PublishedRefusals => null;\n\n"),
+    # AC4: the plan's refusal reported before the arguments are written.
+    "m9-plan-refusal-first": ("McpToolGenerator.cs",
+        "        foreach (var held in PlanOf(action, c).Entries.GroupBy(x => x.Ordinal))\n",
+        "        var planned = PlanOf(action, c).Entries;\n"
+        "        if (planned.FirstOrDefault(x => x.Refusal is not null)?.Refusal is { } early)\n"
+        "        {\n"
+        "            Refuse(spc, where, early);\n"
+        "            return null;\n"
+        "        }\n"
+        "        foreach (var held in planned.GroupBy(x => x.Ordinal))\n"),
 }
 
 tree, name = sys.argv[1], sys.argv[2]

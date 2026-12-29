@@ -43,6 +43,12 @@ jobs:
       - name: M7 the role of a set lost (must be red)
         if: always()
         run: bash kit/qa/mutant.sh mut m7-set-role-lost
+      - name: M8 a plan member named for a tool option (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m8-option-named-member
+      - name: M9 the plan's refusal reported first (must be red)
+        if: always()
+        run: bash kit/qa/mutant.sh mut m9-plan-refusal-first
 
   differential:
     name: generator output before and after
