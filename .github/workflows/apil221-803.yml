@@ -1,0 +1,31 @@
+name: apil221-803
+
+# THROWAWAY (APIL-221), never merged: the first run of the section 803 reviewer tests, with no network and no secret.
+# The tree is restored and built without them first; then they are copied in and run in a container with no network.
+on:
+  push:
+    branches:
+      - mutant/apil-221-803-isolated
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: reviewer tests, no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: tree }
+      - name: Restore and build without the reviewer tests
+        run: bash tree/qa/test.sh tree "dotnet build $UNIT -c Release" 2>&1 | tail -5
+      - name: Run the reviewer tests with no network
+        run: |
+          cp tree/qa/reviewer/*.cs tree/tests/Neemle.ApiLite.UnitTests/ArgumentPlans/
+          filter='FullyQualifiedName~PlannedShapeWorkTests|FullyQualifiedName~PlannedShapeCompatibilityTests'
+          bash tree/qa/isolated.sh tree "dotnet test $UNIT -c Release --no-restore \
+            --logger 'console;verbosity=normal' --filter '$filter'" 2>&1 \
+            | grep -E 'error [A-Z]+[0-9]+|^  Failed |^  Passed |Assert|Expected|Actual|Collection|^Total|^ +(Passed|Failed):'
