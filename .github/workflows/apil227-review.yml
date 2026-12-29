@@ -1,0 +1,25 @@
+# APIL-227: temporary, the first run of the section 803 review test of round 2, isolated (no network, the tree
+# read-only); removed before review, the test then runs in stage unit.
+name: apil227-review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: review test, no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Take the image before the isolated step
+        run: docker pull --quiet mcr.microsoft.com/dotnet/sdk:10.0
+      - name: Run the review test with no network
+        run: |
+          docker run --rm --network none --user 1000:1000 -v "$PWD:/src:ro" \
+            mcr.microsoft.com/dotnet/sdk:10.0 bash /src/tests/shell/apil227-linking-argument.sh
