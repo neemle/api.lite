@@ -4,8 +4,10 @@
 #
 # Adding a probe is adding one folder probes/<name>/ (lower case, digits and dashes) with
 #   server/Server.csproj  a web project that needs nothing outside server/. probes/server.Dockerfile publishes it as a
-#                         static musl NativeAOT binary; it listens on 8080 unless its own code says otherwise
-#   client/Dockerfile     an image, built from its own folder, that calls the host named by SERVER_HOST, prints
+#                         static musl NativeAOT binary; it listens on 8080 unless its own code says otherwise.
+#                         It counts as started only once its log says "Now listening on" (category
+#                         Microsoft.Hosting.Lifetime, level Information): do not filter that line out
+#   client/Dockerfile    an image, built from its own folder, that calls the host named by SERVER_HOST, prints
 #                         "PASS <case>" or "FAIL <case>" for each case and exits 0 only when every case passed.
 #                         A second client is a folder client-<something>/ beside it
 #   pass.txt              the cases that must pass, one "<client folder> <case>" per line; # starts a comment line
@@ -88,7 +90,7 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 docker logs "$server" 2>&1
-[ -n "$started" ] || die "the server did not start"
+[ -n "$started" ] || die 'the server did not start: no "Now listening on" line in its log, shown above'
 
 failed=0
 for client in "${clients[@]}"; do
