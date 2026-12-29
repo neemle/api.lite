@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package probe.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "GrpcProbe.V1";
+
+service Probe {
+  rpc Echo(Sample) returns (Sample);
+  rpc Refuse(RefuseRequest) returns (Sample);
+  rpc Wait(WaitRequest) returns (WaitReply);
+  rpc Outcome(OutcomeRequest) returns (OutcomeReply);
+  rpc Contract(ContractRequest) returns (ContractReply);
+}
+
+message Sample {
+  string name = 1;
+  int32 count = 2;
+  int64 total = 3;
+  bool active = 4;
+  double ratio = 5;
+  repeated string tags = 6;
+  repeated int32 numbers = 7;
+  Inner inner = 8;
+  google.protobuf.Timestamp at = 9;
+  optional int32 limit = 10;
+}
+
+message Inner {
+  string note = 1;
+}
+
+message RefuseRequest {}
+
+message WaitRequest {
+  string key = 1;
+  int32 delay_ms = 2;
+}
+
+message WaitReply {}
+
+message OutcomeRequest {
+  string key = 1;
+}
+
+message OutcomeReply {
+  string state = 1;
+}
+
+message ContractRequest {}
+
+message ContractReply {
+  string proto = 1;
+}

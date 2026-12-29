@@ -1,0 +1,32 @@
+# <client folder> <case>
+# AC2, AC3: a unary answer, the same from both clients
+client echo
+client http1-refused
+client content-type
+client-python echo
+# AC4: a refusal as status and message in trailers
+client refusal
+client refusal-trailers
+client-python refusal
+# AC5: deadline and cancel fire the server's token
+client deadline
+client deadline-server
+client cancel
+client-python deadline
+client-python cancel
+# AC6: repeated field, cut message, length above the limit
+client repeated-field
+client cut-field
+client cut-frame
+client over-limit
+client over-limit-prefix
+client-python repeated-field
+client-python cut-field
+client-python over-limit
+# AC7: both clients generated from the served contract
+client contract
+client-python contract
+# D4 and UC-054: the service's own fallback; unknown fields are skipped
+client unknown-method
+client unknown-field
+client-python unknown-method
