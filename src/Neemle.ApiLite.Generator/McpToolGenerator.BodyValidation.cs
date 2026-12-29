@@ -21,11 +21,12 @@ public sealed partial class McpToolGenerator
     // rules' errors, with or without a validator.
     private CsExpression ValidatedBody(
         List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
-        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, ShapeArguments extras)
+        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, ShapeArguments extras,
+        bool validated)
     {
         var listing = ValidationOptions.From(B).ListErrors;
         var ruled = ValidationGenerator.HasRules(shape, B.IgnoreNames);
-        var called = ruled && CallsValidator(shape, compilation);
+        var called = ruled && validated;
         if (ruled && !called) ReportUnchecked(notes, compilation, parameter, tool, shape);
         if (listing && (called || extras.Lists.Count + extras.Marked.Count > 0))
             return CallCollector(index, built, checks, extras, called);

@@ -1008,7 +1008,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             callArgs.Add(ValidatedBody(
                 notes, c, p, tool, shape, callArgs.Count,
                 Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,
-                new ShapeArguments(Renamed(aliases, p.Name, fields), p.Ordinal, lists, marked)));
+                new ShapeArguments(Renamed(aliases, p.Name, fields), p.Ordinal, lists, marked), called));
             demandedLists.UnionWith(lists.Select(x => x.Argument));
             demandedLists.UnionWith(marked.Where(x => x.Names.Length == 1).Select(x => x.Names[0]));
         }
