@@ -64,7 +64,7 @@ public sealed partial class McpToolGenerator
             arguments.Add(value);
         }
 
-        return Cs.Statement(Cs.Await(ServiceOf(audit.Service).Member(audit.Method).Call(arguments.ToArray())));
+        return Cs.Statement(Cs.Await(GateQuestions.Written(audit, ServiceOf, arguments.ToArray())));
     }
 
     private static CsExpression? ModelId(

@@ -27,7 +27,7 @@ public sealed partial class McpToolGenerator
     private CsStatement? FactsLocal(SecurityInputs input)
     {
         if (input.Declarations.Facts?.Type is not { } type) return null;
-        return Cs.Var("__facts", Gen.TypeRef(ModelHooks.Plain(type)).Member("Of").Call(Cs.Id("__http")));
+        return Cs.Var("__facts", GateQuestions.FactsOf(Gen.TypeRef(ModelHooks.Plain(type)), Cs.Id("__http")));
     }
 
     private static List<FactsCandidate> FactsCandidates(SecurityInputs input)
@@ -43,14 +43,14 @@ public sealed partial class McpToolGenerator
     {
         if (input.Declarations.Facts is null) return [];
         var chain = ChainOf(input.Declarations, use.Model);
-        return [.. input.Declarations.Models.Select(model => Cs.Statement(Cs.Assign(
-            Cs.Id("__facts").Member(DeclaredTypes.Pascal(model.Token)), FactOf(use, chain, model))))];
+        return [.. input.Declarations.Models.Select(
+            model => GateQuestions.Stamp(Cs.Id("__facts"), model, FactOf(use, chain, model)))];
     }
 
     private static CsExpression FactOf(
         DeclaredUse use, ImmutableArray<ModelDeclaration> chain, ModelDeclaration model)
     {
-        var step = chain.ToList().FindIndex(m => m.Token == model.Token);
+        var step = StepOf(chain, model);
         return step switch
         {
             < 0 => Cs.Literal(null),

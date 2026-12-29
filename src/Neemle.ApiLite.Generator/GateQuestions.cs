@@ -45,14 +45,16 @@ internal static class GateQuestions
             : refusal();
 
     internal static CsExpression Audit(AuditDeclaration audit, Denial denial, ModelHookPlan? plan, GateSource source) =>
-        source.Service(audit.Service).Member(audit.Method).Call(audit.Parameters.Select(p => p.Kind switch
-        {
-            AuditParameterKind.Actor => source.Caller.Actor,
-            AuditParameterKind.EntityType => denial.EntityType,
-            AuditParameterKind.EntityId => denial.EntityId,
-            AuditParameterKind.Attempted => denial.Attempted,
-            _ => ModelId(plan, p, source),
-        }).ToArray());
+        Row(audit, denial, source.Caller.Actor, source.Service, p => ModelId(plan, p, source));
+
+    // A refusal decided with no model asked: the row names no model id.
+    internal static CsExpression Refused(
+        AuditDeclaration audit, Denial denial, CsExpression actor, Func<string, CsExpression> service) =>
+        Row(audit, denial, actor, service, CsEmit.Unnamed);
+
+    internal static CsExpression Written(
+        WriteAuditDeclaration audit, Func<string, CsExpression> service, CsExpression[] arguments) =>
+        service(audit.Service).Member(audit.Method).Call(arguments);
 
     internal static CsExpression Authorizer(Func<string, CsExpression> service) => service(AuthorizerType);
 
@@ -64,6 +66,18 @@ internal static class GateQuestions
 
     internal static CsStatement Stamp(CsExpression facts, ModelDeclaration model, CsExpression id) =>
         Cs.Statement(Cs.Assign(Stamped(facts, model), id));
+
+    private static CsExpression Row(
+        AuditDeclaration audit, Denial denial, CsExpression actor, Func<string, CsExpression> service,
+        Func<AuditParameter, CsExpression> model) =>
+        service(audit.Service).Member(audit.Method).Call(audit.Parameters.Select(p => p.Kind switch
+        {
+            AuditParameterKind.Actor => actor,
+            AuditParameterKind.EntityType => denial.EntityType,
+            AuditParameterKind.EntityId => denial.EntityId,
+            AuditParameterKind.Attempted => denial.Attempted,
+            _ => model(p),
+        }).ToArray());
 
     private static IEnumerable<CsStatement> Hop(ModelHookPlan plan, int step, GateSource source, Refusal refusal)
     {
