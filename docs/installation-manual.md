@@ -214,8 +214,10 @@ What of this package makes such a call:
 
 - MCP events (`McpOptions.Events`): the built-in event source (its random key and event ids, and the HMAC of every
   cursor), so publishing an event, `events/poll` and `events/stream`;
-- webhook delivery: the subscription id (SHA-256), the signature of every message (HMAC-SHA256), random ids and
-  challenges, and the HTTPS of the default client.
+- `events/unsubscribe` with MCP events on: the subscription id (SHA-256) it computes for an authenticated caller, also
+  in an application that delivers by poll only;
+- webhook delivery: the subscription id of `events/subscribe`, the signature of every message (HMAC-SHA256), random ids
+  and challenges, and the HTTPS of the default client.
 
 The calls are `RandomNumberGenerator.Fill`, `SHA256.HashData`, `HMACSHA256.HashData`, `IncrementalHash` with HMAC and
 the TLS of `SocketsHttpHandler`; `CryptographicOperations.FixedTimeEquals` and `ZeroMemory` and `Guid.NewGuid` need no
@@ -225,8 +227,12 @@ calls `AddAuthentication` (as one with an `AspNetAuthenticationProvider` does) e
 Link OpenSSL into the executable:
 
 ```
-dotnet publish -c Release -r linux-musl-x64 -p:PublishAot=true -p:StaticExecutable=true -p:StaticOpenSslLinking=true
+dotnet publish -c Release -r linux-musl-x64 -p:PublishAot=true -p:StaticExecutable=true -p:StaticOpenSslLinking=true \
+  -p:InvariantGlobalization=true
 ```
+
+The demo publishes with `InvariantGlobalization=true` too: its executable has no ICU, and every culture is the invariant
+one.
 
 The build machine needs `cmake` and the OpenSSL headers and static libraries, on Alpine
 `apk add cmake openssl-dev openssl-libs-static`. The executable then holds that OpenSSL: an OpenSSL fix reaches it only
