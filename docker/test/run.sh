@@ -258,6 +258,9 @@ run_stage() {
       shell_test apil189-sast-gates 1000:1000
       shell_test apil189-dast-gates 1000:1000
       shell_test apil189-leak-gates 1000:1000
+      shell_test apil227-misplaced-linking 1000:1000
+      shell_test apil227-expect-delay 1000:1000
+      shell_test apil227-linking-argument 1000:1000
       ;;
   esac
   in_container run "$stage"

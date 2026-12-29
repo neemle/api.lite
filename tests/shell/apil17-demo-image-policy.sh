@@ -68,6 +68,16 @@ grep -qF -- 'PublishAot=false' <<<"$build" && fail "the build stage publishes wi
 grep -qF -- '-p:StaticExecutable=true' <<<"$build" || fail "the build stage does not publish with -p:StaticExecutable=true"
 grep -qF -- '-p:InvariantGlobalization=true' <<<"$build" \
   || fail "the build stage does not publish with -p:InvariantGlobalization=true"
+# A static musl executable cannot load libssl at run time: OpenSSL is linked in, or the demo ends at its first hash
+# (APIL-227; tests/AotOpenSslProbe runs the image).
+# The property is read on the publish itself: on the pack, or on any other command of the stage, it links nothing.
+publish="$(grep -oE 'dotnet publish [^&;|]*' <<<"$build")"
+grep -qE -- '(^|[[:space:]])-p:StaticOpenSslLinking=true([[:space:]]|$)' <<<"$publish" \
+  || fail "the build stage does not publish with -p:StaticOpenSslLinking=true"
+for package in cmake openssl-dev openssl-libs-static; do
+  grep -qE "^RUN apk add ([^&;|]* )?$package( |\$)" <<<"$build" \
+    || fail "the build stage does not add $package, which -p:StaticOpenSslLinking=true needs"
+done
 # The demo has a Directory.Build.props of its own that does not import the repository's (the demo guard keeps the demo
 # apart), so the repository's TreatWarningsAsErrors does not reach it: the publish itself fails on any warning (a trim,
 # AOT or linker warning of the NativeAOT publish), except the NuGet audit warnings the repository's file also exempts.
@@ -193,6 +203,15 @@ $out"
   mutant 'no WarningsNotAsErrors' demo 'does not exempt NU1901' 's/ -p:WarningsNotAsErrors=[^ ]*//'
   mutant 'NU1903 not exempt' demo 'does not exempt NU1903' 's/NU1903%3B//'
   mutant 'no InvariantGlobalization' demo 'InvariantGlobalization=true' 's/ -p:InvariantGlobalization=true//'
+  mutant 'no StaticOpenSslLinking' demo 'StaticOpenSslLinking=true' 's/ -p:StaticOpenSslLinking=true//'
+  mutant 'StaticOpenSslLinking=false' demo 'StaticOpenSslLinking=true' 's/StaticOpenSslLinking=true/StaticOpenSslLinking=false/'
+  mutant 'StaticOpenSslLinking on the pack alone' demo 'StaticOpenSslLinking=true' \
+    -e 's/ -p:StaticOpenSslLinking=true//g' -e '/^RUN dotnet pack /s/ -m:1/ -p:StaticOpenSslLinking=true -m:1/'
+  mutant 'StaticOpenSslLinking inside another property' demo 'StaticOpenSslLinking=true' \
+    's/ -p:StaticOpenSslLinking=true/ -p:BuildNotes=-p:StaticOpenSslLinking=true/'
+  mutant 'no cmake' demo 'does not add cmake' '/^RUN apk/s/ cmake//'
+  mutant 'no openssl headers' demo 'does not add openssl-dev' '/^RUN apk/s/ openssl-dev//'
+  mutant 'no static openssl libraries' demo 'does not add openssl-libs-static' '/^RUN apk/s/ openssl-libs-static//'
   mutant 'no musl x64 runtime identifier' demo 'linux-musl-x64' 's/rid=linux-musl-x64/rid=linux-x64/'
   mutant 'no musl arm64 runtime identifier' demo 'linux-musl-x64' 's/rid=linux-musl-arm64/rid=linux-arm64/'
   mutant 'publish ignores the runtime identifier' demo 'linux-musl-x64' 's/-r "\$rid"/-r linux-x64/'

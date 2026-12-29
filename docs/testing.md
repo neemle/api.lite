@@ -264,7 +264,8 @@ call and a security case.
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
 `dast-evidence` whatever the verdict. Each of these stage jobs runs `docker/test/run.sh <stage>` on an `ubuntu-latest`
 runner, and `curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the
-two scripts of `tests/AotPatternProbe`), which use docker only: no stage job installs a .NET SDK or runs a `dotnet`
+two scripts of `tests/AotPatternProbe`) and one of what needs OpenSSL (`tests/AotOpenSslProbe/run.sh`), which use docker
+only: no stage job installs a .NET SDK or runs a `dotnet`
 command on the runner. A stage job `needs` the one before it, so the first failing stage stops the run and the later
 stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
@@ -719,6 +720,10 @@ container of the same image with no network and the repository mounted read-only
   digits or capitals is refused; in CI the hash command is never asked.
 - `apil189-sast-gates.sh`, `apil189-dast-gates.sh` and `apil189-leak-gates.sh`, as container user 1000:1000: the gates of
   the security stages against canned input, and each stage's plumbing against fakes (see [Security stages](#security-stages)).
+- `apil227-misplaced-linking.sh`, `apil227-linking-argument.sh` and `apil227-expect-delay.sh`, as container user
+  1000:1000: the demo image policy refuses `StaticOpenSslLinking` set on the pack and not on the publish, and its text
+  inside another property; `expect` of `tests/AotOpenSslProbe/run.sh` does not wait after an answer that holds what it
+  expects.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.

@@ -92,7 +92,8 @@ jobs:
 
   # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo. Then two NativeAOT probes of
   # the validation rules, which use the same Dockerfile and docker only: the demo image built with a consumer's rules
-  # (APIL-134 AC 3(ii)) and the [Pattern] probe (APIL-151).
+  # (APIL-134 AC 3(ii)) and the [Pattern] probe (APIL-151). A third probe, of the same kind, calls what needs OpenSSL in
+  # the static image (APIL-227).
   curl-prod:
     name: 6 curl-prod
     needs: curl-dev
@@ -109,6 +110,8 @@ jobs:
           work="$(mktemp -d)"
           bash tests/AotPatternProbe/publish.sh "$work" apilite-aot-pattern:local
           bash tests/AotPatternProbe/smoke.sh apilite-aot-pattern:local
+      - name: OpenSSL in the static image, NativeAOT
+        run: bash tests/AotOpenSslProbe/run.sh
 
   # Stage 7: the same suite against the root docker-compose.yml stack.
   prod:

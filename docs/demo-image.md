@@ -45,15 +45,22 @@ runs against both, so the behaviour is known to be equal in either form (see [Wh
 
 - **Two stages.** The build stage is `mcr.microsoft.com/dotnet/sdk:10.0-alpine` (the test image's SDK tag plus
   `-alpine`: the musl toolchain NativeAOT needs for a static executable is on Alpine). It adds `clang`, `build-base`,
-  `zlib-dev` and `zlib-static` with `apk`, packs `Neemle.ApiLite` into `artifacts/` as stage 2 of `docker/test/run.sh`
-  does, and publishes the demo. The final stage is `FROM scratch`: the empty image, which §601.4 prefers to any
-  distroless one.
+  `cmake`, `zlib-dev`, `zlib-static`, `openssl-dev` and `openssl-libs-static` with `apk`, packs `Neemle.ApiLite` into
+  `artifacts/` as stage 2 of `docker/test/run.sh` does, and publishes the demo. The final stage is `FROM scratch`: the
+  empty image, which §601.4 prefers to any distroless one.
 - **The publish.** `dotnet publish demo/ApiLiteDemo.csproj -c Release -r <rid> -p:PublishAot=true
-  -p:StaticExecutable=true -p:InvariantGlobalization=true`. The runtime identifier is chosen from the machine that
+  -p:StaticExecutable=true -p:StaticOpenSslLinking=true -p:InvariantGlobalization=true`. The runtime identifier is chosen from the machine that
   builds: `linux-musl-x64` on x86-64 (the production image, and the CI runner), `linux-musl-arm64` on an arm64 Docker
   host. The arm64 branch exists only so that the same Dockerfile builds on an Apple Silicon machine, where NativeAOT
   cannot cross-compile under amd64 emulation; the musl-x64 build is proven by the CI run of stages 6 and 7 only, and no
   claim is made about arm64 beyond the evidence of APIL-161 and APIL-202 (one build, run on arm64).
+- **OpenSSL inside the executable.** `StaticOpenSslLinking` links the build stage's OpenSSL into the binary (why:
+  [installation manual](installation-manual.md#nativeaot-on-linux-openssl)). A plain rebuild reuses the cached `apk add`
+  layer and its old libraries; take an OpenSSL fix with
+  `docker build --pull --no-cache -f docker/demo/Dockerfile -t apilite-demo:local .`, or
+  `docker compose build --pull --no-cache`. CI job `6 curl-prod` logs the version and licence of the OpenSSL packages of
+  its build (`tests/AotOpenSslProbe`). The image holds no CA certificate bundle: the demo delivers events by poll
+  only and makes no HTTPS call. An application that does needs a bundle in its final stage.
 - **Static, and checked.** The next `RUN` fails the build when the executable has a program interpreter (`PT_INTERP`) or
   a needed library (`DT_NEEDED`), read with `readelf`. A dynamic binary therefore never reaches the image.
 - **One file.** The final stage copies `/out/ApiLiteDemo` to `/app/ApiLiteDemo` and nothing else: the `.dbg` symbols
@@ -102,9 +109,10 @@ within 10.0, so a rebuild takes the latest patch of the SDK, and with it the Nat
 **Deviation from the rulebook.** Floating major tags without a digest are the owner's decision ("Моє правило
 головніше, так і лишити"), a deviation from §601.4 (images pinned to a specific minor/patch) and
 from §804.1 (committed integrity evidence for an image). It is recorded on APIL-17 and APIL-21
-and is not asked again. The `apk add` of `clang`, `build-base`, `zlib-dev` and `zlib-static` in the build stage names
-no package version either: the same decision applied to packages (APIL-202), and the packages are in the build stage
-only, so nothing of them reaches the image except what the linker put into the one executable.
+and is not asked again. The `apk add` of `clang`, `build-base`, `cmake`, `zlib-dev`, `zlib-static`, `openssl-dev` and
+`openssl-libs-static` in the build stage names no package version either: the same decision applied to packages
+(APIL-202), and the packages are in the build stage only, so nothing of them reaches the image except what the linker put
+into the one executable (zlib and OpenSSL code among it).
 
 - The SDK tag of the build stage is the tag `docker/test/Dockerfile` names, plus `-alpine`.
   `tests/shell/apil17-demo-image-policy.sh` (run by stage `unit`) fails when it is not, and when any `FROM` but the
@@ -119,7 +127,8 @@ only, so nothing of them reaches the image except what the linker put into the o
 - `tests/shell/apil17-demo-image-policy.sh`, in stage `unit`, reads the files and requires: a multi-stage
   Dockerfile, every `FROM` (this one and the test image's) a major-version tag with no patch number and no digest
   except the final `FROM scratch`, the build stage's SDK equal to the test image's plus `-alpine`, a publish with
-  `-p:PublishAot=true`, `-p:StaticExecutable=true`, `-p:InvariantGlobalization=true` and a `linux-musl-x64` (or
+  `-p:PublishAot=true`, `-p:StaticExecutable=true`, `-p:StaticOpenSslLinking=true` with the `apk` packages it needs,
+  `-p:InvariantGlobalization=true` and a `linux-musl-x64` (or
   `linux-musl-arm64`) runtime identifier, the `readelf` check for `INTERP` and `NEEDED`, a final stage with no `RUN` and
   one `COPY` of `/out/ApiLiteDemo`, a numeric non-root `USER`, a `HEALTHCHECK` that is exactly `CMD ["./ApiLiteDemo",
   "--health"]`, an `ENTRYPOINT ["./ApiLiteDemo"]`, no `curl` or `wget`, a `.dockerignore` that excludes by default and
@@ -127,6 +136,9 @@ only, so nothing of them reaches the image except what the linker put into the o
   secret. It also refuses a table of mutants of the files (each one change: the chiseled or another final image, a `RUN` or a
   second `COPY` in the final stage, a dynamic or JIT publish, a missing `readelf` check, a wrong SDK tag, a wrong
   health check or entrypoint, a root user), each for the reason it names.
+- `tests/AotOpenSslProbe/run.sh` (CI job `6 curl-prod`) calls what needs OpenSSL in images built with this Dockerfile:
+  `events/poll`, `events/unsubscribe` and `--check` of the demo, one process per cryptography API, and a signed webhook
+  verification over HTTPS with and without a CA bundle.
 - Stage `curl-prod` (6) builds this Dockerfile and runs the stage-3 curl suite against the image, unchanged; stage
   `prod` (7) runs it against `docker compose up --build`. Both read the image's declared health test and run it, list
   the files of the container and fail on any but the binary, and log the image's id, platform, user, entrypoint, health

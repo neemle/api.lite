@@ -8,5 +8,8 @@ OpenAPI document and MCP tools, with no reflection at run time (NativeAOT-friend
   or into your application's output: `Neemle.CSharpComposer` (the generator writes C# through it) and
   `Microsoft.CodeAnalysis.CSharp` (used by the pre-compile runner).
 - Pre-release (0.x): names and generated shapes may change between versions.
+- A static musl NativeAOT publish (`StaticExecutable=true`) needs `-p:StaticOpenSslLinking=true`, or the process ends at
+  the first MCP event or webhook call with "No usable version of libssl was found". See the installation manual,
+  "NativeAOT on Linux: OpenSSL".
 
 Source, documentation and the demo: https://github.com/neemle/api.lite

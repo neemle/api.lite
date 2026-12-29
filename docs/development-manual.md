@@ -223,8 +223,8 @@ one job that is not a stage, `quick build and pack`:
   job, so a failing `1 unit` skips it.
 
 Each stage job checks out the repository and runs that one command; `6 curl-prod` then runs two NativeAOT probes of the
-validation rules, `tests/AotValidationProbe` and `tests/AotPatternProbe`, with docker only. No stage job installs a .NET
-SDK or runs a `dotnet` command on the runner. Every stage runs in the test image, as it does on a developer's machine.
+validation rules, `tests/AotValidationProbe` and `tests/AotPatternProbe`, and one of what needs OpenSSL,
+`tests/AotOpenSslProbe`, with docker only. No stage job installs a .NET SDK or runs a `dotnet` command on the runner. Every stage runs in the test image, as it does on a developer's machine.
 
 The image tag depends on `CI`. When `CI` is exactly `true`, which GitHub Actions sets, `run.sh` names the test image
 `apilite-test:local`. Anywhere else the tag is made per worktree, so that worktrees do not share an image; see
