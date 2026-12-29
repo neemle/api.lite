@@ -1,0 +1,31 @@
+# <client folder> <case>. A "mutant-..." case passes when the check it names fails against a planted mutant.
+# First prediction: every case passes except revoked-refused-user-h2 and revoked-refused-user-h1, where the message
+# context inherits the handshake's User and a revoked credential is still answered.
+client fresh-items-and-scope-lib-h2
+client revoked-refused-lib-h2
+client accessor-lib-h2
+client response-write-lib-h2
+client close-fires-token-lib-h2
+client abort-fires-token-lib-h2
+client fresh-items-and-scope-lib-h1
+client revoked-refused-lib-h1
+client accessor-lib-h1
+client response-write-lib-h1
+client close-fires-token-lib-h1
+client abort-fires-token-lib-h1
+client revoked-refused-scheme-h2
+client revoked-refused-scheme-h1
+client revoked-refused-user-h2
+client revoked-refused-user-h1
+client mutant-shared-context-state
+client mutant-shared-context-revoked
+client mutant-shared-context-revoked-scheme
+client mutant-restored-accessor
+client mutant-static-accessor
+client mutant-uncleared-accessor
+client mutant-shared-response
+client mutant-unlinked-token
+# The tests of the section 803 review, round 1.
+client-response-disposal response-disposal
+# client-revoked-session revoked-session is HELD (rule 803.8): only a change of D6 passes it. Its exit code still
+# counts, so the run stays red with it, as with the two AC3 cases of the user host above.

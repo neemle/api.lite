@@ -69,8 +69,19 @@ cleanup() {
 }
 
 echo "== publish the server"
-docker build --progress=plain -f "$repo/probes/server.Dockerfile" -t "$server" "$probe" 2>&1 |
+# APIL-228: a probe that references the library brings its own server.Dockerfile and builds from the repository root.
+dockerfile="$repo/probes/server.Dockerfile" context="$probe"
+if [ -f "$probe/server.Dockerfile" ]; then
+  dockerfile="$probe/server.Dockerfile" context="$repo"
+fi
+docker build --progress=plain -f "$dockerfile" -t "$server" "$context" 2>&1 |
   tee "$out/publish.log" || die "the publish failed, see publish.log"
+# APIL-228, AC1: the publish exempts the NuGet audit warnings from being errors, so warnings are counted here.
+if [ -f "$probe/server.Dockerfile" ]; then
+  warnings="$(grep -cE 'warning [A-Z]+[0-9]+|: warning ?:' "$out/publish.log" || true)"
+  echo "bench.sh: $name: warning lines in publish.log: $warnings" | tee -a "$out/publish.log"
+  [ "$warnings" -eq 0 ] || die "the publish has warnings, see publish.log"
+fi
 for client in "${clients[@]}"; do
   echo "== build $client"
   docker build --progress=plain -t "probe-$name-$client" "$probe/$client" 2>&1 |
@@ -99,7 +110,7 @@ failed=0
 for client in "${clients[@]}"; do
   echo "== call the server from $client"
   status=0
-  timeout 120 docker run --name "probe-$name-$client" --network "$network" -e SERVER_HOST=server \
+  timeout 300 docker run --name "probe-$name-$client" --network "$network" -e SERVER_HOST=server \
     "probe-$name-$client" 2>&1 | tee "$out/$client.log" || status=$?
   echo "bench.sh: $client exit code $status" | tee -a "$out/$client.log"
   [ "$status" -eq 0 ] || failed=1

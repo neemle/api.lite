@@ -27,7 +27,8 @@ jobs:
         id: list
         shell: bash
         run: |
-          probes="$(find probes -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -R . | jq -sc .)"
+          # APIL-228: this branch runs only its own probe; the earlier ones ran on their own branches.
+          probes="$(find probes -mindepth 1 -maxdepth 1 -type d -name 'p3b-*' -printf '%f\n' | sort | jq -R . | jq -sc .)"
           echo "$probes"
           [ "$probes" != "[]" ]
           echo "probes=$probes" >> "$GITHUB_OUTPUT"

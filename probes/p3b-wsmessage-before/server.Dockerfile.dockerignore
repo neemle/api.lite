@@ -1,0 +1,9 @@
+# APIL-228 (probe, never merge): the build context of server.Dockerfile is the repository; only what it builds goes in.
+*
+!Directory.Build.props
+!global.json
+!nuget.config
+!src/
+!probes/p3b-wsmessage-before/server/
+**/bin/
+**/obj/
