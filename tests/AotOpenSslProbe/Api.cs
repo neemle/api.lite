@@ -1,6 +1,7 @@
-// APIL-227: one call of one API of System.Security.Cryptography per process, the ones the runtime of Neemle.ApiLite
-// makes (and Guid.NewGuid, which it uses beside them). run.sh publishes this file through docker/demo/Dockerfile and
-// runs each name in a container of its own, so an abort is that API's alone.
+// APIL-227: one use of one API per process: those of System.Security.Cryptography the runtime of Neemle.ApiLite calls,
+// Guid.NewGuid, which it calls beside them, and the start of an ASP.NET Core application that calls AddAuthentication,
+// as an application with an AspNetAuthenticationProvider does. run.sh publishes this file through
+// docker/demo/Dockerfile and runs each name in a container of its own, so an abort is that use's alone.
 
 using System.Security.Cryptography;
 
@@ -33,6 +34,17 @@ switch (name)
         break;
     case "guid":
         Guid.NewGuid();
+        break;
+    case "add-authentication":
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddAuthentication();
+        await using (var app = builder.Build())
+        {
+            await app.StartAsync();
+            await app.StopAsync();
+        }
+
         break;
     default:
         Console.Error.WriteLine("unknown API name");

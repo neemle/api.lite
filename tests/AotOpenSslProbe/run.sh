@@ -4,7 +4,7 @@
 # call into System.Security.Cryptography (all but the managed members) or at the first TLS connection. Three images are
 # built with that Dockerfile and every check runs in a container of its own:
 #   A  the demo as it is, the shipped image: the requests that hash or sign, and the demo's --check
-#   B  one call of one API per process (Api.cs standing where the demo stands)
+#   B  one use of one API per process (Api.cs standing where the demo stands)
 #   C  the demo with its event type also delivered by webhook (one edit of Program.cs): events/subscribe signs and
 #      posts over HTTPS to a receiver (Receiver.cs) that checks the signature; with and without a CA bundle
 # Every check runs, then the script fails if one did. CI runs it (job 6 curl-prod). It needs docker and curl.
@@ -134,7 +134,7 @@ else
 fi
 
 echo "--- B: one API per process"
-for api in random sha256 hmac hmac-incremental fixed-time zero-memory guid; do
+for api in random sha256 hmac hmac-incremental fixed-time zero-memory guid add-authentication; do
   status=0
   output="$(docker run --rm --no-healthcheck "$single" "$api" 2>&1)" || status=$?
   if [ "$status" -eq 0 ] && [[ $output == *"ok $api"* ]]; then

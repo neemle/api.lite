@@ -38,7 +38,7 @@ app.MapPost("/hook", async (HttpContext context) =>
     var bytes = body.ToArray();
     var signed = Encoding.UTF8.GetBytes(
         context.Request.Headers["webhook-id"] + "." + context.Request.Headers["webhook-timestamp"] + ".");
-    var expected = "v1," + Convert.ToBase64String(HMACSHA256.HashData(secret, [.. signed, .. bytes]));
+    var expected = "v1," + Convert.ToBase64String(HMACSHA256.HashData(secret, (byte[])[.. signed, .. bytes]));
     if (context.Request.Headers["webhook-signature"] != expected)
     {
         Console.WriteLine("receiver: signature wrong");
