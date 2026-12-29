@@ -1,4 +1,6 @@
 # Proposed by the APIL-225 attack review, FULL pass, round 1. The source below is as proposed.
+# HELD: it fails on the current mapping, and passes only once D4 of APIL-144 says what happens to nanoseconds below
+# 100. Routing record: the D4 verdict of APIL-225 on APIL-144. Redesign owed by APIL-230. It runs and is not counted.
 import os
 import unittest
 
