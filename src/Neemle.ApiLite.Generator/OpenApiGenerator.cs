@@ -58,35 +58,34 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var reach = new Reach([], []);
         var body = new OpenApiBodySchema(wire, s.ContainingAssembly);
 
-        foreach (var (m, verb, _, route, routeTokens) in ApiGenerator.VerbActions(s))
+        foreach (var (m, operation) in OperationReader.Read(s, declarations))
         {
-            var tokens = RouteTokenReader.Names(route).ToImmutableArray();
-            var security = ActionSecurity.Of(m, declarations, routeTokens);
+            var tokens = operation.Tokens;
+            var security = operation.Security;
 
             string? bodySchema = null;
             var queryParams = new List<QueryParam>();
             var routeDocs = new Dictionary<string, ApiParamDoc>(System.StringComparer.OrdinalIgnoreCase);
             var routeTypes = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
-            foreach (var p in m.Parameters)
+            foreach (var (p, sent) in m.Parameters.Zip(operation.Parameters, (p, sent) => (p, sent)))
             {
-                var role = ParameterRoles.Of(p, tokens);
-                if (role is ParameterRole.Current or ParameterRole.Pat or ParameterRole.Context or ParameterRole.Token) continue;
-                if (role == ParameterRole.Route)
+                if (sent.Role is ParameterRole.Current or ParameterRole.Pat or ParameterRole.Context
+                    or ParameterRole.Token) continue;
+                if (sent.Role == ParameterRole.Route)
                 {
-                    if (ApiParams.Read(p) is { } routeDoc) routeDocs[p.Name] = routeDoc;
-                    routeTypes[p.Name] = OapiType(p.Type);
+                    if (sent.Doc is { } routeDoc) routeDocs[sent.Name] = routeDoc;
+                    routeTypes[sent.Name] = OapiType(p.Type);
                     continue;
                 }
-                if (role == ParameterRole.Query)
+                if (sent.Role == ParameterRole.Query)
                 {
-                    var queryType = ApiGenerator.QueryTypeOf(p.Type)!;
-                    var doc = ApiParams.Read(p);
+                    var queryType = sent.QueryType!;
                     queryParams.Add(new QueryParam(
-                        p.Name,
+                        sent.Name,
                         queryType == "multi" ? "string" : OapiType(p.Type),
-                        queryType == "multi" && doc?.Single != true,
-                        queryType != "multi" && !ApiGenerator.IsOptionalQuery(p.Type),
-                        doc, queryType));
+                        queryType == "multi" && sent.Doc?.Single != true,
+                        queryType != "multi" && !sent.Optional,
+                        sent.Doc, queryType));
                     continue;
                 }
                 if (bodySchema is not null) continue;
@@ -100,7 +99,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                     routeTypes.TryGetValue(t, out var type) ? type : "string"))
                 .ToImmutableArray();
             ops.Add(new Op(
-                verb.ToLowerInvariant(), route, $"{s.Name}_{m.Name}", s.Name, security.Authorize,
+                operation.Verb.ToLowerInvariant(), operation.Route, $"{s.Name}_{operation.Name}", s.Name,
+                security.Authorize,
                 ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray(),
                 security.Schemes));
         }

@@ -12,7 +12,7 @@ internal static partial class ActionSecurity
     internal const string CurrentUserAttribute = "Neemle.ApiLite.CurrentUserAttribute";
 
     internal sealed partial record Security(
-        bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
+        bool Authorize, string? Permission, EquatableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
         EquatableArray<GateUse> Gates, bool SkipResourceGates, EquatableArray<string> ModelTokens, string? Schemes);
 
     internal static Security Of(IMethodSymbol method) => Of(method, ModelDeclarations.Empty);

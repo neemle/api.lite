@@ -112,18 +112,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var optIn = ReadRoutePrefix(s).OptIn;
 
         var actions = new List<Action>();
-        foreach (var (m, verb, rawRoute, route, tokens) in VerbActions(s))
+        foreach (var (m, operation) in OperationReader.Read(s, declarations))
         {
-            var security = ActionSecurity.Of(m, declarations, tokens);
+            var security = operation.Security;
 
-            var ps = m.Parameters.Select(p =>
+            var ps = m.Parameters.Zip(operation.Parameters, (p, sent) =>
             {
-                var t = p.Type.ToDisplayString();
+                var (t, role, doc) = (sent.Type, sent.Role, sent.Doc);
                 var inert = InertToolParameters.IsInert(p);
-                var doc = ApiParams.Read(p);
-                // The role is what ParameterRoles says: the one classification the OpenAPI generator, the parameter
-                // documentation check and JsonRoots (so the body graph) read too.
-                var role = ParameterRoles.Of(p, tokens);
                 if (role == ParameterRole.Body)
                 {
                     // A nullable struct body (Payload?) is validated as its underlying type, through .Value after
@@ -144,19 +140,19 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (role == ParameterRole.Context) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
                 if (role == ParameterRole.Token) return new AParam(p.Name, t, "abort", null, InertValidation: inert);
                 if (role == ParameterRole.Route)
-                    return new AParam(p.Name, t, "route", null, QueryType: QueryTypeOf(p.Type),
-                        QueryRequired: !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc,
+                    return new AParam(p.Name, t, "route", null, QueryType: sent.QueryType,
+                        QueryRequired: !sent.Optional, InertValidation: inert, Doc: doc,
                         ModelToken: ModelBinding.Of(declarations, security.ModelTokens, p));
-                // Not a body, [CurrentUser], [CurrentPat], HttpContext or route token: only a query is left.
-                var queryType = QueryTypeOf(p.Type)!;
+                var queryType = sent.QueryType!;
                 return new AParam(p.Name, t, "query", null, QueryType: queryType,
-                    QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
+                    QueryRequired: queryType != "multi" && !sent.Optional, InertValidation: inert, Doc: doc);
             }).ToImmutableArray();
 
-            actions.Add(new Action(verb, route, rawRoute, optIn && rawRoute.StartsWith("/"), m.Name, security.Authorize,
-                security.Permission, security.DenialAudits, ps, OutcomeCarrier(m.ReturnType),
-                OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
-                OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
+            var returns = operation.Returns;
+            actions.Add(new Action(operation.Verb, operation.Route, operation.RawRoute,
+                optIn && operation.RawRoute.StartsWith("/"), operation.Name, security.Authorize,
+                security.Permission, security.DenialAudits, ps, returns.Carrier, returns.OkTypeName,
+                security.ModelTokens, security.Gates, security.SkipResourceGates, returns.OkType, returns.OkStatus,
                 declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token)),
                 security.Schemes));
         }
@@ -221,28 +217,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return new ControllerRead(controller, found.ToImmutable());
     }
 
-    // Every action of a controller: the method, its verb, the route as written, the combined route and its tokens.
-    internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route, ImmutableHashSet<string> Tokens)> VerbActions(INamedTypeSymbol s)
-    {
-        var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(s);
-        foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
-        foreach (var a in m.GetAttributes())
-        {
-            var verb = a.ClassName() switch
-            {
-                "Neemle.ApiLite.GetAttribute" => "Get",
-                "Neemle.ApiLite.PostAttribute" => "Post",
-                "Neemle.ApiLite.PutAttribute" => "Put",
-                "Neemle.ApiLite.DeleteAttribute" => "Delete",
-                _ => null,
-            };
-            if (verb is null || a.ConstructorArguments.Length == 0) continue;
-            var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
-            var route = optIn ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-            var tokens = RouteTokenReader.Names(route).ToImmutableHashSet(System.StringComparer.OrdinalIgnoreCase);
-            yield return (m, verb, rawRoute, route, tokens);
-        }
-    }
+    internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route,
+        ImmutableHashSet<string> Tokens)> VerbActions(INamedTypeSymbol s) => OperationReader.VerbActions(s);
 
     // The parameter is bound from the JSON request body: the classification ReadController ends in "body".
     internal static bool IsBodyParameter(IParameterSymbol p, ImmutableHashSet<string> tokens) =>
@@ -427,7 +403,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         && outcome.GetMembers("OkStatusCode").OfType<IPropertySymbol>().Any(p =>
             !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public && p.Type.SpecialType == SpecialType.System_Int32);
 
-    private static INamedTypeSymbol? OutcomeShape(ITypeSymbol returnType)
+    internal static INamedTypeSymbol? OutcomeShape(ITypeSymbol returnType)
     {
         if (returnType is not INamedTypeSymbol { IsGenericType: true } task
             || task.TypeArguments.Length != 1
@@ -447,10 +423,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         _ => type.Name,
     };
 
-    // The query type of a parameter and whether it may be absent are decided in ParameterRoles, with its roles.
     internal static string? QueryTypeOf(ITypeSymbol type) => ParameterRoles.QueryTypeOf(type);
-
-    internal static bool IsOptionalQuery(ITypeSymbol type) => ParameterRoles.IsOptionalQuery(type);
 
     // The parameter's symbol is resolved here and used here: only the problem it states leaves this method.
     private static ApiParamProblem? CheckParameter(
@@ -475,8 +448,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 "the declaring type carries no [ApiController], so no REST generator ever reads this method "
                 + "and neither the OpenAPI document nor any runtime check would exist");
 
-        var verb = m.GetAttributes().FirstOrDefault(a => a.ClassName() is
-            "Neemle.ApiLite.GetAttribute" or "Neemle.ApiLite.PostAttribute" or "Neemle.ApiLite.PutAttribute" or "Neemle.ApiLite.DeleteAttribute");
+        var verb = m.GetAttributes().FirstOrDefault(a => OperationReader.VerbOf(a) is not null);
         var published = verb is { ConstructorArguments.Length: > 0 };
 
         var mcp = m.GetAttributes().Any(a => a.ClassName() == McpToolGenerator.ToolAttribute);

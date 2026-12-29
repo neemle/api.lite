@@ -222,7 +222,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         if (ReadAccess(spc, action, where, covered, declarations) is not { } accesses) return null;
 
-        var mask = Named(attr, "Mask") as string ?? "";
+        var refusals = OperationReader.RefusalsOf(attr);
+        var mask = refusals.Mask;
         if (mask.Length == 0)
         {
             Refuse(spc, where,
@@ -242,7 +243,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
         var maskEchoes = maskParts.Any(x => !x.Echo.IsDefault);
 
-        var entryMask = (Named(attr, "EntryMask") as string ?? "").Trim();
+        var entryMask = refusals.EntryMask;
         if (Echoes(entryMask))
         {
             Refuse(spc, where,
@@ -264,9 +265,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
 
         var published = new List<string>();
-        if (Named(attr, "PublishedRefusals") is ImmutableArray<TypedConstant> declaredPublished
-            && !declaredPublished.IsDefault)
-            foreach (var entry in declaredPublished.Select(x => x.Value as string ?? ""))
+        if (refusals.PublishedRefusals is { IsEmpty: false } declaredPublished)
+            foreach (var entry in declaredPublished)
             {
                 if (entry.Trim().Length == 0)
                 {
