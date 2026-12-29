@@ -43,6 +43,16 @@ public sealed class ArgumentPlanUnmarkedTests
         }
         """;
 
+    private const string Library = """
+        namespace Lib
+        {
+            public sealed class Actions
+            {
+                public void Read(System.Guid? id, int? count) { }
+            }
+        }
+        """;
+
     private static readonly CSharpCompilation Compiled = Compile();
 
     private static CSharpCompilation Compile()
@@ -80,6 +90,20 @@ public sealed class ArgumentPlanUnmarkedTests
         (bool, bool)[] expected = [(false, true), (false, true), (true, false)];
 
         Assert.Equal(expected, Read("Oblivious").Entries.Select(x => (x.Required, x.Nullable)));
+    }
+
+    [Fact(DisplayName = "[APIL-221] a nullable value of a referenced assembly built with annotations off may be null")]
+    public void A_referenced_nullable_value_may_be_null()
+    {
+        var library = GeneratorCompileHarness.Compile("Lib", Library, McpGoldenReferences.All(), nullable: false);
+        var compilation = GeneratorCompileHarness.Compile(
+            "UsesLib", "", [.. McpGoldenReferences.All(), GeneratorCompileHarness.ImageReference(library)]);
+        var method = compilation.GetTypeByMetadataName("Lib.Actions")!
+            .GetMembers("Read").OfType<IMethodSymbol>().Single();
+
+        var entries = new McpToolGenerator().PlanOf(method, compilation).Entries;
+
+        Assert.Equal([(false, true), (false, true)], entries.Select(x => (x.Required, x.Nullable)).ToArray());
     }
 
     [Fact(DisplayName = "[APIL-221] AC2 a default name two sent arguments take is told by the plan, with their slots")]

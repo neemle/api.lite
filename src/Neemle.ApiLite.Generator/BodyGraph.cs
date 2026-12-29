@@ -64,10 +64,15 @@ internal static class BodyGraph
         foreach (var action in McpToolGenerator.Actions(compilation))
         {
             cancellation.ThrowIfCancellationRequested();
-            foreach (var shape in binder.PlannedShapes(action, compilation)) Add(shape);
+            foreach (var shape in binder.PlannedShapes(action, compilation, Supplied)) Add(shape);
         }
         return shapes;
     }
+
+    // The framework supplies these, so no shape is read from them.
+    private static bool Supplied(IParameterSymbol p) =>
+        McpToolGenerator.Carries(p, McpToolGenerator.CurrentUserAttribute)
+        || McpToolGenerator.Carries(p, McpToolGenerator.CurrentPatAttribute);
 
     // The source-declared types the starts reach, as definitions. A type reaches the types of its public instance
     // properties and its base type, so the properties a base type declares are walked as the base type's; an array
