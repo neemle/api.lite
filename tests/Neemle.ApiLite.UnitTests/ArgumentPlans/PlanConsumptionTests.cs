@@ -16,7 +16,8 @@ public sealed class PlanConsumptionTests
         var bindable = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot()
             .DescendantNodes().OfType<LocalFunctionStatementSyntax>()
             .Single(x => x.Identifier.ValueText == "Bindable");
-        var reads = bindable.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Select(x => x.ToString()).ToArray();
+        var reads = bindable.DescendantNodes().OfType<MemberAccessExpressionSyntax>()
+            .Select(x => x.ToString()).ToArray();
         var names = bindable.DescendantTokens().Where(x => x.IsKind(SyntaxKind.IdentifierToken))
             .Select(x => x.ValueText).ToArray();
 

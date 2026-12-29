@@ -42,7 +42,7 @@ public sealed partial class McpToolGenerator
     }
 
     // The body shapes the plan names, at most one for each parameter, told without looking into a body. Each parameter
-    // is planned by itself, so a refused one hides no shape after it. Naming a shape needs nothing from the compilation.
+    // is planned by itself, so a refused one hides no shape after it. A shape's name needs nothing of the compilation.
     internal IEnumerable<INamedTypeSymbol> PlannedShapes(
         IMethodSymbol action, Compilation compilation, Func<IParameterSymbol, bool>? skipped = null) =>
         action.Parameters
