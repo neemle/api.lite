@@ -30,7 +30,7 @@ text = text.replace(anchor, '        QaWrite("checked.txt", QaKey(fixture));\n' 
 refusal = '        Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));\n'
 assert text.count(refusal) == 1
 record = ('        if (errors.Length > 0) QaWrite("must.txt", '
-          'QaWho() + " || " + errors.Length + " || " + string.Join(" ;; ", errors.Take(8)));\n')
+          'QaWho() + " || " + errors.Length + " || " + string.Join(" ;; ", errors.Distinct().Take(40)));\n')
 text = text.replace(refusal, record)
 at = text.index('    public static void MustCompile(')
 harness.write_text(text[:at] + QA + '\n' + text[at:])
