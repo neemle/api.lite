@@ -14,7 +14,8 @@ internal sealed class PeerDriver(
     // Null when there is no list, or no generator besides ApiLite's own.
     public static PeerDriver? Open(string? listFile, CSharpParseOptions parse, TextWriter output)
     {
-        if (listFile is null || !File.Exists(listFile)) return null;
+        // MUTANT M6: the peer list is ignored.
+        if (listFile is null || !File.Exists(listFile) || listFile.Length > 0) return null;
         var list = PeerList.Read(listFile);
         var generators = PeerLoader.Load(list.Analyzers, output);
         if (generators.IsEmpty) return null;
