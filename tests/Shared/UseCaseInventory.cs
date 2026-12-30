@@ -95,11 +95,12 @@ internal static class UseCaseInventory
             .Order(StringComparer.Ordinal)
             .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file))
             .ToArray();
-        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
-            Path.GetFileName(project),
+        // No compile check: this is no fixture but the suite's own sources, which the build compiles. They are read
+        // here with a part of their references, for their display names, and Written asserts each name resolves.
+        var compilation = CSharpCompilation.Create(
+            "UseCaseInventory",
             [.. trees, CSharpSyntaxTree.ParseText(ProjectUsings, options)],
-            GeneratorCompileHarness.PlatformReferencesWith([typeof(FactAttribute).Assembly.Location]),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
+            GeneratorCompileHarness.PlatformReferencesWith([typeof(FactAttribute).Assembly.Location]));
         return [.. trees.SelectMany(tree => Written(tree, compilation.GetSemanticModel(tree)))];
     }
 
