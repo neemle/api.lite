@@ -23,7 +23,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Probe
-        run: bash qa/apil213/run2.sh
+        run: bash qa/apil213/run3.sh
       - name: Upload
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -35,5 +35,7 @@ jobs:
             ${{ runner.temp }}/qa-out/differing
             ${{ runner.temp }}/qa-out/*/helpers.txt
             ${{ runner.temp }}/qa-out/*/trx
-            ${{ runner.temp }}/qa-out/*/in
+            ${{ runner.temp }}/qa-out/*/excused
+            ${{ runner.temp }}/qa-out/*/direct
+            ${{ runner.temp }}/qa-out/*/web
             ${{ runner.temp }}/qa-out/*/*.log
