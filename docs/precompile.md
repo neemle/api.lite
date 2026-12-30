@@ -68,7 +68,10 @@ nothing and is accepted.
 A generator that runs inside the compiler sees no other generator's output. The runner is not inside the compiler, so
 it can: it runs every generator of the project but ApiLite's own, with the parse options, additional files and
 analyzer-config options the compiler gives them (the file MSBuild generates from the build properties and the file
-metadata included), and the ApiLite generators then read the compile items together with what those generators added.
+metadata included). The compilation they read has the project's optimization level (`Optimize`), overflow checking
+(`CheckForOverflowUnderflow`) and platform (`PlatformTarget`), so a generator that chooses what it adds by one of them
+adds what it adds in the compiler. The ApiLite generators then read the compile items together with what those
+generators added.
 A constant another generator declares, an enum member, a member of a partial type and a whole type are read as if they
 were written in source. No generator has to know about ApiLite and none is named in the package.
 
