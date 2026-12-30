@@ -32,8 +32,11 @@ jobs:
           - m11-mark-from-binder
           - m12-unread-parameter-silent
           - m13-unread-member-silent
-          - m14-unread-tool-only
-          - m15-unread-throws
+          - m14-unread-values-read
+          - m15-dropped-silent
+          - m16-description-silent
+          - m17-array-elements-silent
+          - m18-type-silent
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }

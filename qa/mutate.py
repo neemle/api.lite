@@ -39,14 +39,22 @@ MUTANTS = {
     "m10-guid-by-name": (MAIN, 'binder.Helper == "GidN" && type.IsValueType && ', 'binder.Helper == "GidN" && '),
     # AC1: a mark read from the binder again (round two of the review, finding 2).
     "m11-mark-from-binder": (MAIN, "var isRequired = mark.Required;", "var isRequired = !binder.Optional;"),
-    # Values a peer generator supplies: the parameter, the member, the tool-only parameter, the crash itself.
+    # Arguments a peer generator supplies: each way one could again be checked as empty or left out.
     "m12-unread-parameter-silent": ("ApiParamDoc.cs",
-        "        if (doc.ValuesUnread) return UnreadValues;\n", ""),
+        "if (doc.Unread is { } unread)", "if (doc.Unread is { Length: < 0 } unread)"),
     "m13-unread-member-silent": ("ValidationGenerator.cs",
-        "if (doc.ValuesUnread)\n", "if (doc.ValuesUnread && kinds.Count == 0)\n"),
-    "m14-unread-tool-only": ("ApiParamDoc.cs", "Single || ValuesUnread;", "Single;"),
-    "m15-unread-throws": ("ApiParamDoc.cs",
-        "array.Kind != TypedConstantKind.Array || array.Values", "array.Values"),
+        "if (doc.Unread is { } unread)", "if (doc.Unread is { } unread && kinds.Count == 0)"),
+    "m14-unread-values-read": ("ApiParamDoc.cs",
+        "a.NamedArguments.Where(x => !IsUnread(x.Value)))", "a.NamedArguments)"),
+    "m15-dropped-silent": ("ApiParamDoc.cs", 'return "an argument";', "return null;"),
+    "m16-description-silent": ("ApiParamDoc.cs",
+        "a.ConstructorArguments.Where(IsUnread)", "a.ConstructorArguments.Take(0)"),
+    "m17-array-elements-silent": ("ApiParamDoc.cs",
+        "TypedConstantKind.Array => !value.IsNull && value.Values.Any(IsUnread),",
+        "TypedConstantKind.Array => false,"),
+    "m18-type-silent": ("ApiParamDoc.cs",
+        "TypedConstantKind.Type => value.Value is ITypeSymbol { TypeKind: TypeKind.Error },",
+        "TypedConstantKind.Type => false,"),
 }
 
 tree, name = sys.argv[1], sys.argv[2]
