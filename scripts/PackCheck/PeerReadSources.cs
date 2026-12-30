@@ -86,14 +86,14 @@ internal static class PeerReadSources
         public sealed record Row(int A);
 
         public sealed record Body(
-            [property: ApiParam(Texts.A, MaxLength = Texts.N)] string Name,
-            [property: ApiParam("n", Minimum = Texts.N)] int Number,
             [property: OneOf(typeof(Kind))] string Color,
             Kind Choice,
             string Fallback = Texts.A,
             int Count = Texts.N);
 
         public sealed record Shape(
+            [property: ApiParam(Texts.A, MaxLength = Texts.N)] string Name,
+            [property: ApiParam("n", Minimum = Texts.N)] int Number,
             [property: ApiParam("v", Values = new[] { Texts.A, "b" })] string Tag,
             int Count = Texts.N);
 
@@ -127,6 +127,9 @@ internal static class PeerReadSources
 
             [Post("add")]
             public Task<Outcome<Row>> Add(Body body) => throw new NotImplementedException();
+
+            [Post("shape")]
+            public Task<Outcome<Row>> Take(Shape shape) => throw new NotImplementedException();
 
             [Post("tag")]
             public Task<Outcome<Row>> Tag(Tagged body) => throw new NotImplementedException();
