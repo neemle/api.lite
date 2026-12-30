@@ -92,8 +92,8 @@ internal static class ApiParams
         string? format = null;
         var single = false;
 
-        var named = written is null ? a.NamedArguments : [.. a.NamedArguments.Where(x => !IsUnread(x.Value))];
-        foreach (var n in named)
+        var readable = written is null ? a.NamedArguments : [.. a.NamedArguments.Where(x => !IsUnread(x.Value))];
+        foreach (var n in readable)
         {
             switch (n.Key)
             {
