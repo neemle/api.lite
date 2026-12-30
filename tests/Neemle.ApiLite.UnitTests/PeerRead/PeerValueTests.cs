@@ -27,22 +27,38 @@ public sealed class PeerValueTests
     }
 
     [Theory(DisplayName = "[APIL-40] P1 an [ApiParam] argument that is a peer constant or type is read as in source")]
-    [InlineData("Peer.A", "string", true)]
-    [InlineData("\"d\", MinLength = Peer.N", "string", true)]
-    [InlineData("\"d\", MaxLength = Peer.N", "string", true)]
-    [InlineData("\"d\", Minimum = Peer.N", "int", true)]
-    [InlineData("\"d\", Maximum = Peer.N", "int", true)]
-    [InlineData("\"d\", Format = Peer.Format", "string", true)]
-    [InlineData("\"d\", Single = Peer.Yes", "IReadOnlyList<string>", false)]
-    [InlineData("\"d\", ValuesFrom = typeof(Colors)", "string", true)]
-    [InlineData("\"up to {Max}\", NumbersFrom = typeof(Peer.Limits)", "int", true)]
-    public void An_argument_is_read(string arguments, string type, bool members) =>
-        Equal(PeerHosts.Described(arguments, type, members), PeerHosts.Constants);
+    [InlineData("Peer.A", "string")]
+    [InlineData("\"d\", MinLength = Peer.N", "string")]
+    [InlineData("\"d\", MaxLength = Peer.N", "string")]
+    [InlineData("\"d\", Minimum = Peer.N", "int")]
+    [InlineData("\"d\", Maximum = Peer.N", "int")]
+    [InlineData("\"d\", Format = Peer.Format", "string")]
+    [InlineData("\"d\", Single = Peer.Yes", "IReadOnlyList<string>")]
+    [InlineData("\"d\", ValuesFrom = typeof(Colors)", "string")]
+    [InlineData("\"up to {Max}\", NumbersFrom = typeof(Peer.Limits)", "int")]
+    public void An_argument_is_read(string arguments, string type) =>
+        Equal(PeerHosts.Described(arguments, type, false), PeerHosts.Constants);
+
+    // A constraint on a body member is refused in source; the oracle is that refusal, so no success is asked.
+    [Theory(DisplayName = "[APIL-40] P1 and P2 on a body member: the peer's value gives the answer of the same text "
+                          + "in source")]
+    [InlineData("Peer.A", "string")]
+    [InlineData("\"d\", MaxLength = Peer.N", "string")]
+    [InlineData("\"d\", Minimum = Peer.N", "int")]
+    [InlineData("\"d\", Format = Peer.Format", "string")]
+    [InlineData("\"d\", Values = new[] { Peer.A, \"b\" }", "string")]
+    public void A_body_member_argument_is_read(string arguments, string type)
+    {
+        var (twin, read) = Pair(PeerHosts.Described(arguments, type, true), PeerHosts.Constants);
+
+        Assert.Equal(0, read.Lines("PRECOMPILE001"));
+        RunnerOutcome.Same(twin, read);
+    }
 
     [Fact(DisplayName = "[APIL-40] P2 [ApiParam] Values naming a peer constant is read and no generator throws")]
     public void Values_are_read()
     {
-        var host = PeerHosts.Described("\"d\", Values = new[] { Peer.A, \"b\" }", "string", true);
+        var host = PeerHosts.Described("\"d\", Values = new[] { Peer.A, \"b\" }", "string", false);
 
         var (twin, read) = Pair(host, PeerHosts.Constants);
 

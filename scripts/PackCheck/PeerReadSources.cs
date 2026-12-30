@@ -85,6 +85,11 @@ internal static class PeerReadSources
 
         public sealed record Row(int A);
 
+        public static class RowView
+        {
+            public static string Render(Row row) => "row";
+        }
+
         public sealed record Body(
             [property: OneOf(typeof(Kind))] string Color,
             Kind Choice,
@@ -92,9 +97,7 @@ internal static class PeerReadSources
             int Count = Texts.N);
 
         public sealed record Shape(
-            [property: ApiParam(Texts.A, MaxLength = Texts.N)] string Name,
-            [property: ApiParam("n", Minimum = Texts.N)] int Number,
-            [property: ApiParam("v", Values = new[] { Texts.A, "b" })] string Tag,
+            [property: ApiParam(Texts.A)] string Name,
             int Count = Texts.N);
 
         public sealed class Tagged
@@ -125,6 +128,14 @@ internal static class PeerReadSources
                 [ApiParam("up to {Max}", NumbersFrom = typeof(Limits))] int take) =>
                 throw new NotImplementedException();
 
+            [Get("list")]
+            public Task<Outcome<Row>> List(
+                [ApiParam("n", MaxLength = Texts.N)] string name,
+                [ApiParam("low", Minimum = Texts.N, Maximum = 9)] int low,
+                [ApiParam("v", Values = new[] { Texts.A, "b" })] string tag,
+                [ApiParam(Texts.A, Single = true)] IReadOnlyList<string> many) =>
+                throw new NotImplementedException();
+
             [Post("add")]
             public Task<Outcome<Row>> Add(Body body) => throw new NotImplementedException();
 
@@ -140,7 +151,7 @@ internal static class PeerReadSources
 
         public sealed class Tools
         {
-            [McpTool("values.make")]
+            [McpTool("values.make", Description = "d", Mask = "m", View = typeof(RowView))]
             public Task<Outcome<Row>> Make(Shape shape) => throw new NotImplementedException();
         }
         """;
