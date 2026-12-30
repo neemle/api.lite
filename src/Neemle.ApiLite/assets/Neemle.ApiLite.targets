@@ -137,6 +137,7 @@
       <_ApiLiteOption Include="JsonLiteNameAttributes=$([MSBuild]::Escape('$(JsonLiteNameAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteIgnoreAttributes=$([MSBuild]::Escape('$(JsonLiteIgnoreAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteStringEnumAttributes=$([MSBuild]::Escape('$(JsonLiteStringEnumAttributes)'))" />
+      <_ApiLiteRunnerProbeOption Include="ApiLiteRunnerProbe=$([MSBuild]::Escape('$(_ApiLiteSdkCompiler)'))" Condition="'$(_ApiLiteSdkCompiler)' != ''" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
     </ItemGroup>
     <ItemGroup Condition="'$(_ApiLiteReadPeers)' == 'true'">
