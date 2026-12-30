@@ -10,7 +10,7 @@ permissions:
 jobs:
   scan:
     name: compile scan
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, hel1-small]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
