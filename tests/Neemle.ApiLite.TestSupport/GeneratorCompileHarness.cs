@@ -180,14 +180,21 @@ internal static class GeneratorCompileHarness
         IEnumerable<MetadataReference> references,
         bool nullable = true,
         bool uniqueName = true,
-        CSharpParseOptions? parseOptions = null,
-        Uncompilable? doesNotCompile = null) =>
+        CSharpParseOptions? parseOptions = null) =>
+        Compile(Named(assemblyName, uniqueName), [Parse(source, parseOptions)], references, nullable);
+
+    // The same for a source that is meant not to compile, or may be: the errors it is meant to have are named.
+    public static CSharpCompilation Compile(
+        string assemblyName,
+        string source,
+        IEnumerable<MetadataReference> references,
+        Uncompilable? doesNotCompile,
+        bool uniqueName = true) =>
         Compile(
-            uniqueName ? assemblyName + "_" + Guid.NewGuid().ToString("N") : assemblyName,
-            [Parse(source, parseOptions)],
-            references,
-            nullable,
-            doesNotCompile);
+            Named(assemblyName, uniqueName), [Parse(source)], references, doesNotCompile: doesNotCompile);
+
+    private static string Named(string assemblyName, bool unique) =>
+        unique ? assemblyName + "_" + Guid.NewGuid().ToString("N") : assemblyName;
 
     public static Outcome Run(CSharpCompilation compilation, params IIncrementalGenerator[] generators) =>
         Run(compilation, null, BuildProperties.None, generators);

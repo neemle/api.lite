@@ -48,7 +48,8 @@ internal static class McpHostSource
 
     internal const string CallerAudit = """
 
-        public Task Audit(McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+        public Task Audit(
+            McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
             Task.CompletedTask;
 
         """;

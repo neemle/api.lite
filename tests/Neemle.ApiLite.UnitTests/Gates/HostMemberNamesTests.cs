@@ -99,8 +99,8 @@ public sealed class HostMemberNamesTests
     ];
 
     private static readonly GeneratorCompileHarness.Uncompilable NewerLanguage = new(
-        "the generator's sources are built by the SDK's compiler, and the older Roslyn that reads them here refuses two "
-        + "things in them",
+        "the generator's sources are built by the SDK's compiler, and the older Roslyn that reads them here refuses "
+        + "two things in them",
         "CS0306 The type 'ReadOnlySpan<char>' may not be used as a type argument",
         "CS1061 'WireIgnore' does not contain a definition for 'Add'");
 

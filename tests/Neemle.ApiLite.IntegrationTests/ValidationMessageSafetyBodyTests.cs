@@ -81,7 +81,8 @@ public sealed class ValidationMessageSafetyBodyTests
         ["ten thousand characters"] = string.Concat(Enumerable.Repeat("ab\"\\\n\u0001x", 1700))[..10_000],
     };
 
-    private static Assembly Build(string name, string source, params Microsoft.CodeAnalysis.IIncrementalGenerator[] generators) =>
+    private static Assembly Build(
+        string name, string source, params Microsoft.CodeAnalysis.IIncrementalGenerator[] generators) =>
         RestJsonLite.Build(name, source, RestJsonLite.JsonLite, generators);
 
     private static readonly Lazy<Assembly> Default = new(() =>

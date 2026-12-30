@@ -5,7 +5,8 @@ namespace Neemle.ApiLite.Tests;
 // The static int a loaded fixture counts its runs in, read and reset by reflection.
 internal static class FixtureCounter
 {
-    internal static int RunCount(this Type holder, string field = "Calls") => (int)holder.GetField(field)!.GetValue(null)!;
+    internal static int RunCount(this Type holder, string field = "Calls") =>
+        (int)holder.GetField(field)!.GetValue(null)!;
 
     internal static int RunCount(this Assembly fixture, string type, string field = "Calls") =>
         fixture.GetType(type)!.RunCount(field);

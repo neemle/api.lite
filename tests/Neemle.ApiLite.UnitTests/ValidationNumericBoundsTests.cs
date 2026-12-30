@@ -551,7 +551,8 @@ public sealed class ValidationNumericBoundsTests
     public void An_unbound_attribute_is_a_bound_of_zero()
     {
         var alone = Generate(
-            "public sealed class Body { [Minimum] public byte A { get; set; } [Maximum(\"x\")] public int B { get; set; } }",
+            "public sealed class Body { [Minimum] public byte A { get; set; } "
+                + "[Maximum(\"x\")] public int B { get; set; } }",
             Unbound);
         var pair = Generate("public sealed class Body { [Minimum] [Maximum(-1)] public int V { get; set; } }", Unbound);
 

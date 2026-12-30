@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -74,24 +75,30 @@ internal static class ModelMcpRun
 
     // The same, not loaded, over a source that is meant not to compile.
     internal static Built Compile(string source, GeneratorCompileHarness.Uncompilable doesNotCompile) =>
-        Compile(source, false, "Mm" + Guid.NewGuid().ToString("N"), [], null, doesNotCompile);
+        Ran(FixtureOf("Mm" + Guid.NewGuid().ToString("N"), source, doesNotCompile), false, []);
 
     // The same, loaded, under build properties of the consuming project.
     internal static Built Compile(string source, BuildProperties properties, params IIncrementalGenerator[] also) =>
         Compile(source, true, "Mm" + Guid.NewGuid().ToString("N"), also, properties);
 
     private static Built Compile(
-        string source, bool loaded, string name, IIncrementalGenerator[] also, BuildProperties? properties = null,
-        GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
+        string source, bool loaded, string name, IIncrementalGenerator[] also, BuildProperties? properties = null) =>
+        Ran(FixtureOf(name, source, null), loaded, also, properties);
+
+    private static CSharpCompilation FixtureOf(
+        string name, string source, GeneratorCompileHarness.Uncompilable? doesNotCompile)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                 .Select(f => Path.Combine(AppContext.BaseDirectory, f)));
+        return GeneratorCompileHarness.Compile(name, source, references, doesNotCompile, uniqueName: false);
+    }
+
+    private static Built Ran(
+        CSharpCompilation fixture, bool loaded, IIncrementalGenerator[] also, BuildProperties? properties = null)
+    {
         IIncrementalGenerator[] generators = [new McpToolGenerator(), new RegistrationGenerator(), .. also];
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(
-                name, source, references, uniqueName: false, doesNotCompile: doesNotCompile),
-            properties ?? BuildProperties.None, generators);
+        var run = GeneratorCompileHarness.Run(fixture, properties ?? BuildProperties.None, generators);
         var tools = run.Text("ApiLite.McpTools.g.cs");
         var registrationText = run.Text(RegistrationGenerator.McpHint);
         if (!loaded) return new Built(null!, null!, tools, registrationText, [.. run.Diagnostics]);
