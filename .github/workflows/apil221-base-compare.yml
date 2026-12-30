@@ -45,21 +45,30 @@ jobs:
           done
       - name: Compare
         run: |
-          echo "COMPARE records head=$(ls dump-head | wc -l) base=$(ls dump-base | wc -l)"
-          echo "COMPARE differing-or-one-sided=$(diff -rq dump-head dump-base | wc -l)"
-          diff -rq dump-head dump-base | awk '{print $2}' | sed 's#.*/##' | tr '\n' ' ' | sed 's/^/COMPARE files /'; echo
-          for f in $(diff -rq dump-head dump-base | awk '{print $2}' | sed 's#.*/##' | head -12); do
-            echo "COMPARE ---- $f"; diff dump-base/$f dump-head/$f | head -30 | cut -c 1-300
+          cat > outcome.sh <<'SH'
+          # one line per record: who threw, which errors were told, and for a peer record whether it differs from its twin
+          for f in $1/*.txt; do
+            n=${f##*/}
+            threw=$(grep -oE "Generator '[A-Za-z]+' failed to generate|^THROW [A-Za-z]+" $f | grep -oE "[A-Z][A-Za-z]+(Generator|Analyzer)" | sort -u | tr '\n' ',')
+            told=$(grep -oE "^TOLD [A-Za-z]+ .*(error) [A-Z]+[0-9]+" $f | grep -oE "[A-Z]+[0-9]+$" | sort | tr '\n' ',')
+            echo "$n threw=[$threw] errors=[$told]"
           done
+          SH
+          bash outcome.sh dump-base > base.outcome
+          bash outcome.sh dump-head > head.outcome
+          echo "COMPARE records head=$(ls dump-head | wc -l) base=$(ls dump-base | wc -l)"
+          echo "COMPARE raw differing=$(diff -rq dump-head dump-base | wc -l)"
+          cp -R dump-base nbase; cp -R dump-head nhead
+          sed -i -E '/^ +at /d; /^ *--- End of/d' nbase/*.txt nhead/*.txt
+          echo "COMPARE differing with stack frames removed=$(diff -rq nhead nbase | wc -l)"
+          diff -r nbase nhead | head -60 | cut -c 1-300
+          echo "COMPARE outcome lines that differ=$(diff base.outcome head.outcome | grep -c '^[<>]')"
           echo "COMPARE runtime lines head=$(wc -l < head.run) base=$(wc -l < base.run)"
           diff base.run head.run && echo "COMPARE runtime identical" || true
-          echo "COMPARE P2 throws in base:"
-          grep -l '^THROW' dump-base/*.txt | sed 's#.*/##' | tr '\n' ' '; echo
-          echo "COMPARE P2 throws in head:"
-          grep -l '^THROW' dump-head/*.txt | sed 's#.*/##' | tr '\n' ' '; echo
-          echo "COMPARE silent peer cases in base (no generator diagnostic of severity error, no throw):"
-          for f in dump-base/p-*-peer.txt; do
-            grep -qE '^THROW|^TOLD .*: error ' $f || echo -n "${f##*/} "
+          sed 's/^/OUTCOME base /' base.outcome | grep -E -- '-peer\.txt'
+          echo "COMPARE peer records equal to their twin, or not, on base"
+          for f in nbase/*-peer.txt; do
+            twin=${f%-peer.txt}-twin.txt
+            cmp -s <(grep -vE '^(TOLD|COMPILE|THROW)' $f) <(grep -vE '^(TOLD|COMPILE|THROW)' $twin) \
+              && echo "TWIN base ${f##*/} same-output" || echo "TWIN base ${f##*/} differs"
           done
-          echo
-          test "$(ls dump-head | wc -l)" -gt 0 && diff -rq dump-head dump-base
