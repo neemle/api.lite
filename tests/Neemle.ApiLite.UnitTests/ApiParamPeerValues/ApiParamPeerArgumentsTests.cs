@@ -110,6 +110,27 @@ public sealed class ApiParamPeerArgumentsTests
         Assert.Contains(reason, refusal.GetMessage(), StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[APIL-221] a declaration of a referenced assembly has no syntax and is read as written")]
+    public void A_referenced_declaration_is_read()
+    {
+        var references = GeneratorCompileHarness.ShippedReferences();
+        var library = GeneratorCompileHarness.Compile(
+            "Declared",
+            "namespace Lib { public class C { public void M([Neemle.ApiLite.ApiParam(\"d\", MaxLength = 3)] "
+            + "string a) { } } }",
+            references);
+        var image = new MemoryStream();
+        Assert.True(library.Emit(image).Success);
+        var host = GeneratorCompileHarness.Compile(
+            "Host", "", [.. references, MetadataReference.CreateFromImage(image.ToArray())]);
+        var method = host.GetTypeByMetadataName("Lib.C")!.GetMembers("M").OfType<IMethodSymbol>().Single();
+
+        var declared = ApiParams.Read(method.Parameters[0])!;
+
+        Assert.Null(declared.Unread);
+        Assert.Equal(3, declared.MaxLength);
+    }
+
     private static Diagnostic Refusal(string types, string verb, string parameters)
     {
         var source = Source.Replace("/*types*/", types).Replace("/*verb*/", verb)
