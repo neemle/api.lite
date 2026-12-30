@@ -93,8 +93,6 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         {
             if (ApiParams.Read(property) is not { } doc) continue;
             var at = Place.Of(property.Locations.FirstOrDefault());
-            if (doc.Unread is { } unread)
-                yield return new ApiParamConflict(t.ToDisplayString(), property.Name, unread, null, at);
             foreach (var (keyword, equal) in ValidationApiParamConflicts.Compare(property, doc, kinds).Twins)
                 yield return new ApiParamConflict(t.ToDisplayString(), property.Name, keyword, equal, at);
         }
@@ -233,7 +231,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     }
 
     private static List<ValidationRule> RuleSet(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
-        RuleProperties(t).SelectMany(p => ValidationRules.Emitted(p, kinds, t.ContainingAssembly))
+        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds, t.ContainingAssembly))
             .Distinct().ToList();
 
     internal static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t) =>
@@ -290,7 +288,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
         foreach (var conflict in models.Where(m => m is not null).SelectMany(m => m!.Conflicts).Distinct())
             spc.ReportDiagnostic(Diagnostic.Create(
-                Described(conflict.Equal), conflict.At.Where(), conflict.Type, conflict.Member, conflict.Keyword));
+                conflict.Equal ? ApiParamRepeatsRule : ApiParamContradictsRule, conflict.At.Where(), conflict.Type,
+                conflict.Member, conflict.Keyword));
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
