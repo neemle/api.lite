@@ -1,6 +1,6 @@
 name: ci
 
-# THROWAWAY, DO NOT MERGE (APIL-213): per test, does anything still pass on a broken shared fragment.
+# THROWAWAY, DO NOT MERGE (APIL-213 D5): which compilations skip or fail the compile check.
 on:
   pull_request:
 
@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  probe:
-    name: broken fragment probe
+  scan:
+    name: compile site scan
     runs-on: [self-hosted, hel1-small]
-    timeout-minutes: 75
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,27 +19,22 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           global-json-file: global.json
-      - name: Three trees
+      - name: Record instead of failing
+        run: python3 .github/workflows/scan5.py
+      - name: Both suites
         run: |
-          rm -rf "$RUNNER_TEMP/probe"
-          mkdir -p "$RUNNER_TEMP/probe/out"
-          for v in head broken thrown; do cp -R . "$RUNNER_TEMP/probe/$v"; done
-          (cd "$RUNNER_TEMP/probe/broken" && python3 .github/workflows/break_fragments.py)
-          (cd "$RUNNER_TEMP/probe/thrown" && python3 .github/workflows/break_fragments.py \
-            && python3 .github/workflows/probe.py throw)
-      - name: Run the three
-        run: |
-          for v in head broken thrown; do
-            cd "$RUNNER_TEMP/probe/$v"
-            for p in unit:Neemle.ApiLite.UnitTests integration:Neemle.ApiLite.IntegrationTests; do
-              echo "--- $v ${p%%:*} $(date -u +%T)"
-              dotnet test "tests/${p#*:}" -c Release --logger "trx;LogFileName=${p%%:*}.trx" \
-                --results-directory "$RUNNER_TEMP/probe/out/$v" > "$RUNNER_TEMP/probe/out/$v.${p%%:*}.log" 2>&1 || true
-              grep -E "Passed!|Failed!|error (CS|MSB)|Test Run Aborted" "$RUNNER_TEMP/probe/out/$v.${p%%:*}.log" | sort -u | tail -15
-            done
+          for p in unit:Neemle.ApiLite.UnitTests integration:Neemle.ApiLite.IntegrationTests; do
+            export QA_DIR="$RUNNER_TEMP/scan5/${p%%:*}"
+            rm -rf "$QA_DIR"; mkdir -p "$QA_DIR"
+            dotnet test "tests/${p#*:}" -c Release -p:TreatWarningsAsErrors=false > "$QA_DIR/test.log" 2>&1 || true
+            grep -E "Passed!|Failed!|error (CS|MSB|RS)|Test Run Aborted" "$QA_DIR/test.log" | sort -u | tail -15
+            grep -A8 "\[FAIL\]" "$QA_DIR/test.log" | head -80 || true
           done
-      - name: Judge
-        run: python3 .github/workflows/probe.py compare "$RUNNER_TEMP/probe/out"
-      - name: Failures on the unbroken tree
-        if: always()
-        run: grep -h -A6 "\[FAIL\]" "$RUNNER_TEMP"/probe/out/head.*.log | head -300 || true
+      - name: What is refused and what was never checked
+        run: |
+          for v in unit integration; do
+            d="$RUNNER_TEMP/scan5/$v"; touch "$d/must.txt" "$d/seen.txt" "$d/checked.txt"
+            echo "== $v checked $(sort -u "$d/checked.txt" | wc -l) seen-with-errors $(cut -d' ' -f1 "$d/seen.txt" | sort -u | wc -l)"
+            sort -u "$d/must.txt" | sed 's/^/MUST /'
+            awk -F' [|][|] ' 'NR==FNR{ok[$1]=1; next} !($1 in ok)' "$d/checked.txt" "$d/seen.txt" | sort -u | sed 's/^/UNSEEN /'
+          done
