@@ -100,6 +100,16 @@ on the compiler of the package, as 0.1.0-pre.12 did.
 **Build time.** Every pre-compile build loads the project's analyzers and runs their generators twice, whether or not
 they add anything ApiLite reads; a generator that reads ApiLite's output adds one more run of each.
 
+Measured in CI on a Linux machine with 4 cores and .NET SDK 10.0.405: a Web SDK host of 100 controllers, 500 actions
+and 500 validated body records, with no generator besides the SDK's own, each number the median of 5 clean Release
+builds.
+
+| Build | Without request delegate generator | With `EnableRequestDelegateGenerator` |
+|---|---|---|
+| without pre-compile | 27.9 s | not measured |
+| `ApiLitePreCompile`, `ApiLitePreCompileReadPeers=false` | 35.5 s | 36.2 s |
+| `ApiLitePreCompile` | 42.4 s (+6.9 s, +19%) | 42.8 s (+6.6 s, +18%) |
+
 **Limits.**
 
 - Proven on Linux with the .NET 10 SDK. Windows, macOS and Visual Studio's MSBuild are not verified. Where the SDK has
