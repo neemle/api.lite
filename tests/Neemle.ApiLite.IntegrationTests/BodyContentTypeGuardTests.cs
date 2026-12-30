@@ -87,16 +87,13 @@ public sealed class BodyContentTypeGuardTests
         "if (!global::Microsoft.AspNetCore.Http.HttpRequestJsonExtensions.HasJsonContentType(ctx.Request))";
 
     private const string Payload = """
-        namespace BodyProbe
+        public sealed class Payload
         {
-            public sealed class Payload
-            {
-                [Neemle.ApiLite.Validation.Required] public string? Name { get; set; }
-            }
+            [Neemle.ApiLite.Validation.Required] public string? Name { get; set; }
+        }
 
-            public partial class ProbeJson : System.Text.Json.Serialization.JsonSerializerContext
-            {
-            }
+        public partial class ProbeJson : System.Text.Json.Serialization.JsonSerializerContext
+        {
         }
         """;
 
@@ -141,11 +138,13 @@ public sealed class BodyContentTypeGuardTests
             .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     }
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "BodyGuardProbe",
-        [CSharpSyntaxTree.ParseText(source)],
-        References,
-        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "BodyGuardProbe",
+            [CSharpSyntaxTree.ParseText(source)],
+            References,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     private static readonly MetadataReference[] References = EndpointRuntimeHarness.References();
 }

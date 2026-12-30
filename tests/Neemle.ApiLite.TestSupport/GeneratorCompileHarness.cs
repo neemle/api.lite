@@ -53,6 +53,13 @@ internal static class GeneratorCompileHarness
         (error.StartsWith("CS0534", StringComparison.Ordinal) || error.StartsWith("CS7036", StringComparison.Ordinal))
         && error.Contains("JsonSerializerContext.", StringComparison.Ordinal);
 
+    // The same check, in line, for a compilation a test makes or edits itself.
+    public static T Compiles<T>(T fixture, Uncompilable? meant = null) where T : Compilation
+    {
+        MustCompile(fixture, meant);
+        return fixture;
+    }
+
     public static MetadataReference[] PlatformReferences(Func<string, bool>? exclude = null) =>
     [
         .. PlatformPaths

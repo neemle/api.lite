@@ -59,12 +59,13 @@ public sealed class ConfiguredMapInjectionPointTests
         return (string)symbol.ConstantValue!;
     }
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "InjectionPointProbe",
-        [CSharpSyntaxTree.ParseText(source)],
-        EndpointRuntimeHarness.References(),
-        new CSharpCompilationOptions(
-            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "InjectionPointProbe",
+            [CSharpSyntaxTree.ParseText(source)],
+            EndpointRuntimeHarness.References(),
+            new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     [Fact(DisplayName = "a scope-shaped marker on a REST request body makes the generator emit an injection point")]
     public void A_marked_request_body_produces_an_injection_point()

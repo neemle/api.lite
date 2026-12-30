@@ -175,11 +175,11 @@ public sealed class TenantFreePermissionDiagnosticTests
 
     private static MetadataReference AuthorityReference(string manifest)
     {
-        var compilation = CSharpCompilation.Create(
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             "AuthorityCarrier_" + Guid.NewGuid().ToString("N"),
             [CSharpSyntaxTree.ParseText(Metadata(manifest) + "namespace AuthorityCarrier { public static class Anchor { } }")],
             GeneratorCompileHarness.FrameworkReferences(),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         return GeneratorCompileHarness.ImageReference(compilation);
     }
 

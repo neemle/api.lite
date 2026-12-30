@@ -332,8 +332,8 @@ public sealed class ValidationToolParameterTests
 
         Assert.All(held, Assert.Null);
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }")));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }"))));
 
         var read = Assert.Single(PipelineFixture.Read(driver, InertToolParameters.ReferencedStep));
         Assert.Equal(IncrementalStepRunReason.Unchanged, read.Reason);

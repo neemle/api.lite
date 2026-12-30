@@ -43,9 +43,9 @@ public sealed class RegistrationCoverageTests
         var compilation = name is null
             ? GeneratorCompileHarness.Compile("Reg_" + Guid.NewGuid().ToString("N"), source,
                 GeneratorCompileHarness.ShippedReferences())
-            : CSharpCompilation.Create(
+            : GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
                 null, [GeneratorCompileHarness.Parse(source)], GeneratorCompileHarness.ShippedReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var run = GeneratorCompileHarness.Run(compilation, new BuildProperties(values), new RegistrationGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         return GeneratorCompileHarness.Flat(run.Text(hint));
@@ -141,11 +141,11 @@ public sealed class RegistrationCoverageTests
     [Fact(DisplayName = "a host of a compilation with no name is registered under App")]
     public void A_host_of_an_unnamed_compilation_is_App()
     {
-        var compilation = CSharpCompilation.Create(
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             null, [GeneratorCompileHarness.Parse(
                 "using Neemle.ApiLite;\n" + Tools + "\n[McpToolHost] public partial class Host : McpHost;")],
             GeneratorCompileHarness.ShippedReferences(),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
 
         var text = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator())
             .Text(RegistrationGenerator.McpHint);

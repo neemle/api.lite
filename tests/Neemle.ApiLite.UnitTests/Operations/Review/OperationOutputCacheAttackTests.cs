@@ -32,9 +32,9 @@ public sealed class OperationOutputCacheAttackTests
         Assert.Null(driver.GetRunResult().Results.Single().Exception);
         Assert.NotEmpty(driver.GetRunResult().Results.Single().GeneratedSources);
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
             GeneratorCompileHarness.Parse(
-                "namespace Other { public sealed class Unrelated { } }")));
+                "namespace Other { public sealed class Unrelated { } }"))));
 
         var result = driver.GetRunResult().Results.Single();
         Assert.Null(result.Exception);

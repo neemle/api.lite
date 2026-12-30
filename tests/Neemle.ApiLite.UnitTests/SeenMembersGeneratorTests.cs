@@ -217,8 +217,8 @@ public sealed class SeenMembersGeneratorTests
         driver = driver.RunGenerators(compilation);
         Assert.All(Reasons(driver), r => Assert.Equal(IncrementalStepRunReason.Cached, r));
 
-        var edited = compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Wire { public sealed class Unrelated { public int U; } }"));
+        var edited = GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Wire { public sealed class Unrelated { public int U; } }")));
         driver = driver.RunGenerators(edited);
         Assert.All(Reasons(driver), r => Assert.Equal(IncrementalStepRunReason.Unchanged, r));
         Assert.Single(driver.GetRunResult().Results.Single().GeneratedSources);

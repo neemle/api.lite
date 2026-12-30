@@ -489,7 +489,7 @@ public sealed class ValidationTemplateDiagnosticTests
         Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == Id);
 
         var edited = GeneratorCompileHarness.Parse(source + "// a comment after the types\n", path: SourcePath);
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, edited));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.ReplaceSyntaxTree(before, edited)));
 
         var reasons = driver.GetRunResult().Results.Single().TrackedSteps[ValidationGenerator.ReadStep]
             .SelectMany(s => s.Outputs).Select(o => o.Reason).ToList();
