@@ -1,0 +1,65 @@
+name: apil221-base-compare
+
+# THROWAWAY (APIL-221), never merged: what 49a3598f and 758e0299 do with the values another generator writes.
+on:
+  push:
+    branches:
+      - mutant/apil-221-base-compare
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  compare:
+    name: base against 49a3598f
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: head }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: base, ref: 758e0299b5aac4b1792735a5a27360d763062e9b }
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: The trees are what they are named
+        run: |
+          diff -r head/src base/src -q || true
+          git -C head fetch -q --depth=1 origin 49a3598f9674a928e4dae2545c42f7b2cac41cbc
+          git -C head diff --quiet 49a3598f9674a928e4dae2545c42f7b2cac41cbc -- src && echo "head src = 49a3598f"
+      - name: Probe both generators
+        run: |
+          u=tests/Neemle.ApiLite.UnitTests
+          cp head/$u/QaTwinTests.cs head/$u/QaRunTests.cs base/$u/
+          for t in head base; do
+            echo "QATREE $t"
+            (cd $t && QA_DUMP="$GITHUB_WORKSPACE/dump-$t" dotnet test $u/Neemle.ApiLite.UnitTests.csproj -c Release \
+              --filter 'FullyQualifiedName~QaTwinTests|FullyQualifiedName~QaRunTests' \
+              --logger 'console;verbosity=detailed' 2>&1) > $t.log || true
+            grep -E 'QARUN|error CS[0-9]+|^  Failed |^Total tests|^ +(Passed|Failed):' $t.log | cut -c 1-300
+            grep -E 'QARUN' $t.log | sed -E 's/[0-9a-fA-F]{32,}/G/g' > $t.run
+          done
+      - name: Compare
+        run: |
+          echo "COMPARE records head=$(ls dump-head | wc -l) base=$(ls dump-base | wc -l)"
+          echo "COMPARE differing-or-one-sided=$(diff -rq dump-head dump-base | wc -l)"
+          diff -rq dump-head dump-base | awk '{print $2}' | sed 's#.*/##' | tr '\n' ' ' | sed 's/^/COMPARE files /'; echo
+          for f in $(diff -rq dump-head dump-base | awk '{print $2}' | sed 's#.*/##' | head -12); do
+            echo "COMPARE ---- $f"; diff dump-base/$f dump-head/$f | head -30 | cut -c 1-300
+          done
+          echo "COMPARE runtime lines head=$(wc -l < head.run) base=$(wc -l < base.run)"
+          diff base.run head.run && echo "COMPARE runtime identical" || true
+          echo "COMPARE P2 throws in base:"
+          grep -l '^THROW' dump-base/*.txt | sed 's#.*/##' | tr '\n' ' '; echo
+          echo "COMPARE P2 throws in head:"
+          grep -l '^THROW' dump-head/*.txt | sed 's#.*/##' | tr '\n' ' '; echo
+          echo "COMPARE silent peer cases in base (no generator diagnostic of severity error, no throw):"
+          for f in dump-base/p-*-peer.txt; do
+            grep -qE '^THROW|^TOLD .*: error ' $f || echo -n "${f##*/} "
+          done
+          echo
+          test "$(ls dump-head | wc -l)" -gt 0 && diff -rq dump-head dump-base
