@@ -31,7 +31,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ReportParameterProblems(context, standDown, bindings);
         InertToolParameters.Register(context, standDown);
         RestBodyProse.Register(context, standDown);
-        UnreadArguments.Register(context, standDown);
     }
 
     private static void ReportParameterProblems(

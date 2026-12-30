@@ -22,9 +22,6 @@ internal sealed record ApiParamDoc(
     bool RendersVocabulary = false,
     string? DescriptionError = null)
 {
-    // The arguments written with something no generator can read, by name; null when all can be read.
-    internal string? Unread { get; init; }
-
     internal bool HasValueConstraint =>
         !Values.IsDefaultOrEmpty || ValuesFrom is not null || MinLength.HasValue || MaxLength.HasValue
         || Minimum.HasValue || Maximum.HasValue || Format is not null;
@@ -80,7 +77,6 @@ internal static class ApiParams
     {
         var a = p.GetAttributes().FirstOrDefault(x => x.ClassName() == AttributeName);
         if (a is null) return null;
-        var written = a.ApplicationSyntaxReference;
 
         var description = a.ConstructorArguments.Length > 0 ? a.ConstructorArguments[0].Value as string ?? "" : "";
         var values = ImmutableArray<string>.Empty;
@@ -91,10 +87,7 @@ internal static class ApiParams
         string? format = null;
         var single = false;
 
-        var readable = written is null
-            ? a.NamedArguments
-            : [.. a.NamedArguments.Where(x => !UnreadArguments.IsUnread(x.Value))];
-        foreach (var n in readable)
+        foreach (var n in a.NamedArguments)
         {
             switch (n.Key)
             {
@@ -126,20 +119,7 @@ internal static class ApiParams
         var (rendered, renders, unrenderable) = RenderDescription(description, valuesFrom, numbersFrom);
         return new ApiParamDoc(
             rendered, values, valuesFrom, numbersFrom, minLength, maxLength, minimum, maximum, format, single,
-            renders, unrenderable)
-        {
-            Unread = written is null ? null : Unreadable(a),
-        };
-    }
-
-    // The arguments of a declaration in source that cannot be read, by name. Read skips them and the declaration is
-    // reported: nothing is checked as empty and nothing left out. A referenced declaration is read as it stands.
-    private static string? Unreadable(AttributeData a)
-    {
-        if (UnreadArguments.Dropped(a)) return "an argument";
-        var names = string.Join(", ", a.ConstructorArguments.Where(UnreadArguments.IsUnread).Select(_ => "Description")
-            .Concat(a.NamedArguments.Where(x => UnreadArguments.IsUnread(x.Value)).Select(x => x.Key)));
-        return names.Length == 0 ? null : names;
+            renders, unrenderable);
     }
 
     internal const string VocabularyPlaceholder = "values";
@@ -375,11 +355,6 @@ internal static class ApiParams
 
     internal static string? Violation(ApiParamDoc doc, ApiParamCapacity capacity, bool bindsMultiple)
     {
-        if (doc.Unread is { } unread)
-            return unread + " holds a value the generator cannot read, such as a constant another source "
-                + "generator writes, which a generator does not see; write each value as a literal or a const "
-                + "that is not generated, and name only types that are not generated";
-
         var text = !doc.Values.IsDefaultOrEmpty || doc.ValuesFrom is not null
             || doc.MinLength.HasValue || doc.MaxLength.HasValue || doc.Format is not null;
         var number = doc.Minimum.HasValue || doc.Maximum.HasValue;
