@@ -88,8 +88,9 @@ public sealed class ValidationNestedCollectionBclTests
             $"[Valid] public List<global::{type.FullName}> L{i} {{ get; set; }}\n",
         }));
 
-        var built = RunWithWatchdog(
-            () => Build("public sealed class Host {\n" + members + "}"), TimeSpan.FromSeconds(120));
+        // Some core types are for evaluation only: naming one is an error until it is allowed.
+        var host = "#pragma warning disable SYSLIB5003\npublic sealed class Host {\n" + members + "}";
+        var built = RunWithWatchdog(() => Build(host), TimeSpan.FromSeconds(120));
 
         var named = built.Findings("APILITE042")
             .Select(found => Regex.Match(found.GetMessage(), "on '([AL]\\d+)'").Groups[1].Value)
