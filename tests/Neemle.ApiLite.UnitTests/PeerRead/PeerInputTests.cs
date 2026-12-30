@@ -28,11 +28,10 @@ public sealed class PeerInputTests
         });
         """;
 
-    [Fact(DisplayName = "[APIL-40] a value built from an additional file, a build property and file metadata is read")]
-    public void The_compiler_inputs_reach_the_peer()
+    // The additional file, the analyzer config that carries the build property and the file's metadata, and the one
+    // that sets an option on a source tree of the run to come.
+    private static (string Limits, string Config, string Tree) Inputs(PeerWork work)
     {
-        using var work = new PeerWork();
-        var peer = StandInPeer.Initializing(work, "peer", "Reader", Reader);
         var folder = work.Folder("project");
         var limits = PeerWork.Write(folder, "limits.txt", "1\n");
         var config = PeerWork.Write(folder, "generated.editorconfig", $"""
@@ -49,6 +48,15 @@ public sealed class PeerInputTests
             [{Path.Combine(work.Folder("run2"), "S0.cs")}]
             peer_key = 4
             """);
+        return (limits, config, tree);
+    }
+
+    [Fact(DisplayName = "[APIL-40] a value built from an additional file, a build property and file metadata is read")]
+    public void The_compiler_inputs_reach_the_peer()
+    {
+        using var work = new PeerWork();
+        var peer = StandInPeer.Initializing(work, "peer", "Reader", Reader);
+        var (limits, config, tree) = Inputs(work);
         var host = PeerHosts.Described("\"d\", MaxLength = Peer.Max", "string", false);
         var twin = work.Run(new RunnerInput(
             host, "namespace Wire { public static class Peer { public const int Max = 12345; } }"));
@@ -56,7 +64,7 @@ public sealed class PeerInputTests
         var read = work.Run(new RunnerInput(host)
         {
             Peers = [peer],
-            Additional = [limits, Path.Combine(folder, "absent.txt")],
+            Additional = [limits, Path.Combine(work.Folder("project"), "absent.txt")],
             Configs = [config, tree],
             Options = ["Nullable=enable", "InterceptorsNamespaces=;Wire.;"],
         });

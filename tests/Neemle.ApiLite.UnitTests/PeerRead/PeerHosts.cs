@@ -24,7 +24,7 @@ internal static class PeerHosts
         }
         """;
 
-    public static string Host(string declarations, string actions, string tools = "") => $$"""
+    private const string Usings = """
         #nullable enable
         using System;
         using System.Collections.Generic;
@@ -32,6 +32,10 @@ internal static class PeerHosts
         using Neemle.ApiLite;
         using Neemle.ApiLite.Validation;
 
+
+        """;
+
+    public static string Host(string declarations, string actions, string tools = "") => Usings + $$"""
         namespace Wire
         {
             public sealed record Row(int A);
