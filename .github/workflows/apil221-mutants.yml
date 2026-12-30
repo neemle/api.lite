@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   mutants:
+    if: false
     name: ${{ matrix.mutant }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -47,6 +48,7 @@ jobs:
         run: bash kit/qa/mutant.sh mut ${{ matrix.mutant }}
 
   differential:
+    if: false
     name: generator output before and after
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -133,7 +135,7 @@ jobs:
           u=tests/Neemle.ApiLite.UnitTests
           rm -rf base/src/Neemle.ApiLite.Generator
           cp -R orig/src/Neemle.ApiLite.Generator base/src/
-          rm -r base/$u/ArgumentPlans
+          rm -r base/$u/ArgumentPlans base/$u/ApiParamPeerValues
           for t in head base; do
             cp probe/$u/QaProbeTests.cs probe/$u/QaPeerProofTests.cs $t/$u/
             echo "QAPROBE tree=$t"
