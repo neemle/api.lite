@@ -22,10 +22,9 @@ jobs:
         with: { persist-credentials: false, path: tree }
       - name: Restore and build without the reviewer tests
         run: bash tree/qa/test.sh tree "dotnet build $UNIT -c Release" 2>&1 | tail -5
-      - name: Run the reviewer tests with no network
+      - name: Run the probe with no network
         run: |
-          cp tree/qa/reviewer/*.cs tree/tests/Neemle.ApiLite.UnitTests/ArgumentPlans/
-          filter='FullyQualifiedName~PlannedShapeAllocationTests'
+          cp tree/qa/probe/*.cs tree/tests/Neemle.ApiLite.UnitTests/
           bash tree/qa/isolated.sh tree "dotnet test $UNIT -c Release --no-restore \
-            --logger 'console;verbosity=normal' --filter '$filter'" 2>&1 \
-            | grep -E 'error [A-Z]+[0-9]+|^  Failed |^  Passed |Assert|Expected|Actual|Collection|^Total|^ +(Passed|Failed):'
+            --logger 'console;verbosity=detailed' --filter 'FullyQualifiedName~QaPeerKinds'" 2>&1 \
+            | grep -E 'QAKINDS|error [A-Z]+[0-9]+|^  Failed |^Total|^ +(Passed|Failed):' | cut -c 1-330
