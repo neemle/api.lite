@@ -21,11 +21,12 @@ public sealed partial class McpToolGenerator
     // rules' errors, with or without a validator.
     private CsExpression ValidatedBody(
         List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
-        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, ShapeArguments extras)
+        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, ShapeArguments extras,
+        bool validated)
     {
         var listing = ValidationOptions.From(B).ListErrors;
         var ruled = ValidationGenerator.HasRules(shape, B.IgnoreNames);
-        var called = ruled && CallsValidator(shape, compilation);
+        var called = ruled && validated;
         if (ruled && !called) ReportUnchecked(notes, compilation, parameter, tool, shape);
         if (listing && (called || extras.Lists.Count + extras.Marked.Count > 0))
             return CallCollector(index, built, checks, extras, called);
@@ -65,16 +66,14 @@ public sealed partial class McpToolGenerator
     // The positional members of the shape marked required that may be null, each with the argument names the tool reads
     // it under: the binding takes null for one, so only a look at what the call sent tells that it was left out.
     private (string Member, string[] Names, string? Helper)[] MarkedSent(
-        string parameter, ImmutableArray<IPropertySymbol> members,
+        IEnumerable<ArgumentPlan.Entry> members, ILookup<string, IPropertySymbol> filled,
         IReadOnlyDictionary<string, ImmutableArray<string>> aliases) =>
         members
-            .Where(member => McpReadGuards.AsksSent(member, !B.UsesJsonLite))
+            .Where(member => member.Demand == ArgumentDemand.Marked)
             .Select(member => (
-                Casing.Camel(member.Name),
-                aliases.TryGetValue(parameter + "." + member.Name, out var spelt)
-                    ? spelt.ToArray()
-                    : new[] { Casing.Camel(member.Name) },
-                BinderFor(member.Type)?.Helper))
+                member.Name,
+                aliases.TryGetValue(member.Slot, out var spelt) ? spelt.ToArray() : new[] { member.Name },
+                BinderFor(filled[member.Member!].First().Type)?.Helper))
             .ToArray();
 
     // What a call can leave out of the shape: each with its name in a validator error, the local that takes its text
