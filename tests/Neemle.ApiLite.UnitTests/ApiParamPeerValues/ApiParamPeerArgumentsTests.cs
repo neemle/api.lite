@@ -15,7 +15,8 @@ public sealed class ApiParamPeerArgumentsTests
         {
             public static class PeerTexts
             {
-                public const string A = "a"; public const int N = 3; public const double D = 3; public const bool B = true;
+                public const string A = "a"; public const int N = 3;
+                public const double D = 3; public const bool B = true;
             }
             public enum PeerKind { One }
             public static class PeerLimits { public const int Max = 3; }
@@ -95,6 +96,18 @@ public sealed class ApiParamPeerArgumentsTests
         Assert.Equal("APILITE069", refusal.Id);
         Assert.Contains("'Wire.Put.Tag'", refusal.GetMessage(), StringComparison.Ordinal);
         Assert.Contains(": " + argument + " holds a value", refusal.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[APIL-221] a declaration that can be read is told what it was told before")]
+    [InlineData("[ApiParam] string kind", "says nothing")]
+    [InlineData("[ApiParam()] string kind", "says nothing")]
+    [InlineData("[ApiParam(\"k\", Values = null!, Single = true)] string kind", "Single says")]
+    public void A_readable_declaration_is_not_reported_as_unread(string parameter, string reason)
+    {
+        var refusal = Refusal("", "[Get(\"x\")]", parameter);
+
+        Assert.Equal("APILITE012", refusal.Id);
+        Assert.Contains(reason, refusal.GetMessage(), StringComparison.Ordinal);
     }
 
     private static Diagnostic Refusal(string types, string verb, string parameters)

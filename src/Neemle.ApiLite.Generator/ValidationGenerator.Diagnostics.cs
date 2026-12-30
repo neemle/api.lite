@@ -49,15 +49,15 @@ public sealed partial class ValidationGenerator
         + "is checked and published; remove the constraint from [ApiParam].",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
-    internal static readonly DiagnosticDescriptor ApiParamValuesUnread = new(
-        "APILITE069", "A body member has [ApiParam] Values the generator cannot read",
-        "'{0}.{1}' has [ApiParam] Values with a value the generator cannot read, such as a constant another "
-        + "source generator writes, which a generator does not see, so nothing is published or checked from it. "
-        + "Write each value as a literal or a const that is not generated.",
+    internal static readonly DiagnosticDescriptor ApiParamUnread = new(
+        "APILITE069", "A body member has an [ApiParam] argument the generator cannot read",
+        "'{0}.{1}' has an [ApiParam] that cannot be honoured as written: {2} holds a value the generator cannot "
+        + "read, such as a constant another source generator writes, which a generator does not see. Write each "
+        + "value as a literal or a const that is not generated, and name only types that are not generated.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static DiagnosticDescriptor Described(bool? equal) =>
-        equal is null ? ApiParamValuesUnread : equal.Value ? ApiParamRepeatsRule : ApiParamContradictsRule;
+        equal is null ? ApiParamUnread : equal.Value ? ApiParamRepeatsRule : ApiParamContradictsRule;
 
     internal static readonly DiagnosticDescriptor NestedCycle = new(
         "APILITE045", "A [Valid] member is on a cycle of nested objects",
