@@ -27,4 +27,5 @@ jobs:
           cp tree/qa/probe/*.cs tree/tests/Neemle.ApiLite.UnitTests/
           bash tree/qa/isolated.sh tree "dotnet test $UNIT -c Release --no-restore \
             --logger 'console;verbosity=detailed' --filter 'FullyQualifiedName~QaPeerKinds'" > probe.log 2>&1 || true
-          grep -E 'QAKINDS|error [A-Z]+[0-9]+|^  Failed |^Total|^ +(Passed|Failed):' probe.log | cut -c 1-330 || tail -40 probe.log
+          grep -E 'QAKINDS|error [A-Z]+[0-9]+|^  Failed |^Total|^ +(Passed|Failed):' probe.log | cut -c 1-330
+          grep -q '^Total' probe.log || tail -40 probe.log | cut -c 1-330
