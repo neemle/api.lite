@@ -777,9 +777,11 @@ sources they build are in `tests/PackConsumer`.
   `CONSUMER_I_EDITORCONFIG` (a `#pragma` or an `.editorconfig` severity of `none` does not leave the build clean). A
   peer that cannot be built or restored fails the run with `CONSUMER_I_PEER`: it is never skipped, and the arms of
   consumer J, which need the same peer, then do not run.
-- **Consumer J, the same peer under the other build modes.** With `ApiLitePreCompile=true`: `CONSUMER_J_COUNT` (not
-  exactly one APILITE031 per type at its source declaration, or another diagnostic), `CONSUMER_J_EQUAL` (the runner's
-  files and the default-mode files differ in name or text, or the compiler wrote a file) and `CONSUMER_J_RUNNER` (the
+- **Consumer J, the same peer under the other build modes.** With `ApiLitePreCompile=true` and
+  `ApiLitePreCompileReadPeers=false`: `CONSUMER_J_COUNT` (not exactly one APILITE031 per type at its source
+  declaration, or another diagnostic) and `CONSUMER_J_EQUAL` (the runner's files and the default-mode files differ in
+  name or text, or the compiler wrote a file). Reading peers: `CONSUMER_J_READ` (an ApiLite diagnostic, a file the
+  compiler wrote, or runner files that differ from those of the source twin). And `CONSUMER_J_RUNNER` (the
   runner prints other diagnostics than it does with no peer; the oracle is a json.lite build property the runner
   refuses, so an empty list on either side fails too). With `ApiLiteRuntimeOnly=true`, and with the package
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a

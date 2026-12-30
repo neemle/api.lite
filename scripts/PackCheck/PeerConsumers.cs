@@ -125,11 +125,15 @@ internal static class PeerConsumers
     }
 
     // CONSUMER J (APIL-55), the same synthetic in-compiler peer generator under the other build modes.
-    //   ApiLitePreCompile=true: the ApiLite generators stand down in the compiler and the runner wrote the files, but
-    //   the peer still adds its member in the compiler run, so the analyzer (which stays) reports exactly one
-    //   APILITE031 per type at the source declaration against the manifest the runner wrote (CONSUMER_J_COUNT); the
-    //   runner's files equal the files of the default-mode build apart from location (CONSUMER_J_EQUAL); what the
-    //   runner itself prints is what it prints with no peer in the build, for one diagnostic it really prints
+    //   ApiLitePreCompile=true with ApiLitePreCompileReadPeers=false: the ApiLite generators stand down in the
+    //   compiler and the runner wrote the files, but the peer still adds its member in the compiler run, so the
+    //   analyzer (which stays) reports exactly one APILITE031 per type at the source declaration against the manifest
+    //   the runner wrote (CONSUMER_J_COUNT); the runner's files equal the files of the default-mode build apart from
+    //   location (CONSUMER_J_EQUAL).
+    //   ApiLitePreCompile=true, reading peers (the default, APIL-40): the runner reads the member the peer adds, so no
+    //   APILITE diagnostic is reported and its files are those of the in-compiler build of the source twin, the member
+    //   written in source and no peer (CONSUMER_J_READ).
+    //   What the runner itself prints is what it prints with no peer in the build, for one diagnostic it really prints
     //   (CONSUMER_J_RUNNER).
     //   ApiLiteRuntimeOnly=true, and a project that gets the package through another project, with the peer present:
     //   no APILITE031, no analyzer exception and no generated file (CONSUMER_J_RUNTIMEONLY).
@@ -137,12 +141,51 @@ internal static class PeerConsumers
         ConsumerContext ctx, string generator, string bodies, string defaultMode, Func<string, string, string> variant)
     {
         var j = variant(Consumer(ctx, "j"), bodies);
-        var run = Build(j, ctx.Cache, "-p:ApiLitePreCompile=true");
+        var run = Build(j, ctx.Cache, "-p:ApiLitePreCompile=true", "-p:ApiLitePreCompileReadPeers=false");
         Expect(ctx.Failures, "J a peer generator adds a member, ApiLitePreCompile=true", run, true);
         PreCompileReports(ctx.Failures, Diagnostics(run.Output), bodies);
         RunnerPrintsTheSame(ctx, bodies, variant);
         RunnerFilesEqualDefault(ctx.Failures, j, defaultMode);
+        RunnerReadsThePeer(ctx, bodies, variant);
         RuntimeOnlyModes(ctx, generator, bodies, variant);
+    }
+
+    // What the peer adds, written in source: the twin of the reading row.
+    const string PeerTwin = """
+        namespace PackConsumer.Peered;
+
+        public partial class PeerRestBody { public int PeerAdded { get; set; } }
+
+        public sealed partial record PeerToolShape { public int PeerAdded { get; set; } }
+        """;
+
+    static void RunnerReadsThePeer(ConsumerContext ctx, string bodies, Func<string, string, string> variant)
+    {
+        var failures = ctx.Failures;
+        var read = variant(Consumer(ctx, "j-read"), bodies);
+        var run = Build(read, ctx.Cache, "-p:ApiLitePreCompile=true");
+        Expect(failures, "J a peer generator adds a member, the runner reads it", run, true);
+        var reported = Diagnostics(run.Output).Where(d => d.Code.StartsWith("APILITE", StringComparison.Ordinal));
+        foreach (var found in reported)
+            failures.Add($"CONSUMER_J_READ {found.Code} is reported for a member the runner read: {found.Text}");
+        foreach (var inCompiler in Generated(read))
+            failures.Add($"CONSUMER_J_READ the compiler wrote {Path.GetFileName(inCompiler)}");
+        var twin = Consumer(ctx, "j-read-twin");
+        File.WriteAllText(Path.Combine(twin, "PeerBodies.cs"), bodies);
+        File.WriteAllText(Path.Combine(twin, "PeerTwin.cs"), PeerTwin);
+        Expect(failures, "J the source twin of the peer's member", Build(twin, ctx.Cache), true);
+        ReadFilesEqualTwin(failures, read, twin);
+    }
+
+    static void ReadFilesEqualTwin(List<string> failures, string read, string twin)
+    {
+        var expected = Generated(twin).ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllText(f));
+        var actual = PeerReadKit.RunnerFiles(read).ToDictionary(f => Path.GetFileName(f.Key), f => f.Value);
+        if (expected.Count == 0)
+            failures.Add("CONSUMER_J_READ the source twin wrote no file, so there is nothing to compare");
+        foreach (var name in expected.Keys.Union(actual.Keys).Order(StringComparer.Ordinal))
+            if (expected.GetValueOrDefault(name) != actual.GetValueOrDefault(name))
+                failures.Add($"CONSUMER_J_READ {name}: the runner's text differs from the source twin's");
     }
 
     static void PreCompileReports(List<string> failures, List<Diag> found, string bodies)
