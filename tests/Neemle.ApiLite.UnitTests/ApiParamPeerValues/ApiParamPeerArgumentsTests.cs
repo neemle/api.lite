@@ -131,6 +131,34 @@ public sealed class ApiParamPeerArgumentsTests
         Assert.Equal(3, declared.MaxLength);
     }
 
+    // Only a declaration in source is reported as unread, so only there may an argument be skipped: a referenced one
+    // whose type the host cannot resolve keeps the constraint it was refused for.
+    [Fact(DisplayName = "[APIL-221] a referenced declaration naming a type the host lacks keeps that argument")]
+    public void A_referenced_declaration_keeps_a_type_the_host_lacks()
+    {
+        var references = GeneratorCompileHarness.ShippedReferences();
+        var external = Image("Ext", "namespace Ext { public enum Kind { One } }", references);
+        var library = Image(
+            "Declared",
+            "namespace Lib { public class C { public void M("
+            + "[Neemle.ApiLite.ApiParam(\"d\", ValuesFrom = typeof(Ext.Kind))] string a) { } } }",
+            [.. references, external]);
+        var host = GeneratorCompileHarness.Compile("Host", "", [.. references, library]);
+        var method = host.GetTypeByMetadataName("Lib.C")!.GetMembers("M").OfType<IMethodSymbol>().Single();
+
+        var declared = ApiParams.Read(method.Parameters[0])!;
+
+        Assert.Null(declared.Unread);
+        Assert.True(declared.HasValueConstraint);
+    }
+
+    private static MetadataReference Image(string name, string source, IEnumerable<MetadataReference> references)
+    {
+        var image = new MemoryStream();
+        Assert.True(GeneratorCompileHarness.Compile(name, source, references).Emit(image).Success);
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
     private static Diagnostic Refusal(string types, string verb, string parameters)
     {
         var source = Source.Replace("/*types*/", types).Replace("/*verb*/", verb)
