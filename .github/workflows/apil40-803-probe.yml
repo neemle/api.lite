@@ -1,0 +1,55 @@
+# Throwaway (APIL-40, rule 803.6): the first run of the reviewer's test, with no network. Never merged.
+name: apil40-803-probe
+
+on:
+  push:
+    branches:
+      - apil40-803-probe
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: tests with no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image
+        run: docker build --quiet -t apil40-probe docker/test
+      - name: Restore (network on; compiles and runs no test source)
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" apil40-probe
+          dotnet restore tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+      - name: A container of this kind has no route out
+        run: >
+          docker run --rm --network none apil40-probe
+          bash -c '! getent hosts api.nuget.org && ! timeout 5 bash -c "</dev/tcp/1.1.1.1/443"'
+      - name: Build and test with no network
+        run: >
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/src" apil40-probe
+          dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-restore
+          --filter "FullyQualifiedName~PeerOptimizationTests|FullyQualifiedName~PeerCompilationSettingsTests"
+          --logger "console;verbosity=detailed"
+
+  packcheck:
+    name: package checks without the unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No reviewer source in this job
+        run: rm -rf tests/Neemle.ApiLite.UnitTests
+      - name: Image
+        run: docker build --quiet -t apil40-probe docker/test
+      - name: Pack and check
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" apil40-probe bash -c
+          'bash docker/test/stage.sh prepare integration
+          && dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+          && dotnet run --project scripts/PackCheck -- package artifacts'

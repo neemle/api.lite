@@ -9,6 +9,7 @@ internal static class PeerReadArms
         PeerReadValues.Disagreeing(ctx);
         PeerReadValues.Newer(ctx);
         PeerReadInputs.Inputs(ctx);
+        PeerReadSettings.Settings(ctx);
         PeerReadUnchanged.Frameworks(ctx);
         PeerReadUnchanged.Demos(ctx);
         PeerReadUnchanged.UnusedTypes(ctx);
