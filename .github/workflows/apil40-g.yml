@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { path: main, ref: 92a24b5a }
+        with: { path: main, ref: 92a24b5afb887b11bf0dcfc05c5f2411775c928e }
       - uses: actions/checkout@v7
         with: { path: linq, repository: neemle/linq.lite, ref: main }
       - uses: actions/setup-dotnet@v6
