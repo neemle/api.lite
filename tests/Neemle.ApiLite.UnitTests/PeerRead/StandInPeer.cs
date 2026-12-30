@@ -7,6 +7,9 @@ namespace Neemle.ApiLite.Tests;
 // The stand-in peers: neutral generator assemblies a test compiles itself. They name no real library.
 internal static class StandInPeer
 {
+    // A name no other loaded assembly has.
+    public static string Unique(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
+
     // "<name>.dll" in the folder, compiled from the source; each reference given replaces a platform assembly of the
     // same simple name.
     public static string Library(PeerWork work, string folder, string name, string code, params string[] references)
@@ -28,7 +31,7 @@ internal static class StandInPeer
     // A generator whose Initialize is the given statements over the parameter context.
     public static string Initializing(
         PeerWork work, string folder, string name, string initialize, params string[] references) =>
-        Library(work, folder, name, $$"""
+        Library(work, folder, Unique(name), $$"""
             using System;
             using System.Linq;
             using Microsoft.CodeAnalysis;

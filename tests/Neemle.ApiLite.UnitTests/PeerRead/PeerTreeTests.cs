@@ -64,7 +64,7 @@ public sealed class PeerTreeTests
         using var work = new PeerWork();
         var peer = StandInPeer.Emitting(work, "peer", "Constants", PeerHosts.Constants);
 
-        var read = work.Run(new RunnerInput("class C { Wire.Peer? p; Absent? a; }")
+        var read = work.Run(new RunnerInput("class C { int n = Wire.Peer.N; Absent? a; }")
         {
             Peers = [peer],
             Generators = [new Diagnosing().AsSourceGenerator()],

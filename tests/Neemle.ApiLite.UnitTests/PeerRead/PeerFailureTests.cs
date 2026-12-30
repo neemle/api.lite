@@ -47,8 +47,8 @@ public sealed class PeerFailureTests
     public void A_peer_that_cannot_load_is_one_warning()
     {
         using var work = new PeerWork();
-        var helper = StandInPeer.Library(work, "stubs", "Helper", "public class Base { }");
-        var orphan = StandInPeer.Library(work, "bad", "Orphan", """
+        var helper = StandInPeer.Library(work, "stubs", StandInPeer.Unique("Helper"), "public class Base { }");
+        var orphan = StandInPeer.Library(work, "bad", StandInPeer.Unique("Orphan"), """
             using Microsoft.CodeAnalysis;
 
             [Generator]
@@ -64,7 +64,7 @@ public sealed class PeerFailureTests
         var read = work.Run(new RunnerInput(Host) { Peers = [orphan, broken, Good(work)] });
 
         Assert.Equal(0, read.Exit);
-        Assert.Equal(1, read.Lines("Orphan.dll'"));
+        Assert.Equal(1, read.Lines(Path.GetFileName(orphan) + "'"));
         Assert.Equal(1, read.Lines("Broken.dll'"));
         Assert.Equal(2, read.Lines("warning PRECOMPILE010"));
         RunnerOutcome.SameFiles(twin, read);
@@ -84,7 +84,7 @@ public sealed class PeerFailureTests
                 public interface IIncrementalGenerator { void Initialize(object context); }
             }
             """);
-        var newer = StandInPeer.Library(work, "bad", "Newer", """
+        var newer = StandInPeer.Library(work, "bad", StandInPeer.Unique("Newer"), """
             [Microsoft.CodeAnalysis.Generator]
             public sealed class NewerGenerator : Microsoft.CodeAnalysis.IIncrementalGenerator
             {
