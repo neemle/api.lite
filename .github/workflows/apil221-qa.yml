@@ -1,7 +1,7 @@
 name: apil221-qa
 
-# THROWAWAY (APIL-221 QA), never merged: generator output before and after on inputs DEV's comparison did not hold, and
-# mutants of the marks in the plan entry alone.
+# THROWAWAY (APIL-221 QA), never merged: peer-supplied values against the same text written in source, on the base
+# generator and on the head.
 on:
   push:
     branches:
@@ -16,14 +16,16 @@ env:
 
 jobs:
   probe:
-    name: qa probe and mutants
+    name: qa delta probe
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with: { path: head }
+      - uses: actions/checkout@v7
+        with: { path: base, ref: 758e0299b5aac4b1792735a5a27360d763062e9b }
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Differential and mutants
+      - name: Peer against twin, head and base
         run: bash head/qa/run.sh "$GITHUB_WORKSPACE"
