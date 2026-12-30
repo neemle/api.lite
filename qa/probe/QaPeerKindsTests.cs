@@ -84,4 +84,54 @@ public sealed class QaPeerKindsTests
         ? "Array(" + (value.IsNull ? "null" : string.Join(";", value.Values.Select(Say))) + ")"
         : value.Kind + ":" + (value.Value ?? "null")
             + (value.Value is ITypeSymbol type ? "(" + type.TypeKind + ")" : "");
+
+    private const string Peer = """
+        namespace Wire
+        {
+            public static class PeerTexts
+            {
+                public const string A = "a"; public const int N = 3; public const double D = 3;
+            }
+            public enum PeerKind { One }
+            public static class PeerChecks { public static bool M(string value) => true; }
+        }
+        """;
+
+    private static readonly string[] Others =
+    [
+        "[property: Required(ErrorMessage = PeerTexts.A)] string Tag",
+        "[property: Required(Code = PeerTexts.A)] string Tag",
+        "[property: MaxLength(PeerTexts.N)] string Tag",
+        "[property: MinLength(PeerTexts.N)] string Tag",
+        "[property: MaxLength(3, ErrorMessage = PeerTexts.A)] string Tag",
+        "[property: Minimum(PeerTexts.N)] int Tag",
+        "[property: Maximum(PeerTexts.D)] double Tag",
+        "[property: OneOf(PeerTexts.A)] string Tag",
+        "[property: OneOf(\"b\", PeerTexts.A)] string Tag",
+        "[property: OneOf(new string[] { PeerTexts.A })] string Tag",
+        "[property: OneOf(typeof(PeerKind))] string Tag",
+        "[property: Pattern(PeerTexts.A)] string Tag",
+        "[property: MaxItems(PeerTexts.N)] string[] Tag",
+        "[property: MinItems(PeerTexts.N)] string[] Tag",
+        "[property: Check(PeerTexts.A)] string Tag",
+        "[property: Check(typeof(PeerChecks), \"M\")] string Tag",
+    ];
+
+    [Fact]
+    public void SayOthers()
+    {
+        foreach (var declared in Others)
+        {
+            var source = "#nullable enable\nusing Neemle.ApiLite.Validation;\nnamespace Wire { public sealed record Put("
+                + declared + "); }";
+            var compilation = GeneratorCompileHarness.Compile("Others", source, McpGoldenReferences.All());
+            var outcome = GeneratorCompileHarness.Run(
+                compilation, new Neemle.ApiLite.Generator.ValidationGenerator(), new PeerTestDoubles.TextGenerator(Peer));
+            var told = string.Join(",", outcome.Diagnostics.Select(x => x.Id));
+            var emitted = outcome.Text("ApiLite.Validators.g.cs").Split('\n')
+                .Where(x => x.Contains("Tag")).Select(x => x.Trim());
+            var errors = outcome.Output.GetDiagnostics().Count(x => x.Severity == DiagnosticSeverity.Error);
+            Console.WriteLine($"QAKINDS other {declared} || told=[{told}] errors={errors} emitted={string.Join(" ~ ", emitted)}");
+        }
+    }
 }
