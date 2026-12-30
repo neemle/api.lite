@@ -42,7 +42,7 @@ public sealed class PeerGenerator : IIncrementalGenerator
                     " public override Wire.Money Read(ref System.Text.Json.Utf8JsonReader r, System.Type t, System.Text.Json.JsonSerializerOptions o) => new(r.GetDecimal());" +
                     " public override void Write(System.Text.Json.Utf8JsonWriter w, Wire.Money v, System.Text.Json.JsonSerializerOptions o) => w.WriteNumberValue(v.V); } }");
             if (compilation.GetTypeByMetadataName("Wire.Grown") != null)
-                spc.AddSource("Grown.g.cs", "namespace Wire { public partial class Grown { public string Extra { get; set; } = \"\"; } }");
+                spc.AddSource("Grown.g.cs", "#nullable enable\nnamespace Wire { public partial class Grown { public string Extra { get; set; } = \"\"; } }");
         });
     }
 }
