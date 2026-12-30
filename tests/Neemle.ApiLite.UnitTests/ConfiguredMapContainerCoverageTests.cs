@@ -53,8 +53,14 @@ public sealed class ConfiguredMapContainerCoverageTests
         }
         """;
 
+    private static readonly GeneratorCompileHarness.Uncompilable WrongOptIns = new(
+        "member Broken writes the two opt-ins with values of the wrong type",
+        "CS0029 Cannot implicitly convert type 'string' to 'bool'",
+        "CS0029 Cannot implicitly convert type 'int' to 'bool'");
+
     private static readonly Lazy<Compilation> Compiled = new(() =>
-        GeneratorCompileHarness.Compile("MapCoverage", Source, GeneratorCompileHarness.ShippedReferences()));
+        GeneratorCompileHarness.Compile(
+            "MapCoverage", Source, GeneratorCompileHarness.ShippedReferences(), doesNotCompile: WrongOptIns));
 
     private static INamedTypeSymbol Type(string name) => Compiled.Value.GetTypeByMetadataName("M." + name)!;
 

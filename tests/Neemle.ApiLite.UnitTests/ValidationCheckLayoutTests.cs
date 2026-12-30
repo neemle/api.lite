@@ -15,11 +15,17 @@ public sealed class ValidationCheckLayoutTests
         "using System;\nusing System.Collections.Generic;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\n"
         + "namespace Probe;\n";
 
+    private static readonly GeneratorCompileHarness.Uncompilable Unusable = new(
+        "rows name a check method, a base or a cycle of bases the compiler refuses",
+        "CS0619 'Old' is obsolete",
+        "CS0146 Circular base type dependency involving 'Cyc",
+        "CS0103 The name 'Gone' does not exist");
+
     private static CSharpCompilation Build(string declarations, params MetadataReference[] more) =>
         GeneratorCompileHarness.Compile(
             "ValidationCheckLayout_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Usings + declarations, path: SourcePath)],
-            [.. GeneratorCompileHarness.PlatformReferences(), .. more]);
+            [.. GeneratorCompileHarness.PlatformReferences(), .. more], doesNotCompile: Unusable);
 
     private static void AssertCompiles(string declarations, params MetadataReference[] more) =>
         Assert.Empty(Build(declarations, more).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
@@ -263,8 +269,10 @@ public sealed class ValidationCheckLayoutTests
     [Fact(DisplayName = "[UC-025] the Check of a base in another assembly that grants access resolves at the heir")]
     public void An_inherited_check_of_a_granting_assembly_resolves()
     {
-        var source = "[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"ConsumerD\")]\n"
-            + InheritedLibrary;
+        var source = InheritedLibrary.Replace(
+            "namespace Lib;\n",
+            "[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"ConsumerD\")]\nnamespace Lib;\n",
+            StringComparison.Ordinal);
         var reference = Library(source, "CheckLibE_" + Guid.NewGuid().ToString("N"));
         var compilation = GeneratorCompileHarness.Compile(
             "ConsumerD", Usings + "public sealed class Body : Lib.Base { }",

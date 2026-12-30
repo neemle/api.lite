@@ -38,8 +38,12 @@ public sealed class FailClosedTests
     private static ApiLiteModule Module(GateBuild build) =>
         Assert.Single(ApiLiteRegistry.Modules, m => m.Assembly == build.Assembly.GetName().Name);
 
+    private static readonly GeneratorCompileHarness.Uncompilable WrongShape = new(
+        "a broken declaration gives a host method a shape the host's own code cannot call",
+        "CS0029 Cannot implicitly convert type 'System.Threading.Tasks.Task<System.Guid?>'");
+
     private static Diagnostic[] Errors(string source, bool mcp) =>
-        [.. GateBuilds.RunAll("Probe" + Guid.NewGuid().ToString("N"), source).Diagnostics
+        [.. GateBuilds.RunAll("Probe" + Guid.NewGuid().ToString("N"), source, WrongShape).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     [Theory(DisplayName = "[APIL-185 AC6] a declared model whose host service is not registered refuses start-up, "

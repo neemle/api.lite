@@ -66,16 +66,25 @@ internal static class DeclarationFixture
 
         """;
 
-    internal static CSharpCompilation Compile(string declarations, string types = Host) =>
-        Compile([declarations], types);
+    private static readonly GeneratorCompileHarness.Uncompilable Unresolved = new(
+        "the row declares a type that does not resolve, to show the reader passes over it",
+        "CS0246 The type or namespace name 'Missing' could not be found");
 
-    internal static CSharpCompilation Compile(string[] declarationFiles, string types = Host)
+    internal static CSharpCompilation Compile(
+        string declarations, string types = Host, GeneratorCompileHarness.Uncompilable? doesNotCompile = null) =>
+        Compile([declarations], types, doesNotCompile);
+
+    internal static CSharpCompilation Compile(
+        string[] declarationFiles, string types = Host, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var trees = declarationFiles.Select((text, i) =>
             GeneratorCompileHarness.Parse(Usings + text, null, "Declarations" + i + ".cs")).ToList();
         trees.Add(GeneratorCompileHarness.Parse(Usings + types, null, "Types.cs"));
+        var meant = declarationFiles.Any(d => d.Contains("typeof(Missing)", StringComparison.Ordinal))
+            ? Unresolved
+            : doesNotCompile;
         return GeneratorCompileHarness.Compile(
-            "Declared", trees, GeneratorCompileHarness.PlatformReferences());
+            "Declared", trees, GeneratorCompileHarness.PlatformReferences(), doesNotCompile: meant);
     }
 
     internal static ModelDeclarations Read(string declarations, string types = Host) =>

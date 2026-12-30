@@ -14,7 +14,11 @@ public sealed class McpHostAmbiguousNameTests
                         + "and none reports it")]
     public void An_ambiguous_host_is_found()
     {
-        var built = Compile(DeclaredVariant("public class SecMcp { }"));
+        var built = Compile(
+            DeclaredVariant("public class SecMcp { }"),
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "another type shares the host's name",
+                "CS0260 Missing partial modifier on declaration of type 'SecMcp'"));
 
         Assert.DoesNotContain(built.Diagnostics, d => d.Id.StartsWith("APILITE", StringComparison.Ordinal));
         Assert.DoesNotContain(built.Diagnostics, d => d.Id == "CS8785");

@@ -24,9 +24,23 @@ public sealed class RemovedSpellingCompileTests
 
     private static string Host(string member) => "public class H : McpHost { protected override " + member + " }";
 
+    private static readonly GeneratorCompileHarness.Uncompilable Removed = new(
+        "every source spells something the runtime has removed",
+        "'RequireTenant",
+        "'RequireScopeMutate",
+        "'McpTenancy",
+        "'McpTenancyClass'",
+        "'SkipTenantResolution'",
+        "'ITenantAccess'",
+        "'RequestFacts'",
+        "'H.AdmitTenancy(",
+        "'H.Audit(",
+        "'IAuthorizer.HasPermissionAsync(",
+        "'DenialTenant'");
+
     private static string[] Errors(string source) =>
     [
-        .. GeneratorCompileHarness.Compile("Removed", Usings + source, Shipped)
+        .. GeneratorCompileHarness.Compile("Removed", Usings + source, Shipped, doesNotCompile: Removed)
             .GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => d.Id + " " + d.GetMessage(CultureInfo.InvariantCulture)),

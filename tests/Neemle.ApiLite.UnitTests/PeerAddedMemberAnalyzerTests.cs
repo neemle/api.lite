@@ -132,10 +132,14 @@ public sealed class PeerAddedMemberAnalyzerTests
 
     // Assembly attributes written by hand come before the first declaration.
     internal static CSharpCompilation Manual(string assemblyAttributes, params string[] parts) =>
+        Manual(null, assemblyAttributes, parts);
+
+    internal static CSharpCompilation Manual(
+        GeneratorCompileHarness.Uncompilable? doesNotCompile, string assemblyAttributes, params string[] parts) =>
         GeneratorCompileHarness.Compile(
             "Analyzed",
-            Header + assemblyAttributes + string.Concat(parts),
-            GeneratorCompileHarness.PlatformReferences());
+            [GeneratorCompileHarness.Parse(Header + assemblyAttributes + string.Concat(parts))],
+            GeneratorCompileHarness.PlatformReferences(), doesNotCompile: doesNotCompile);
 
     private static CSharpCompilation Build(params string[] parts) => Manual("", parts);
 
@@ -485,6 +489,11 @@ public sealed class PeerAddedMemberAnalyzerTests
         Assert.Empty(Reports(output));
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable WrittenByPeer = new(
+        "the input names a type that only a peer generator writes",
+        "CS0246 The type or namespace name 'Whole' could not be found",
+        "CS0103 The name 'PeerConstants' does not exist");
+
     [Fact(DisplayName = "limit: a type a peer defines as a whole is in no manifest and is not reported")]
     public void A_type_wholly_defined_by_a_peer_is_not_reported()
     {
@@ -493,7 +502,8 @@ public sealed class PeerAddedMemberAnalyzerTests
             "public string? Name { get; set; }\n        public Whole Held { get; set; } = new();");
         var whole = new PeerTestDoubles.TextGenerator(
             "namespace Wire { public class Whole { public int W { get; set; } } }");
-        var output = Driven(Build(held), BuildProperties.None, new SeenMembersGenerator(), whole);
+        var output = Driven(
+            Manual(WrittenByPeer, "", held), BuildProperties.None, new SeenMembersGenerator(), whole);
 
         Assert.Null(Seen(output, "Wire.Whole"));
         Assert.Equal("Held,Name,Nested,Wrapped", Seen(output, "Wire.Body"));
@@ -512,7 +522,7 @@ public sealed class PeerAddedMemberAnalyzerTests
         var constants = new PeerTestDoubles.TextGenerator(
             "namespace Wire { public static class PeerConstants { public const Cond Mode = Cond.Never; } }");
         var output = Driven(
-            Build(Attributes, body), Props(("JsonLiteIgnoreAttributes", "Wire.HideAttribute")),
+            Manual(WrittenByPeer, "", Attributes, body), Props(("JsonLiteIgnoreAttributes", "Wire.HideAttribute")),
             new SeenMembersGenerator(), constants);
 
         // An unresolved Condition is JSONLITE004 and keeps the member (json.lite 0.1.1), so it is listed and the

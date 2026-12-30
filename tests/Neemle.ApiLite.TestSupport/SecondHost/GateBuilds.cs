@@ -45,13 +45,15 @@ internal static class GateBuilds
             GeneratorCompileHarness.Compile(name, source, references, uniqueName: false), generators);
     }
 
-    internal static GeneratorCompileHarness.Outcome RunAll(string name, string source)
+    internal static GeneratorCompileHarness.Outcome RunAll(
+        string name, string source, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll", "Neemle.JsonLite.Runtime.dll" }
                 .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
         return GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, source, references, uniqueName: false),
+            GeneratorCompileHarness.Compile(
+                name, source, references, uniqueName: false, doesNotCompile: doesNotCompile),
             new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(), new RegistrationGenerator());
     }
 

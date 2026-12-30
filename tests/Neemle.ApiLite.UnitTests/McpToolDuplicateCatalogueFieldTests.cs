@@ -18,11 +18,15 @@ public sealed class McpToolDuplicateCatalogueFieldTests
         "private static readonly (string Name, string Desc, Arg[] Args)[] Tools =\n"
         + "{ (\"thing.read\", \"hand-written\", [new Arg(\"id\", \"string\", true)]) };\n";
 
+    private static readonly GeneratorCompileHarness.Uncompilable RepeatedField = new(
+        "the catalogue field is declared more than once",
+        "CS0102 The type 'FixtureHost' already contains a definition for 'Tools'");
+
     private static Diagnostic[] Reported(string tools)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "McpCatalogueDuplicate", NoModel(Source(Named(("Description", null)), "Guid id", tools: tools)),
-            GeneratorCompileHarness.FrameworkReferences());
+            GeneratorCompileHarness.FrameworkReferences(), doesNotCompile: RepeatedField);
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         return [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];

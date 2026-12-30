@@ -32,8 +32,9 @@ internal static class GeneratorCompileHarness
 
     private static readonly ConditionalWeakTable<Compilation, Compilation> Checked = [];
 
-    // Every fixture compiles as given. Only a member a generator is to write (its name begins with Generated) may be
-    // absent from it. A compilation is checked once, where it is first seen.
+    // Every fixture compiles as given. Two things only may be absent from it, both written by a generator: a member
+    // whose name begins with Generated, and the body System.Text.Json's generator gives a JsonSerializerContext, which
+    // no input compilation here has had run over it. A compilation is checked once, where it is first seen.
     public static void MustCompile(Compilation fixture, Uncompilable? meant = null)
     {
         if (Checked.TryGetValue(fixture, out _)) return;
@@ -41,11 +42,16 @@ internal static class GeneratorCompileHarness
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => d.Id + " " + d.GetMessage())
             .Where(error => !error.Contains("'Generated", StringComparison.Ordinal)
+                && !LeftToStj(error)
                 && meant?.Errors.Any(named => error.Contains(named, StringComparison.Ordinal)) != true)
             .ToArray();
         Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));
         Checked.AddOrUpdate(fixture, fixture);
     }
+
+    private static bool LeftToStj(string error) =>
+        (error.StartsWith("CS0534", StringComparison.Ordinal) || error.StartsWith("CS7036", StringComparison.Ordinal))
+        && error.Contains("JsonSerializerContext.", StringComparison.Ordinal);
 
     public static MetadataReference[] PlatformReferences(Func<string, bool>? exclude = null) =>
     [
@@ -90,6 +96,14 @@ internal static class GeneratorCompileHarness
 
         return [.. references];
     }
+
+    // The shipped references and ASP.NET, for a fixture whose actions answer IResult.
+    public static MetadataReference[] WebReferences() =>
+    [
+        .. ShippedReferences(),
+        .. PlatformReferences(
+            path => !Path.GetFileName(path).StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal))
+    ];
 
     public static MetadataReference[] PlatformReferencesWith(IEnumerable<string> required, string? except = null)
     {

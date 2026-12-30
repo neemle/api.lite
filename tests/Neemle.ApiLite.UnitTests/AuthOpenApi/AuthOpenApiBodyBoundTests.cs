@@ -10,8 +10,12 @@ public sealed class AuthOpenApiBodyBoundTests
 {
     private const string Action = "[ApiController(\"\")] public class C { [Post(\"x\")] public Task<IResult> A(";
 
-    private static string Source(string types, string body) => "namespace B { " + types + " " + Action + body
+    private static string Source(string types, string body) => "namespace B { " + Published(types) + " " + Action + body
         + " body) => Task.FromResult(Results.Ok()); } }";
+
+    // A public action takes only public types.
+    private static string Published(string types) =>
+        System.Text.RegularExpressions.Regex.Replace(types, @"(?<!public )\b(record|class) ", "public $1 ");
 
     private static async Task<(GeneratorCompileHarness.Outcome Run, long Milliseconds)> Finished(
         string source, params MetadataReference[] references) => await Finished(source, false, references);

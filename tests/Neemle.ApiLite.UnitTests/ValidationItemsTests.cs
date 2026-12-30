@@ -29,12 +29,13 @@ public sealed class ValidationItemsTests
 
     private const string Many = "V must have at most 3 items";
 
-    internal static GeneratorCompileHarness.Outcome Generate(string declarations)
+    internal static GeneratorCompileHarness.Outcome Generate(
+        string declarations, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationItems_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Usings + declarations, path: SourcePath)],
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(), doesNotCompile: doesNotCompile);
         return GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
     }
 
@@ -429,6 +430,13 @@ public sealed class ValidationItemsTests
         Assert.Empty(outcome.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable UnboundCount = new(
+        "the rows write a count attribute the compiler cannot bind",
+        "CS1503 Argument 1: cannot convert from '<null>' to 'int'",
+        "CS1503 Argument 1: cannot convert from 'int[]' to 'int'",
+        "CS1503 Argument 1: cannot convert from 'string' to 'int'",
+        "CS7036 There is no argument given that corresponds to the required parameter 'count' of 'MinItemsAttribute.");
+
     [Theory(DisplayName = "[SEC][UC-025] a bound the compiler could not bind reads as zero and breaks no generator")]
     [InlineData("MinItems")]
     [InlineData("MinItems()")]
@@ -437,7 +445,8 @@ public sealed class ValidationItemsTests
     [InlineData("MinItems(new[] { 1 })")]
     public void An_unbound_bound_is_zero(string written)
     {
-        var outcome = Generate($$"""public sealed class Body { [{{written}}] public int[]? V { get; set; } }""");
+        var outcome = Generate(
+            $$"""public sealed class Body { [{{written}}] public int[]? V { get; set; } }""", UnboundCount);
         var property = outcome.Output.GetTypeByMetadataName("Probe.Body")!.GetMembers("V").OfType<IPropertySymbol>();
 
         Assert.Empty(outcome.Diagnostics);

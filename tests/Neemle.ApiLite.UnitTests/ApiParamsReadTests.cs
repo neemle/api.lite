@@ -80,10 +80,20 @@ public sealed class ApiParamsReadTests
         }
         """;
 
+    private static readonly GeneratorCompileHarness.Uncompilable WrongTypes = new(
+        "parameter p writes every key of [ApiParam] with a value of the wrong type",
+        "CS0029 Cannot implicitly convert type 'int' to 'string[]'",
+        "CS0029 Cannot implicitly convert type 'string' to 'int'",
+        "CS0029 Cannot implicitly convert type 'string' to 'double'",
+        "CS0029 Cannot implicitly convert type 'int' to 'string'",
+        "CS0029 Cannot implicitly convert type 'int' to 'bool'",
+        "CS1503 Argument 1: cannot convert from 'int' to 'string'");
+
     private static readonly Lazy<IMethodSymbol> Method = new(() =>
     {
         var references = GeneratorCompileHarness.ShippedReferences();
-        var compilation = GeneratorCompileHarness.Compile("ApiParamsRead", Source, references);
+        var compilation = GeneratorCompileHarness.Compile(
+            "ApiParamsRead", Source, references, doesNotCompile: WrongTypes);
         return compilation.GetTypeByMetadataName("R.C")!.GetMembers("M").OfType<IMethodSymbol>().Single();
     });
 
@@ -139,7 +149,8 @@ public sealed class ApiParamsReadTests
     {
         var source = Source.Replace("typeof(Plain)", $"typeof({type})");
         var references = GeneratorCompileHarness.ShippedReferences();
-        var compilation = GeneratorCompileHarness.Compile("Sorted", source, references);
+        var compilation = GeneratorCompileHarness.Compile(
+            "Sorted", source, references, doesNotCompile: WrongTypes);
         var parameter = compilation.GetTypeByMetadataName("R.C")!.GetMembers("M").OfType<IMethodSymbol>().Single()
             .Parameters[0];
 

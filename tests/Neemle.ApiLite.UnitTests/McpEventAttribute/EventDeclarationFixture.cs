@@ -26,12 +26,19 @@ internal static class EventDeclarationFixture
 
         """;
 
-    internal static GeneratorCompileHarness.Outcome Run(string declarations, params IIncrementalGenerator[] generators)
+    internal static GeneratorCompileHarness.Outcome Run(
+        string declarations, params IIncrementalGenerator[] generators) =>
+        Run(declarations, null, generators);
+
+    internal static GeneratorCompileHarness.Outcome Run(
+        string declarations, GeneratorCompileHarness.Uncompilable? doesNotCompile,
+        params IIncrementalGenerator[] generators)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             [Path.Combine(AppContext.BaseDirectory, "Neemle.ApiLite.Runtime.dll")]);
         return GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("EventDecl", Head + declarations, references),
+            GeneratorCompileHarness.Compile(
+                "EventDecl", Head + declarations, references, doesNotCompile: doesNotCompile),
             generators.Length == 0 ? [new RegistrationGenerator()] : generators);
     }
 

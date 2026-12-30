@@ -512,7 +512,11 @@ public sealed class ValidationNumericRangeTests
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationNumericUnbound",
             "using Neemle.ApiLite.Validation;\nnamespace Probe;\npublic sealed class Body { [Minimum] public int A { get; set; } [Maximum(\"x\")] public int B { get; set; } }",
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(),
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "both bounds are written so the compiler cannot bind them",
+                "CS1729 'MinimumAttribute' does not contain a constructor that takes 0 arguments",
+                "CS1503 Argument 1: cannot convert from 'string' to 'long'"));
         var body = compilation.GetTypeByMetadataName("Probe.Body")!;
 
         var rules = body.GetMembers().OfType<IPropertySymbol>().SelectMany(p => ValidationRules.Read(p, true)).ToArray();

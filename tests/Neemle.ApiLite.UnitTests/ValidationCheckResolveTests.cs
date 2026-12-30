@@ -17,11 +17,17 @@ public sealed class ValidationCheckResolveTests
         "using System;\nusing System.Collections.Generic;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\n"
         + "namespace Probe;\n";
 
+    private static readonly GeneratorCompileHarness.Uncompilable Unresolvable = new(
+        "rows write a [Check] the compiler itself refuses",
+        "CS0103 The name 'Missing' does not exist",
+        "CS0246 The type or namespace name 'NoSuchType' could not be found",
+        "CS1729 'CheckAttribute' does not contain a constructor");
+
     private static CSharpCompilation Build(string declarations, params MetadataReference[] more) =>
         GeneratorCompileHarness.Compile(
             "ValidationCheck_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Usings + declarations, path: SourcePath)],
-            [.. GeneratorCompileHarness.PlatformReferences(), .. more]);
+            [.. GeneratorCompileHarness.PlatformReferences(), .. more], doesNotCompile: Unresolvable);
 
     private static void AssertCompiles(string declarations, params MetadataReference[] more) =>
         Assert.Empty(Build(declarations, more).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));

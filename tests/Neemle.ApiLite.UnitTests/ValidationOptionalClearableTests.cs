@@ -298,7 +298,7 @@ public sealed class ValidationOptionalClearableTests
             [Positive] public Optional<List<T>> Listed { get; set; }
         }
 
-        namespace Other
+        public static class Other
         {
             public readonly record struct Optional<T>(bool IsPresent, T? Value);
         }
