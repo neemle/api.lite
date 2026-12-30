@@ -1,109 +1,87 @@
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Neemle.ApiLite.Generator;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// THROWAWAY (APIL-221): what each generator does with an attribute constant another generator supplies. Prints only.
+// THROWAWAY (APIL-221): the shape Roslyn gives a generator for each [ApiParam] argument it cannot read. Prints only.
 public sealed class QaPeerKindsTests
 {
-    private const string Peer = """
-        namespace Wire { public static class PeerTexts { public const string A = "a"; public const int N = 3; } }
-        """;
-
     private const string Source = """
         #nullable enable
         using System;
-        using System.Threading.Tasks;
         using Neemle.ApiLite;
-        using Neemle.ApiLite.Validation;
 
         namespace Wire
         {
-            public sealed record Row(int A);
-            public static class RowView { public static string Render(Row row) => ""; }
-            /*types*/
-            /*controller*/
+            public static class Own
+            {
+                public const string Text = PeerTexts.A;
+                public const int Number = PeerTexts.N;
+            }
+
             public sealed class Things
             {
-                /*verb*/
-                public Task<Outcome<Row>> Read(/*parameters*/) => throw new NotImplementedException();
+                public void Read(/*parameter*/ string kind) { }
             }
-            /*host*/
         }
         """;
 
-    private const string Host = "[McpToolHost] public partial class Host : McpHost;";
-    private const string Tool = "[McpTool(\"thing.read\", Description = \"d\", Mask = \"m\", View = typeof(RowView))]";
-
-    private static readonly (string Name, string Types, string Controller, string Verb, string Parameters,
-        string Hosted)[] Cases =
+    private static readonly string[] Cases =
     [
-        ("rest-param", "", "[ApiController]", "[Get(\"x\")]",
-            "[ApiParam(\"k\", Values = new[] { PeerTexts.A })] string kind", ""),
-        ("rest-param-mixed", "", "[ApiController]", "[Get(\"x\")]",
-            "[ApiParam(\"k\", Values = new[] { \"b\", PeerTexts.A })] string kind", ""),
-        ("rest-param-typed", "", "[ApiController]", "[Get(\"x\")]",
-            "[ApiParam(\"k\", Values = new string[] { PeerTexts.A })] string kind", ""),
-        ("rest-param-maxlength", "", "[ApiController]", "[Get(\"x\")]",
-            "[ApiParam(\"k\", MaxLength = PeerTexts.N)] string kind", ""),
-        ("rest-param-mixed-maxlength", "", "[ApiController]", "[Get(\"x\")]",
-            "[ApiParam(\"k\", MaxLength = PeerTexts.N, MinLength = 1)] string kind", ""),
-        ("rest-param-description", "", "[ApiController]", "[Get(\"x\")]",
-            "[ApiParam(PeerTexts.A, MinLength = 1)] string kind", ""),
-        ("rest-body-member", "public sealed record Put([property: ApiParam(\"t\", Values = new[] { PeerTexts.A })] "
-            + "string Tag);", "[ApiController]", "[Post(\"x\")]", "Put put", ""),
-        ("rest-body-twinned", "public sealed record Put([property: OneOf(\"a\"), ApiParam(\"t\", "
-            + "Values = new[] { PeerTexts.A })] string Tag);", "[ApiController]", "[Post(\"x\")]", "Put put", ""),
-        ("tool-param", "", "", Tool, "[ApiParam(\"k\", Values = new[] { PeerTexts.A })] string kind", Host),
-        ("tool-param-rest", "", "[ApiController]", "[Get(\"x\")] " + Tool,
-            "[ApiParam(\"k\", Values = new[] { PeerTexts.A })] string kind", Host),
-        ("tool-member", "public sealed record Put([property: ApiParam(\"t\", Values = new[] { PeerTexts.A })] "
-            + "string Tag);", "", Tool, "Put put", Host),
-        ("tool-arguments", "", "",
-            "[McpTool(\"thing.read\", Description = \"d\", Mask = \"m\", View = typeof(RowView), "
-            + "Arguments = new[] { PeerTexts.A })]", "string kind", Host),
-        ("oneof", "public sealed record Put([property: OneOf(PeerTexts.A)] string Tag);", "[ApiController]",
-            "[Post(\"x\")]", "Put put", ""),
+        "[ApiParam(PeerTexts.A)]",
+        "[ApiParam(PeerTexts.A, MinLength = 1)]",
+        "[ApiParam(\"d\" + PeerTexts.A, MinLength = 1)]",
+        "[ApiParam(description: PeerTexts.A)]",
+        "[ApiParam($\"x{PeerTexts.A}\")]",
+        "[ApiParam(Own.Text, MinLength = 1)]",
+        "[ApiParam(\"k\", Values = new string[] { PeerTexts.A })]",
+        "[ApiParam(\"k\", Values = new string[] { \"b\", PeerTexts.A })]",
+        "[ApiParam(\"k\", Values = new string[] { Own.Text })]",
+        "[ApiParam(\"k\", Values = new[] { Own.Text })]",
+        "[ApiParam(\"k\", Values = new string[] { \"b\", null! })]",
+        "[ApiParam(\"k\", Values = PeerTexts.A)]",
+        "[ApiParam(\"k\", MinLength = PeerTexts.N)]",
+        "[ApiParam(\"k\", MaxLength = PeerTexts.N)]",
+        "[ApiParam(\"k\", MaxLength = PeerTexts.N + 1)]",
+        "[ApiParam(\"k\", MaxLength = (int)PeerTexts.L)]",
+        "[ApiParam(\"k\", MaxLength = Own.Number)]",
+        "[ApiParam(\"k\", MaxLength = PeerTexts.N, MinLength = 1)]",
+        "[ApiParam(\"k\", Minimum = PeerTexts.N)]",
+        "[ApiParam(\"k\", Maximum = PeerTexts.D)]",
+        "[ApiParam(\"k\", Maximum = (double)PeerTexts.N)]",
+        "[ApiParam(\"k\", Format = PeerTexts.A)]",
+        "[ApiParam(\"k\", Format = Own.Text)]",
+        "[ApiParam(\"k\", Single = PeerTexts.B)]",
+        "[ApiParam(\"k\", Single = !PeerTexts.B)]",
+        "[ApiParam(\"k\", ValuesFrom = typeof(PeerKind))]",
+        "[ApiParam(\"k\", NumbersFrom = typeof(PeerLimits))]",
+        "[ApiParam(\"k\", ValuesFrom = typeof(PeerKind[]))]",
     ];
 
     [Fact]
     public void Say()
     {
-        foreach (var c in Cases)
+        foreach (var declared in Cases)
         {
-            var source = Source.Replace("/*types*/", c.Types).Replace("/*controller*/", c.Controller)
-                .Replace("/*verb*/", c.Verb).Replace("/*parameters*/", c.Parameters).Replace("/*host*/", c.Hosted);
-            Run(c.Name, source);
+            var compilation = GeneratorCompileHarness.Compile(
+                "Kinds", Source.Replace("/*parameter*/", declared), McpGoldenReferences.All());
+            var tree = compilation.SyntaxTrees.Single();
+            var method = tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single();
+            var model = compilation.GetSemanticModel(tree);
+            var attribute = model.GetDeclaredSymbol(method.ParameterList.Parameters[0])!.GetAttributes().Single();
+            var written = method.DescendantNodes().OfType<AttributeSyntax>().Single().ArgumentList!.Arguments;
+            var ctor = string.Join(",", attribute.ConstructorArguments.Select(Say));
+            var named = string.Join(",", attribute.NamedArguments.Select(x => x.Key + "=" + Say(x.Value)));
+            var syntax = string.Join(",", written.Select(x =>
+                (model.GetConstantValue(x.Expression).HasValue ? "const:" : "not-const:")
+                + model.GetTypeInfo(x.Expression).Type?.TypeKind));
+            Console.WriteLine($"QAKINDS {declared} || ctor=[{ctor}] named=[{named}] syntax=[{syntax}]");
         }
     }
 
-    private static void Run(string name, string source)
-    {
-        var compilation = GeneratorCompileHarness.Compile("Kinds", source, McpGoldenReferences.All());
-        var driver = GeneratorCompileHarness.NewDriver(
-                BuildProperties.None, new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(),
-                new ValidationGenerator(), new JsonCodecGenerator(), new SeenMembersGenerator(),
-                new PeerTestDoubles.TextGenerator(Peer))
-            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
-        foreach (var run in driver.GetRunResult().Results)
-        {
-            var generator = run.Generator.GetGeneratorType().Name;
-            if (run.Exception is { } failure)
-                Console.WriteLine($"QAKINDS {name} {generator} THREW {failure.Message.Split('.')[0]}");
-            else
-                foreach (var told in run.Diagnostics)
-                    Console.WriteLine($"QAKINDS {name} {generator} {told.Id} {told.GetMessage()}");
-        }
-
-        var errors = output.GetDiagnostics().Where(x => x.Severity == DiagnosticSeverity.Error).ToArray();
-        var files = output.SyntaxTrees.Count() - 1;
-        Console.WriteLine($"QAKINDS {name} files={files} errors={errors.Length} "
-            + string.Join(" | ", errors.Take(2).Select(x => x.Id)));
-        foreach (var tree in output.SyntaxTrees.Where(x => x.FilePath.Contains("Endpoints")))
-            foreach (var line in tree.ToString().Split('\n').Where(x => x.Contains("kind") && x.Contains("if")).Take(3))
-                Console.WriteLine($"QAKINDS {name} emitted {line.Trim()}");
-    }
+    private static string Say(TypedConstant value) => value.Kind == TypedConstantKind.Array
+        ? "Array(" + (value.IsNull ? "null" : string.Join(";", value.Values.Select(Say))) + ")"
+        : value.Kind + ":" + (value.Value ?? "null")
+            + (value.Value is ITypeSymbol type ? "(" + type.TypeKind + ")" : "");
 }
