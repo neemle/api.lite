@@ -23,6 +23,14 @@ default.
 | `ApiLiteActorEnter` | `none` | your data layer opens a per-user scope: the expression called with the user id, for example `global::My.Db.EnterUser` |
 | `ApiLiteUniqueViolationCatch` | `none` | your database reports duplicates as an exception: a `catch (...) when (...)` clause, answered `409` with `{"error":"a record with these values already exists"}` |
 
+## Pre-compile
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `ApiLitePreCompile` | `false` | `true` runs the generators before the compiler with the package's runner: see [pre-compile mode](precompile.md) |
+| `ApiLitePreCompileOutputPath` | under `obj/` | the directory the runner writes to; it must be one the runner owns |
+| `ApiLitePreCompileReadPeers` | `true` | under pre-compile the runner also runs the project's other generators, so that the values and members they add are read. `false`, in any case: it runs the ApiLite generators alone, on the package's compiler. MSBuild only, not a compiler-visible property |
+
 ## JSON
 
 | Property | Default | Effect |

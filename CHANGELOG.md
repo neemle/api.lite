@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Under `ApiLitePreCompile=true` the runner runs the project's other generators, and the ApiLite generators read the
+  values and members they add: `[ApiParam]` arguments, constructor defaults, enum values, attribute names, schema
+  constants and body members. Their output is read only. The runner is given the SDK's compiler. New property
+  `ApiLitePreCompileReadPeers` (default `true`; `false` turns it off) and new warnings `PRECOMPILE010`,
+  `PRECOMPILE011` and `PRECOMPILE012`. With a generator that contributes, pre-compile output differs from in-compiler
+  output. Every pre-compile build takes longer. The default mode is unchanged and does not read other generators
+  (docs/peer-generators.md).
+- `ApiLitePreCompile=true` with `ApiLiteJson=stj` and `PublishAot` builds (it failed with `CS9144`).
+
 ## 0.1.0-pre.12
 
 - Neemle.JsonLite 0.1.0-pre.6 (the package-icon build of 0.1.0-pre.5 under a version of its own; the library is unchanged).

@@ -792,6 +792,18 @@ sources they build are in `tests/PackConsumer`.
   generators) and `CONSUMER_V_PEER`: a second peer generator adds a validation attribute to an existing member and a new
   property, the build must report the property alone and the program must accept a value the added rules would refuse.
 
+- **Consumer PR, other generators under pre-compile.** Stand-in peer generators built by the check, and the packed
+  package with `ApiLitePreCompile=true`. The oracle of a value is the twin: the same project with the peer's text in
+  source. Codes: `CONSUMER_PR_PEER` (a stand-in peer did not build), `CONSUMER_PR_VALUES` (the values and the added
+  member of a peer do not give the twin's files or diagnostics), `CONSUMER_PR_P6` (a disagreeing schema constant is not
+  `APILITE013` once), `CONSUMER_PR_NEWER` (a peer built against a newer compiler than the package's is not read),
+  `CONSUMER_PR_INPUTS` (a value from an additional file, a build property and file metadata is not read),
+  `CONSUMER_PR_COMPILE` (a peer's file is compiled or written), `CONSUMER_PR_INCREMENTAL` (an unchanged build rewrites,
+  a changed input does not reach the output, or two clean builds differ), `CONSUMER_PR_UNCHANGED` (reading on and off
+  differ for hosts with the framework's generators, the demo, demo-phone or unused peer types), `CONSUMER_PR_FAILING`
+  (a peer that cannot load and one that throws are not one warning each), `CONSUMER_PR_STJ_AOT` (stj with `PublishAot`)
+  and `CONSUMER_PR_OFF` (reading off does not give the output without the peer, or names the SDK's compiler).
+
 The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
 is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is
 the consumer's letter and its name (`A default reference`, `B ApiLiteRuntimeOnly=true`, `D ApiLitePreCompile=true`,

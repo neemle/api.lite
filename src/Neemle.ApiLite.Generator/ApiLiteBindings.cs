@@ -16,6 +16,10 @@ internal sealed record ApiLiteBindings
     // the key (it never stands itself down), however its options file came by it.
     internal const string StandDownKey = "ApiLitePreCompile";
 
+    // Set by the pre-compile runner for its own run, never by a build property: its endpoint file is source to the
+    // compiler, so the request delegate generator reads it there.
+    internal const string TypedHandlersKey = "ApiLiteRunnerTypedHandlers";
+
     internal static readonly ApiLiteBindings Default = new();
 
     public string ApiHelpers { get; init; } = "Neemle.ApiLite.ApiHelpers";
@@ -40,6 +44,11 @@ internal sealed record ApiLiteBindings
     public string PublishValidation { get; init; } = "false";
     public string ValidationErrors { get; init; } = "first";
     public bool PreCompile { get; init; }
+
+    // Under ApiLiteJson=stj in the runner's run: each endpoint handler is written as a RequestDelegate. The request
+    // delegate generator cannot see the members the System.Text.Json generator adds to the context a handler names, so
+    // it would take the lambda for a Delegate and intercept a call that binds as a RequestDelegate (CS9144).
+    public bool TypedHandlers { get; init; }
 
     // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
     // JsonLiteIgnoreAttributes, then WireIgnore); under the temporary stj path, whose codec is System.Text.Json's and
@@ -79,6 +88,7 @@ internal sealed record ApiLiteBindings
         return new ApiLiteBindings
         {
             PreCompile = preCompile,
+            TypedHandlers = json == JsonStj && options.TryGetValue("build_property." + TypedHandlersKey, out _),
             ApiHelpers = Read(nameof(ApiHelpers), Default.ApiHelpers),
             AdmissionStage = Read(nameof(AdmissionStage), Default.AdmissionStage),
             Outcome = Read(nameof(Outcome), Default.Outcome),

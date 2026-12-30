@@ -29,9 +29,17 @@
        The runner runs only where the generators would: not with ApiLiteRuntimeOnly=true and only in a project that
        references the package directly, the rule of ApiLiteAnalyzerScope below. A project that gets the package through
        another project has no generator assembly for the runner to load (PRECOMPILE006), so a global
-       ApiLitePreCompile=true leaves it alone. -->
+       ApiLitePreCompile=true leaves it alone.
+
+       The runner also runs the project's other generators, so that ApiLite reads the values and members they add: it
+       is given @(Analyzer), @(AdditionalFiles) and @(EditorConfigFiles) (the file MSBuild generates from the build
+       properties and file metadata is among them) in peers.txt, and the SDK's compiler as its first probe directory
+       ($(RoslynTargetsPath)/bincore, where it exists), because a generator may be built for a compiler newer than the
+       package's. What those generators add is read only: it is neither written nor added to @(Compile).
+       ApiLitePreCompileReadPeers=false turns this off, compiler and all. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
+    <_ApiLiteEditorConfigTarget Condition="'$(GenerateMSBuildEditorConfigFile)' == 'true'">GenerateMSBuildEditorConfigFile</_ApiLiteEditorConfigTarget>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
   </PropertyGroup>
 
@@ -84,13 +92,15 @@
                      And '$(ApiLiteRuntimeOnly)' != 'true'
                      And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences">
+          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences;$(_ApiLiteEditorConfigTarget)">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
     <PropertyGroup>
       <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
       <_ApiLiteDotnet>$(DOTNET_HOST_PATH)</_ApiLiteDotnet>
       <_ApiLiteDotnet Condition="'$(_ApiLiteDotnet)' == ''">dotnet</_ApiLiteDotnet>
+      <_ApiLiteReadPeers Condition="!$([System.String]::Equals('$(ApiLitePreCompileReadPeers.Trim().ToLowerInvariant())', 'false'))">true</_ApiLiteReadPeers>
+      <_ApiLiteSdkCompiler Condition="'$(_ApiLiteReadPeers)' == 'true' And Exists('$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll')">$(RoslynTargetsPath)/bincore</_ApiLiteSdkCompiler>
     </PropertyGroup>
     <ItemGroup>
       <_ApiLiteSource Include="@(Compile->'%(FullPath)')" />
@@ -127,7 +137,13 @@
       <_ApiLiteOption Include="JsonLiteNameAttributes=$([MSBuild]::Escape('$(JsonLiteNameAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteIgnoreAttributes=$([MSBuild]::Escape('$(JsonLiteIgnoreAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteStringEnumAttributes=$([MSBuild]::Escape('$(JsonLiteStringEnumAttributes)'))" />
+      <_ApiLiteRunnerProbeOption Include="ApiLiteRunnerProbe=$([MSBuild]::Escape('$(_ApiLiteSdkCompiler)'))" Condition="'$(_ApiLiteSdkCompiler)' != ''" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(_ApiLiteReadPeers)' == 'true'">
+      <_ApiLitePeerLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
+      <_ApiLitePeerLine Include="@(AdditionalFiles->'additional=%(FullPath)')" />
+      <_ApiLitePeerLine Include="@(EditorConfigFiles->'config=%(FullPath)')" />
     </ItemGroup>
     <MakeDir Directories="$(_ApiLiteWorkDir)" />
     <WriteLinesToFile File="$(_ApiLiteWorkDir)sources.txt" Lines="@(_ApiLiteSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
@@ -145,7 +161,11 @@
     <Error Condition="'@(_ApiLiteWrittenLine->Count())' != '@(_ApiLiteGivenLine->Count())'"
            Code="PRECOMPILE009"
            Text="A build property the pre-compile runner reads holds a line break inside its value. The runner takes one option a line, so the text after the break would be read as another option. Write the value of each ApiLite* and JsonLite* property on one line; $(_ApiLiteWorkDir)options.txt shows the broken one." />
-    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot;"
+    <WriteLinesToFile Condition="'$(_ApiLiteReadPeers)' == 'true'" File="$(_ApiLiteWorkDir)peers.txt" Lines="@(_ApiLitePeerLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <PropertyGroup>
+      <_ApiLitePeerArguments Condition="'$(_ApiLiteReadPeers)' == 'true'">&quot;peers:$(_ApiLiteWorkDir)peers.txt&quot; &quot;InterceptorsNamespaces=$(InterceptorsNamespaces);$(InterceptorsPreviewNamespaces)&quot;</_ApiLitePeerArguments>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot; $(_ApiLitePeerArguments)"
           StandardOutputImportance="low" />
     <ItemGroup>
       <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />

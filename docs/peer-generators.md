@@ -22,9 +22,35 @@ ApiLite generators write. Nothing the compiler reports says so unless APILITE031
 compilation is still subject to each artifact's own rules: for example, a validator is written only for a type declared
 in source that no generic type encloses.
 
-## Three routes to a visible member
+## Pre-compile mode reads other generators
 
-A member is read when it is in the compilation the ApiLite generators receive. There are three ways to put it there.
+With `ApiLitePreCompile=true` the ApiLite generators run before the compiler, and their runner runs the project's other
+generators first: the members and the values they add are read as if they were written in source. Nothing is asked of
+the other generator, and nothing names it. [Pre-compile mode](precompile.md#other-generators) states how, what it costs
+and where it stops. This is the route for a generator that only runs inside the compiler.
+
+## The default mode: another generator's work is not read
+
+In the default mode the ApiLite generators run inside the compiler, where no generator sees another's output. A value
+or member another generator supplies is **not supported** there. The symptoms, for a value that is a constant or a type
+the other generator declares:
+
+| What the value is used in | What happens in the default mode |
+| --- | --- |
+| an `[ApiParam]` argument (`MinLength`, `Maximum`, `Format`, `Single` and the like) | silently left out, as if the argument were not written; a description, `ValuesFrom` or `NumbersFrom` can be refused with `APILITE012` or `APILITE007` |
+| `[ApiParam]` `Values` | the ApiLite generators stop with an exception, which the package turns into the build error `CS8785` |
+| a constructor default (`int N = Other.N`) | a body that leaves the member out does not get the default |
+| the value of an enum member | the member is missing from the published set, and its name is refused |
+| the argument of an attribute named by `JsonLiteNameAttributes` | the member's wire name is its own name |
+| a property that `[McpSchemaConst]` states, returning a different constant | `APILITE013` is not reported |
+| a member added to a body type | absent from everything generated; `APILITE031` reports it |
+
+There are two ways out: set `ApiLitePreCompile=true`, or write the value or the member in source.
+
+## Three routes to a visible member in either mode
+
+A member is read in any mode when it is in the compilation the ApiLite generators receive. There are three ways to put
+it there.
 
 1. **Materialize the members as compile items before the compiler.** The peer writes its output to files and adds them
    to `@(Compile)` in a target that runs before the compiler, and, when the project sets `ApiLitePreCompile` (see
@@ -44,8 +70,8 @@ A member is read when it is in the compilation the ApiLite generators receive. T
 3. **Declare the members in source.** Write the properties in the type's own source, or commit the peer's output as a
    source file. Nothing is generated for them, so nothing can be missed.
 
-A peer that can neither run a step before the compiler nor be embedded has no route today. That case is open and is
-tracked as APIL-40; until it is closed, the choices are route 3 or a type the ApiLite generators do not read.
+A peer that can neither run a step before the compiler nor be embedded needs pre-compile mode (above). In the default
+mode the choices for it are route 3 or a type the ApiLite generators do not read.
 
 ## APILITE031
 
@@ -89,11 +115,15 @@ It is silent when there is no manifest, which is the case for an assembly the Ap
 an `[ApiController]` nor an `[McpTool]` type to read (it does not reference the ApiLite runtime), whatever its
 manifest says; and when the manifest has no `#ignore` entry or states an entry twice with two values.
 
-The message names the missing members and points here. The way out is route 1, 2 or 3.
+The message names the missing members and points here. The way out is `ApiLitePreCompile=true`, or route 1, 2 or 3.
+Under pre-compile the diagnostic no longer fires for a member the runner read; it still reports what only the
+compiler's own run holds.
 
 ## Limits
 
-Each of these is a stated limit, pinned by a test of the analyzer or of the body graph, and not a defect to find:
+Each of these is a stated limit, pinned by a test of the analyzer or of the body graph, and not a defect to find.
+They are limits of the default mode and of reading off; under pre-compile the runner reads another generator's
+attributes, rules, `[Check]` methods and types as source:
 
 - A peer that adds only an attribute to an existing member, or only a constructor, adds no property name, so it is
   not detected, as long as the attribute leaves the set of listed properties as it was. The attribute limit is pinned
@@ -132,7 +162,7 @@ which compares the graph with the codec plan, before releasing it.
 | --- | --- | --- |
 | default (`ApiLiteJson=jsonlite`, generators in the compiler) | written | reported |
 | `ApiLiteJson=stj` | the same file, byte for byte | reported, once, with the same message |
-| `ApiLitePreCompile=true` | written by the runner; the package check compares it with the in-compiler output | reported: the analyzer stays loaded (the in-compiler generators stand down) and compares the runner's manifest with the final symbols |
+| `ApiLitePreCompile=true` | written by the runner, with the members the other generators added | reported only for what the runner did not read: the analyzer stays loaded and compares the manifest with the final symbols |
 | `ApiLiteRuntimeOnly=true`, or a project that gets the package through another project (`ApiLitePreCompile` not set) | none: no generators run | none: the analyzer is not loaded |
 
 With `ApiLitePreCompile=true` the runner is given the `JsonLite*` build properties the compiler would read
