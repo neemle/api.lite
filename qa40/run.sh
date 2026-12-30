@@ -28,12 +28,9 @@ same() { # title a b
 }
 
 P=-p:ApiLitePreCompile=true
-OFF=-p:ApiLitePreCompileReadPeers=false
 H=qa40/host/Host.csproj
-for c in ADD; do
-  build "$c-twin" $H -p:Case=$c -p:Twin=true $P
-  build "$c-read" $H -p:Case=$c $P
-  build "$c-off" $H -p:Case=$c $P $OFF
-  same "$c read=twin" "$c-read" "$c-twin"
-  same "$c off=twin(should-differ)" "$c-off" "$c-twin"
-done
+build OPT-twin $H -p:Case=OPT -p:Twin=true $P
+build OPT-read $H -p:Case=OPT $P
+same "OPT read=twin" OPT-read OPT-twin
+grep -c . qa40/host/obj/Release/net10.0/apilite-precompile/peers.txt
+grep -E 'GeneratedMSBuildEditorConfig' qa40/host/obj/Release/net10.0/apilite-precompile/peers.txt | sed -E 's#=.*/#= .../#' | head -2

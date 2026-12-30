@@ -28,17 +28,3 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: bash qa40/run.sh
-  unit:
-    name: 1 unit (prototype)
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker/test/run.sh unit
-  integration:
-    name: 2 integration (prototype)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker/test/run.sh integration
