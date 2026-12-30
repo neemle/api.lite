@@ -1,0 +1,88 @@
+name: apil40-measure
+
+# TEMPORARY (APIL-40 AC13): the build time of a synthetic large host with the other generators read and not read.
+# A later commit of the same pull request removes this file; it is never merged.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  measure:
+    name: measure build time
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Pack and measure
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 > /dev/null
+          h="$RUNNER_TEMP/measure-host"
+          mkdir -p "$h"
+          export NUGET_PACKAGES="$h/packages"
+          cp global.json "$h/"
+          printf '%s\n' '<configuration><packageSources><clear />' \
+            "<add key=\"local\" value=\"$PWD/artifacts\" />" \
+            '<add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources>' \
+            '<packageSourceMapping><packageSource key="local"><package pattern="Neemle.ApiLite" /></packageSource>' \
+            '<packageSource key="nuget.org"><package pattern="*" /></packageSource></packageSourceMapping>' \
+            '</configuration>' > "$h/nuget.config"
+          printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk.Web">' \
+            '<PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Library</OutputType>' \
+            '<Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>' \
+            '<ItemGroup><PackageReference Include="Neemle.ApiLite" Version="0.1.0-pre.12" /></ItemGroup>' \
+            '</Project>' > "$h/Host.csproj"
+          # 100 controllers, 5 actions each, one validated body record per action.
+          {
+            printf 'using Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\nnamespace Wire;\n'
+            for c in $(seq 1 100); do
+              for a in $(seq 1 5); do
+                printf 'public sealed record B%s_%s([property: MaxLength(40)] string Name, ' "$c" "$a"
+                printf '[property: Minimum(0), Maximum(9)] int Count, string? Note, bool Flag, Guid Id, '
+                printf 'DateTime When, IReadOnlyList<string> Tags, decimal Price);\n'
+              done
+              printf '[ApiController] public sealed class C%s\n{\n' "$c"
+              for a in $(seq 1 5); do
+                printf '    [Post("c%s/a%s")] public Task<Outcome<B%s_%s>> ' "$c" "$a" "$c" "$a"
+                printf 'A%s(B%s_%s body) => throw new NotImplementedException();\n' "$a" "$c" "$a"
+              done
+              printf '}\n'
+            done
+          } > "$h/Host.cs"
+
+          measure() {
+            local label="$1" start end
+            shift
+            rm -rf "$h/bin" "$h/obj"
+            dotnet restore "$h/Host.csproj" "$@" > /dev/null
+            start=$(date +%s%N)
+            dotnet build "$h/Host.csproj" -c Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false "$@" \
+              > "$h/build.log" 2>&1 || { tail -30 "$h/build.log"; exit 1; }
+            end=$(date +%s%N)
+            echo "MEASURE $label ms=$(( (end - start) / 1000000 ))" \
+              "precompile_warnings=$(grep -c 'PRECOMPILE01' "$h/build.log" || true)" \
+              "analyzers=$(grep -c '^analyzer=' "$h/obj/Release/net10.0/apilite-precompile/peers.txt" \
+                2>/dev/null || echo 0)"
+          }
+
+          on='-p:ApiLitePreCompile=true'
+          off='-p:ApiLitePreCompileReadPeers=false'
+          rdg='-p:EnableRequestDelegateGenerator=true'
+          nproc
+          for i in 1 2 3 4 5; do
+            measure default
+            measure read-off "$on" "$off"
+            measure read-on "$on"
+            measure rdg-read-off "$on" "$off" "$rdg"
+            measure rdg-read-on "$on" "$rdg"
+          done
