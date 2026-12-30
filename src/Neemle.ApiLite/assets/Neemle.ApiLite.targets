@@ -170,6 +170,7 @@
     <ItemGroup>
       <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />
       <Compile Include="@(_ApiLiteEmitted)" />
+      <Compile Include="$(MSBuildProjectDirectory)/apilite-peers/**/*.cs" />
     </ItemGroup>
   </Target>
 

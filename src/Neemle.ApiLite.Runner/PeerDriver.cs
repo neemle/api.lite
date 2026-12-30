@@ -35,6 +35,12 @@ internal sealed class PeerDriver(
             Text: source.SourceText)));
         var thrown = results.Where(run => run.Exception is not null)
             .Select(run => (run.Generator.GetGeneratorType().FullName!, run.Exception!));
+        // MUTANT M4: the peer files are written where the targets below compile them.
+        foreach (var (path, text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text.ToString());
+        }
         return new PeerRun(files.ToList(), thrown.ToList());
     }
 
