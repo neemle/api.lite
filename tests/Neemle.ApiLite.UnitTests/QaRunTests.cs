@@ -35,7 +35,7 @@ public sealed class QaRunTests
                 [Post("x")] public Task<Outcome<Row>> Send(Put put)
                 {
                     Log.Seen = /*seen*/;
-                    return Task.FromResult<Outcome<Row>>(null!);
+                    return Task.FromResult(Outcome<Row>.Ok(new Row("r")));
                 }
             }
         }
@@ -53,6 +53,8 @@ public sealed class QaRunTests
         ("enum-oneof", "public enum Color { Red = PeerTexts.N, Green, Blue = 10 } "
             + "public sealed record Put([property: OneOf(typeof(Color))] string C);", "\"C=\" + put.C",
             "{\"c\":\"Red\"}", ""),
+        ("enum-name", "public enum Color { Red = PeerTexts.N, Green, Blue = 10 } public sealed record Put(Color C);",
+            "\"C=\" + put.C", "{\"c\":\"Red\"}", "JsonLiteEnumStyle=String"),
         ("configured-name", "public sealed class WireNameAttribute(string name) : Attribute "
             + "{ public string Name => name; } public sealed record Put([property: WireName(PeerTexts.A)] string Tag);",
             "\"Tag=\" + put.Tag", "{\"a\":\"v\"}", "JsonLiteNameAttributes=Wire.WireNameAttribute"),
