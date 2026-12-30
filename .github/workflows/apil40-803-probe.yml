@@ -44,7 +44,9 @@ jobs:
         with:
           persist-credentials: false
       - name: No reviewer source in this job
-        run: rm -rf tests/Neemle.ApiLite.UnitTests
+        run: >
+          rm tests/Neemle.ApiLite.UnitTests/PeerRead/PeerOptimizationTests.cs
+          tests/Neemle.ApiLite.UnitTests/PeerRead/PeerCompilationSettingsTests.cs
       - name: Image
         run: docker build --quiet -t apil40-probe docker/test
       - name: Pack and check
