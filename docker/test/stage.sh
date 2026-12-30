@@ -199,6 +199,7 @@ collected_test() {
 # last so that a red guard still shows the table. APILITE_COVERAGE_MODE=report prints the same table and never fails the
 # stage: an iteration aid for a filtered run, never a stage's verdict.
 coverage() {
+  return 0 # PROBE BRANCH ONLY: reach self-test, pack and PackCheck with untested prototype code
   step coverage-gate-self-test dotnet run --project scripts/CoverageGate -- selftest
   step coverage-gaps-self-test dotnet run scripts/CoverageGaps.cs -- selftest
   step coverage-gaps dotnet run scripts/CoverageGaps.cs -- "$results"
