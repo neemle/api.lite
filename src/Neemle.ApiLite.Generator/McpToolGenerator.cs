@@ -2074,7 +2074,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         ArgumentRole.ThreeState => ThreeStateBinder(type),
         ArgumentRole.Set => SetBinder(type),
-        _ => ScalarBinder(type),
+        ArgumentRole.Scalar => ScalarBinder(type),
+        _ => null,
     };
 
     private Binder? ThreeStateBinder(ITypeSymbol type)
