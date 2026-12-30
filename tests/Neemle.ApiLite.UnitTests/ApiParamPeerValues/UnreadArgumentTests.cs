@@ -126,8 +126,8 @@ public sealed class UnreadArgumentTests
         var outcome = Run("", "public sealed record Put(" + member + "); [ApiController] public sealed class "
             + "Things { [Post(\"x\")] public void Read(Put put) { } }");
 
-        var refusal = Assert.Single(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal("APILITE070", refusal.Id);
+        var refusal = Assert.Single(outcome.Diagnostics, d => d.Id == "APILITE070");
+        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
         Assert.Contains("'" + written + "'", refusal.GetMessage(), StringComparison.Ordinal);
         Assert.DoesNotContain("Tag", outcome.Text("ApiLite.Validators.g.cs"), StringComparison.Ordinal);
     }

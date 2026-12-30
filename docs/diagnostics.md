@@ -648,8 +648,8 @@ report then says `an argument` instead of naming one.
 The same holds for every other attribute the generators read: the validation attributes, routes, access, tools,
 events, the declarations of models and gates, and the serializer attributes of members. Where one of their
 arguments names a constant or a type that another source generator writes, the generators would check or publish
-a default in its place, so the build is refused. It cannot be turned off. A validation attribute reported this way
-makes no check. Write the value as a literal or as a `const` that is not generated, and name only types that are
+a default in its place, so the build is refused. It cannot be turned off. No validator check is written for a
+validation attribute reported this way. Write the value as a literal or as a `const` that is not generated, and name only types that are
 not generated. An attribute read from a referenced assembly is not reported.
 
 ## APILITE066: a request body nested too deep
