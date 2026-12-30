@@ -229,8 +229,10 @@ public sealed class SingleValuedQueryParameterTests
         if (Emitted.TryGetValue(source, out var cached)) return cached;
 
         var name = "SingleValuedProbe" + System.Threading.Interlocked.Increment(ref _probeSequence);
-        var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var compilation = GeneratorCompileHarness.Compiles(
+            CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], References,
+                new CSharpCompilationOptions(
+                    OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
         GeneratorCompileHarness.NewDriver(new ApiGenerator())
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
@@ -289,11 +291,13 @@ public sealed class SingleValuedQueryParameterTests
         return text;
     }
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "SingleValuedProbe",
-        [CSharpSyntaxTree.ParseText(source)],
-        References,
-        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "SingleValuedProbe",
+            [CSharpSyntaxTree.ParseText(source)],
+            References,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     private static readonly MetadataReference[] References = BuildReferences();
 

@@ -307,7 +307,8 @@ public sealed class ValidationRuleModelTests
         var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source + "\npublic sealed class Idle { }\n", path: "Model.cs");
 
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(
+            compilation.ReplaceSyntaxTree(before, after), BrokenLength));
 
         var reasons = Reasons(driver);
         Assert.NotEmpty(reasons);
@@ -325,7 +326,8 @@ public sealed class ValidationRuleModelTests
         var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source.Replace("MinLength(7)", "MinLength(8)"), path: "Model.cs");
 
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(
+            compilation.ReplaceSyntaxTree(before, after), BrokenLength));
 
         Assert.Contains(IncrementalStepRunReason.Modified, Reasons(driver));
     }

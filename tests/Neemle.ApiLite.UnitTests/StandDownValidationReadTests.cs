@@ -55,8 +55,8 @@ public sealed class StandDownValidationReadTests
         var cold = Read(driver);
         var coldSources = driver.GetRunResult().Results.Single().GeneratedSources;
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }")));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }"))));
         var edited = Read(driver);
 
         Assert.True(

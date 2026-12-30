@@ -196,16 +196,13 @@ public sealed class QueryBindingKindTests
 
 
     private const string Payload = """
-        namespace QueryBindingProbe
+        public sealed class Payload
         {
-            public sealed class Payload
-            {
-                [Neemle.ApiLite.Validation.Required] public string? Name { get; set; }
-            }
+            [Neemle.ApiLite.Validation.Required] public string? Name { get; set; }
+        }
 
-            public partial class ProbeJson : System.Text.Json.Serialization.JsonSerializerContext
-            {
-            }
+        public partial class ProbeJson : System.Text.Json.Serialization.JsonSerializerContext
+        {
         }
         """;
 
@@ -251,11 +248,13 @@ public sealed class QueryBindingKindTests
         return text;
     }
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "QueryBindingProbe",
-        [CSharpSyntaxTree.ParseText(source)],
-        References,
-        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "QueryBindingProbe",
+            [CSharpSyntaxTree.ParseText(source)],
+            References,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     private static readonly MetadataReference[] References = BuildReferences();
 

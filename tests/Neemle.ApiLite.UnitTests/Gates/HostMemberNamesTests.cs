@@ -150,7 +150,8 @@ public sealed class HostMemberNamesTests
     {
         var probe = Probe(member);
 
-        var seen = Names(Generator.Value.AddSyntaxTrees(probe), probe).Select(n => $"{n.Name} {n.Use}");
+        var seen = Names(GeneratorCompileHarness.Compiles(
+            Generator.Value.AddSyntaxTrees(probe)), probe).Select(n => $"{n.Name} {n.Use}");
 
         Assert.Equal(read, string.Join(" ", seen));
     }
@@ -177,7 +178,7 @@ public sealed class HostMemberNamesTests
     {
         var probe = Probe(member);
 
-        var seen = FromValues(Generator.Value.AddSyntaxTrees(probe), probe);
+        var seen = FromValues(GeneratorCompileHarness.Compiles(Generator.Value.AddSyntaxTrees(probe)), probe);
 
         Assert.Equal(names, string.Join(" ", seen));
     }
@@ -298,12 +299,12 @@ public sealed class HostMemberNamesTests
             .Where(file => !Built(file));
         var linked = Linked.Select(file =>
             LibraryTree.Path(["src", "Neemle.ApiLite.Runtime", .. file.Split('/')]));
-        return CSharpCompilation.Create(
+        return GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             "GeneratorNames",
             own.Concat(linked).Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), Parsing, file)),
             GeneratorCompileHarness.PlatformReferences(
                 path => Path.GetFileName(path) == "Neemle.ApiLite.Generator.dll"),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
     }
 
     private static bool Built(string file) =>

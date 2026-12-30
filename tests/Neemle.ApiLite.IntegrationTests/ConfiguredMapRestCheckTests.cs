@@ -82,9 +82,10 @@ public sealed class ConfiguredMapRestCheckTests
     {
         GeneratorCompileHarness.NewDriver(new ApiGenerator())
             .RunGeneratorsAndUpdateCompilation(
-                CSharpCompilation.Create(
+                GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
                     "MapProbe", [CSharpSyntaxTree.ParseText(Source)], EndpointRuntimeHarness.References(),
-                    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)),
+                    new CSharpCompilationOptions(
+                        OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable))),
                 out var output, out var diagnostics);
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));

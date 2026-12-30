@@ -52,7 +52,9 @@ public class ApiGeneratorSkipResourceGatesTests
     private static ApiGenerator.Controller ReadFakeController(string name)
     {
         var tree = CSharpSyntaxTree.ParseText(Source);
-        var compilation = CSharpCompilation.Create("SecurityFixTest", [tree], References);
+        var compilation = GeneratorCompileHarness.Compiles(
+            CSharpCompilation.Create("SecurityFixTest", [tree], References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var model = compilation.GetSemanticModel(tree);
         var classDecl = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Single(c => c.Identifier.Text == name);
@@ -86,7 +88,9 @@ public class ApiGeneratorSkipResourceGatesTests
     public void HasSkipResourceGates_reads_the_named_argument_directly()
     {
         var tree = CSharpSyntaxTree.ParseText(Source);
-        var compilation = CSharpCompilation.Create("SecurityFixTest2", [tree], References);
+        var compilation = GeneratorCompileHarness.Compiles(
+            CSharpCompilation.Create("SecurityFixTest2", [tree], References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var model = compilation.GetSemanticModel(tree);
 
         var superAdminDecl = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()

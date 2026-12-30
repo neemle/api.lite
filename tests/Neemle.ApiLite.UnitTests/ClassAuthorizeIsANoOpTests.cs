@@ -190,12 +190,12 @@ public sealed class ClassAuthorizeIsANoOpTests
 
     private static string Generate(IIncrementalGenerator generator, string fileName, string source)
     {
-        var compilation = CSharpCompilation.Create(
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             "FxAuthorizeProbe",
             [CSharpSyntaxTree.ParseText(source.Replace(
                 "namespace FxProbe;", TenantDeclarations.Access + "namespace FxProbe;", StringComparison.Ordinal))],
             References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
 
         CSharpGeneratorDriver.Create(generator)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);

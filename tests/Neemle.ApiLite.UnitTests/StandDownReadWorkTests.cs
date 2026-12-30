@@ -35,9 +35,9 @@ public sealed class StandDownReadWorkTests
         driver = driver.RunGenerators(compilation);
         var cold = Rendered(driver);
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
             GeneratorCompileHarness.Parse(
-                "namespace Other { public sealed class Unrelated { } }")));
+                "namespace Other { public sealed class Unrelated { } }"))));
         var edited = Rendered(driver);
 
         Assert.True(cold.Length == 0 && edited.Length == 0,

@@ -32,7 +32,9 @@ public class ApiGeneratorBodyTypeNameTests
     private static ITypeSymbol ParameterType(string methodName)
     {
         var tree = CSharpSyntaxTree.ParseText(Source);
-        var compilation = CSharpCompilation.Create("BodyTypeNameTest", [tree], References);
+        var compilation = GeneratorCompileHarness.Compiles(
+            CSharpCompilation.Create("BodyTypeNameTest", [tree], References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var model = compilation.GetSemanticModel(tree);
         var method = tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.Text == methodName);

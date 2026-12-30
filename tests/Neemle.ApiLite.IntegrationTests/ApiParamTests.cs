@@ -354,8 +354,10 @@ public sealed class ApiParamTests
         if (Emitted.TryGetValue(source, out var cached)) return cached;
 
         var name = "ApiParamProbe" + System.Threading.Interlocked.Increment(ref _probeSequence);
-        var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var compilation = GeneratorCompileHarness.Compiles(
+            CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], References,
+                new CSharpCompilationOptions(
+                    OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
         GeneratorCompileHarness.NewDriver(new ApiGenerator())
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
@@ -378,16 +380,13 @@ public sealed class ApiParamTests
     }
 
     private const string Payload = """
-        namespace ApiParamProbe
+        public sealed class Payload
         {
-            public sealed class Payload
-            {
-                public string? Name { get; set; }
-            }
+            public string? Name { get; set; }
+        }
 
-            public partial class ProbeJson : System.Text.Json.Serialization.JsonSerializerContext
-            {
-            }
+        public partial class ProbeJson : System.Text.Json.Serialization.JsonSerializerContext
+        {
         }
         """;
 
@@ -436,11 +435,13 @@ public sealed class ApiParamTests
         return text;
     }
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "ApiParamProbe",
-        [CSharpSyntaxTree.ParseText(source)],
-        References,
-        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "ApiParamProbe",
+            [CSharpSyntaxTree.ParseText(source)],
+            References,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     private static readonly MetadataReference[] References = BuildReferences();
 

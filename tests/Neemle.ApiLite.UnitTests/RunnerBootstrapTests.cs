@@ -73,10 +73,10 @@ public sealed class RunnerBootstrapTests
         var folder = new Folder(AppContext.BaseDirectory);
         using var other = new Folder();
         var name = "ProbedFake" + Guid.NewGuid().ToString("N");
-        var compilation = CSharpCompilation.Create(
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             name, [CSharpSyntaxTree.ParseText("public class Probed { }")],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         Assert.True(compilation.Emit(System.IO.Path.Combine(folder.Path, name + ".dll")).Success);
 
         Bootstrap.Install([other.Path, folder.Path]);
