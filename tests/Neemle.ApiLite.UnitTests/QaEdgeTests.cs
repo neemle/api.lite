@@ -31,9 +31,13 @@ public sealed class QaEdgeTests
             public sealed record Broken(Missing A);
             public sealed record Twice(string Value, string value);
             public sealed record Line(string Label);
+            public sealed record OpenList(List<> Items);
+            public sealed record OpenRead(IReadOnlyList<> Items);
 
+            /*controller*/
             public sealed class Tools
             {
+                /*verb*/
                 [McpTool("t.run", Description = "d", Mask = "m", View = typeof(RowView))]
                 public Task<Outcome<Row>> Run/*generic*/(/*parameters*/) => throw new NotImplementedException();
             }
@@ -53,6 +57,9 @@ public sealed class QaEdgeTests
         ("<T>", "T x, List<T> y"), ("<T>", "Box<T> body"), ("", "Cyc body"), ("", "List<Line>[] x"),
         ("", "Line body, Missing m"), ("", "Missing m, Line body"), ("", "ref Line body"),
         ("", "IReadOnlyList<Line?> rows, Guid rows"), ("", "Line a, Line b"), ("", "Line? body = null"),
+        ("", "IReadOnlyList<> x"), ("", "OpenList body"), ("", "OpenRead body"), ("", "List<List<>> x"),
+        ("", "IEnumerable<> x"), ("", "HashSet<> x"), ("", "Dictionary<,> x"), ("", "Nullable<> x"),
+        ("", "Guid id, List<> x, Line line"), ("", "Line line, IReadOnlyList<> x"),
     ];
 
     [Fact]
@@ -66,12 +73,15 @@ public sealed class QaEdgeTests
         foreach (var (mode, host) in new[]
                  {
                      ("host", "[McpToolHost] public partial class Host : McpHost;"), ("nohost", ""),
+                     ("rest", "[McpToolHost] public partial class Host : McpHost;"),
                  })
         {
             var (generic, parameters) = Cases[at];
             var source = Source.Replace("/*generic*/", generic, StringComparison.Ordinal)
                 .Replace("/*parameters*/", parameters, StringComparison.Ordinal)
-                .Replace("/*host*/", host, StringComparison.Ordinal);
+                .Replace("/*host*/", host, StringComparison.Ordinal)
+                .Replace("/*controller*/", mode == "rest" ? "[ApiController]" : "", StringComparison.Ordinal)
+                .Replace("/*verb*/", mode == "rest" ? "[Post(\"x\")]" : "", StringComparison.Ordinal);
             var text = Told(GeneratorCompileHarness.Compile(
                 "Edge", source, McpGoldenReferences.All(), uniqueName: false));
             File.WriteAllText(Path.Combine(folder, $"{mode}-{at:D2}.txt"), parameters + "\n" + text);
@@ -85,7 +95,7 @@ public sealed class QaEdgeTests
             if (text.Contains("-- ApiLite.McpTools.g.cs", StringComparison.Ordinal)) wrappers++;
         }
 
-        Console.WriteLine($"QAEDGE records={Cases.Length * 2} withWrapper={wrappers} withException={thrown}");
+        Console.WriteLine($"QAEDGE records={Cases.Length * 3} withWrapper={wrappers} withException={thrown}");
     }
 
     private static string Told(CSharpCompilation compilation)
