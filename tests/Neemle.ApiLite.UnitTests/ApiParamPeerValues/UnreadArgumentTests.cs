@@ -151,6 +151,21 @@ public sealed class UnreadArgumentTests
         "[ApiController] public sealed class C { [Get(\"c\"), Gate(PeerTexts.A)] public void M() { } }",
         "PeerTexts.A");
 
+    [Fact(DisplayName = "[APIL-221] APILITE070 is reported where the build turns it off")]
+    public void It_cannot_be_turned_off()
+    {
+        var source = Source.Replace("/*assembly*/", "[assembly: ApiRoutePrefix(PeerTexts.A)]")
+            .Replace("/*types*/", "");
+        var compilation = GeneratorCompileHarness.Compile("Unread", source, McpGoldenReferences.All());
+        var silenced = compilation.WithOptions(compilation.Options.WithSpecificDiagnosticOptions(
+            [new KeyValuePair<string, ReportDiagnostic>("APILITE070", ReportDiagnostic.Suppress)]));
+
+        var outcome = GeneratorCompileHarness.Run(
+            silenced, new ApiGenerator(), new PeerTestDoubles.TextGenerator(Peer));
+
+        Assert.Contains(outcome.Diagnostics, d => d.Id == "APILITE070" && !d.IsSuppressed);
+    }
+
     [Fact(DisplayName = "[APIL-221] an attribute of a tree the compilation does not hold is not read")]
     public void A_node_of_another_tree_is_not_read()
     {
