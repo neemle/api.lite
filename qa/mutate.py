@@ -39,6 +39,14 @@ MUTANTS = {
     "m10-guid-by-name": (MAIN, 'binder.Helper == "GidN" && type.IsValueType && ', 'binder.Helper == "GidN" && '),
     # AC1: a mark read from the binder again (round two of the review, finding 2).
     "m11-mark-from-binder": (MAIN, "var isRequired = mark.Required;", "var isRequired = !binder.Optional;"),
+    # Values a peer generator supplies: the parameter, the member, the tool-only parameter, the crash itself.
+    "m12-unread-parameter-silent": ("ApiParamDoc.cs",
+        "        if (doc.ValuesUnread) return UnreadValues;\n", ""),
+    "m13-unread-member-silent": ("ValidationGenerator.cs",
+        "if (doc.ValuesUnread)\n", "if (doc.ValuesUnread && kinds.Count == 0)\n"),
+    "m14-unread-tool-only": ("ApiParamDoc.cs", "Single || ValuesUnread;", "Single;"),
+    "m15-unread-throws": ("ApiParamDoc.cs",
+        "array.Kind != TypedConstantKind.Array || array.Values", "array.Values"),
 }
 
 tree, name = sys.argv[1], sys.argv[2]

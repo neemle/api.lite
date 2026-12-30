@@ -30,6 +30,10 @@ jobs:
           - m9-required-not-demanded
           - m10-guid-by-name
           - m11-mark-from-binder
+          - m12-unread-parameter-silent
+          - m13-unread-member-silent
+          - m14-unread-tool-only
+          - m15-unread-throws
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
@@ -61,7 +65,7 @@ jobs:
           cp -R orig/src/Neemle.ApiLite.Generator base/src/
           u=tests/Neemle.ApiLite.UnitTests
           for t in head base; do cp $t/$u/ArgumentPlans/PlannedShapePeerConstantTests.cs $t/$u/; done
-          for t in head base mut; do rm -r $t/$u/ArgumentPlans; done
+          for t in head base mut; do rm -r $t/$u/ArgumentPlans $t/$u/ApiParamPeerValues; done
           diff -r orig/src base/src && echo "base src = 758e0299"
           diff -rq base/src head/src || true
           diff -rq base/tests head/tests && echo "base tests = head tests"
