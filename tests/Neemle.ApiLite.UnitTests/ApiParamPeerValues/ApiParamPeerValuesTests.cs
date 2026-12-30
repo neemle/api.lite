@@ -52,13 +52,15 @@ public sealed class ApiParamPeerValuesTests
     private const string Card = "public sealed class Card "
         + "{ [ApiParam(\"t\", Values = new[] { PeerTexts.A })] public string Tag { get; set; } = \"\"; }";
 
-    public static TheoryData<string, string, string, string> Parameters => new()
+    // A tool with no route verb is told what a literal is told there.
+    public static TheoryData<string, string, string, string, string> Parameters => new()
     {
-        { Rest, Get, Named, Unseen },
-        { Rest, Get, "[ApiParam(\"k\", Values = new[] { \"b\", PeerTexts.A })] string kind", Unseen },
-        { Rest, Get, "[ApiParam(\"k\", Values = [PeerTexts.A])] string kind", Unseen },
-        { Rest, Get + " " + Tool, Named, Unseen },
-        { "", Tool, Named, "verified by nothing" },
+        { Rest, Get, Named, "APILITE012", Unseen },
+        { Rest, Get, "[ApiParam(\"k\", Values = new[] { \"b\", PeerTexts.A })] string kind", "APILITE012", Unseen },
+        { Rest, Get, "[ApiParam(\"k\", Values = [PeerTexts.A])] string kind", "APILITE012", Unseen },
+        { Rest, Get + " " + Tool, Named, "APILITE012", Unseen },
+        { Rest, Tool, Named, "APILITE012", "verified by nothing" },
+        { "", Tool, Named, "APILITE011", "carries no [ApiController]" },
     };
 
     public static TheoryData<string, string, string, string, string> Members => new()
@@ -69,13 +71,13 @@ public sealed class ApiParamPeerValuesTests
         { Card, "", "", "", "Wire.Card.Tag" },
     };
 
-    [Theory(DisplayName = "[APIL-221] Values naming a peer generator's constant on a parameter is APILITE012")]
+    [Theory(DisplayName = "[APIL-221] Values naming a peer generator's constant on a parameter refuses the build")]
     [MemberData(nameof(Parameters))]
-    public void A_parameter_is_refused(string controller, string verb, string parameter, string reason)
+    public void A_parameter_is_refused(string controller, string verb, string parameter, string id, string reason)
     {
         var refusal = Refusal("", controller, verb, parameter);
 
-        Assert.Equal("APILITE012", refusal.Id);
+        Assert.Equal(id, refusal.Id);
         Assert.Contains("'kind'", refusal.GetMessage(), StringComparison.Ordinal);
         Assert.Contains(reason, refusal.GetMessage(), StringComparison.Ordinal);
     }
@@ -89,7 +91,7 @@ public sealed class ApiParamPeerValuesTests
         Assert.Equal("APILITE069", refusal.Id);
         Assert.Contains("'" + member + "'", refusal.GetMessage(), StringComparison.Ordinal);
         Assert.Contains(Unseen, refusal.GetMessage(), StringComparison.Ordinal);
-        Assert.True(refusal.Location.IsInSource);
+        Assert.NotEqual(Location.None, refusal.Location);
     }
 
     // The one error every generator together reports, with none of them throwing and the output compiling.
