@@ -12,7 +12,19 @@ internal static class ValidationRules
 
     internal static IReadOnlyList<ValidationRule> Read(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds, IAssemblySymbol? from = null) =>
-        SizedFirst([.. Applied(property, inherits, kinds)
+        Built(property, Applied(property, inherits, kinds), from);
+
+    // The rules a validator is written with. An attribute that holds a value no generator can read makes none, so
+    // that no default is written where the value should stand; reading and reporting it stay as they are.
+    internal static IReadOnlyList<ValidationRule> Emitted(
+        IPropertySymbol property, IReadOnlyList<ValidationKind> kinds, IAssemblySymbol from) =>
+        Built(property, Applied(property, true, kinds).Where(x => !UnreadArguments.Any(x.Attribute)), from);
+
+    private static IReadOnlyList<ValidationRule> Built(
+        IPropertySymbol property,
+        IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> attributes,
+        IAssemblySymbol? from) =>
+        SizedFirst([.. attributes
             .Select(applied => (applied.Kind, Site: Site(applied, property.Type, from)))
             .Where(read => Usable(read.Kind, read.Site))
             .Select(read => read.Kind.Rule(property, read.Site))]);
