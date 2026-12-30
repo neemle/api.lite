@@ -21,3 +21,4 @@ bash qa40/big.sh qa40/host/Big.cs
 for n in 1 2 3; do
   build "BIG$n" qa40/host/Host.csproj -p:Case=BASE -p:Twin=true -p:ReportAnalyzer=true -v:n
 done
+build BIG-OFF qa40/host/Host.csproj -p:Case=BASE -p:Twin=true -p:ReportAnalyzer=true -p:NoWarn=APIPROBE -v:n
