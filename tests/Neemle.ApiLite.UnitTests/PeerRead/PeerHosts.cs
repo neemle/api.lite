@@ -36,6 +36,11 @@ internal static class PeerHosts
         {
             public sealed record Row(int A);
 
+            public static class RowView
+            {
+                public static string Render(Row row) => "row";
+            }
+
             {{declarations}}
 
             [ApiController("rows")]
@@ -55,9 +60,10 @@ internal static class PeerHosts
         $"[{verb}(\"{name.ToLowerInvariant()}\")] public Task<Outcome<Row>> {name}({parameters}) => "
         + "throw new NotImplementedException();\n";
 
+    // A described tool: its whole catalogue entry is generated, the body members' own [ApiParam] included.
     public static string Tool(string name, string parameters) =>
-        $"[McpTool(\"rows.{name.ToLowerInvariant()}\")] public Task<Outcome<Row>> {name}({parameters}) => "
-        + "throw new NotImplementedException();\n";
+        $"[McpTool(\"rows.{name.ToLowerInvariant()}\", Description = \"d\", Mask = \"m\", View = typeof(RowView))] "
+        + $"public Task<Outcome<Row>> {name}({parameters}) => throw new NotImplementedException();\n";
 
     // [ApiParam] with the given arguments on a query parameter and, where asked, on a member of a body that a REST
     // action and a tool both take (a member-level [ApiParam] is published by the tool alone: APILITE014 without it).
