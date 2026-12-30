@@ -71,7 +71,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE053` | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type |
 | `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 | `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
-| `APILITE069` | Error | [ApiParam] Values of a body member holds a value no generator can read, such as a constant another source generator writes |
+| `APILITE069` | Error | An [ApiParam] argument of a body member holds a value no generator can read, such as a constant another source generator writes |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -631,16 +631,16 @@ object or of an element are not.
 
 Remedy: remove the constraint from `[ApiParam]` and keep the validation attribute.
 
-## APILITE012 and APILITE069: [ApiParam] Values the build cannot read
+## APILITE012 and APILITE069: an [ApiParam] argument the build cannot read
 
-A source generator does not see what another source generator writes, so `Values = new[] { Peer.A }`, where
-`Peer.A` is a generated constant, gives no value to publish or check. On a parameter this is `APILITE012`, on a
-property `APILITE069`, and both refuse the build. Write each value as a literal or as a `const` that is not
-generated; on a parameter `ValuesFrom` can name an enum instead.
+A source generator does not see what another source generator writes, so `Values = new[] { Peer.A }`,
+`MaxLength = Peer.N` or `ValuesFrom = typeof(PeerEnum)`, where `Peer` and `PeerEnum` are generated, give no value
+to publish or check. This holds for every argument of `[ApiParam]`, its description included. On a parameter it is
+`APILITE012`, on a property `APILITE069`, and both refuse the build. Write each value as a literal or as a `const`
+that is not generated, and name only types that are not generated.
 
-Two neighbouring forms are not reported. In an array written with its element type, `new string[] { Peer.A }`,
-each generated value is read as an empty text. A generated constant given to another argument of `[ApiParam]`,
-such as `MaxLength`, is read as if that argument were not written.
+A description written with a generated type leaves the generator no argument of the declaration at all; the
+report then says `an argument` instead of naming one.
 
 ## APILITE066: a request body nested too deep
 

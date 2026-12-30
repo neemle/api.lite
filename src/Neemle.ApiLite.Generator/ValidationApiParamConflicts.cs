@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis;
 namespace Neemle.ApiLite.Generator;
 
 // A constraint of one keyword stated twice on a body member: by a validation attribute and by its [ApiParam].
-// Equal is null where the [ApiParam] values cannot be read at all.
+// Equal is null where the [ApiParam] holds what no generator can read; Keyword then names those arguments.
 internal sealed record ApiParamConflict(
     string Type, string Member, string Keyword, bool? Equal, ValidationGenerator.Place At);
 

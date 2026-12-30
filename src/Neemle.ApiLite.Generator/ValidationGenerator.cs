@@ -93,8 +93,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         {
             if (ApiParams.Read(property) is not { } doc) continue;
             var at = Place.Of(property.Locations.FirstOrDefault());
-            if (doc.ValuesUnread)
-                yield return new ApiParamConflict(t.ToDisplayString(), property.Name, "values", null, at);
+            if (doc.Unread is { } unread)
+                yield return new ApiParamConflict(t.ToDisplayString(), property.Name, unread, null, at);
             foreach (var (keyword, equal) in ValidationApiParamConflicts.Compare(property, doc, kinds).Twins)
                 yield return new ApiParamConflict(t.ToDisplayString(), property.Name, keyword, equal, at);
         }

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -22,8 +23,8 @@ internal sealed record ApiParamDoc(
     bool RendersVocabulary = false,
     string? DescriptionError = null)
 {
-    // Values is written with something no generator can read, such as a constant another generator supplies.
-    internal bool ValuesUnread { get; init; }
+    // The arguments written with something no generator can read, by name; null when all can be read.
+    internal string? Unread { get; init; }
 
     internal bool HasValueConstraint =>
         !Values.IsDefaultOrEmpty || ValuesFrom is not null || MinLength.HasValue || MaxLength.HasValue
@@ -33,7 +34,7 @@ internal sealed record ApiParamDoc(
 
     internal bool HasCheckedConstraint =>
         !Values.IsDefaultOrEmpty || MinLength.HasValue || MaxLength.HasValue
-        || Minimum.HasValue || Maximum.HasValue || Format is not null || Single || ValuesUnread;
+        || Minimum.HasValue || Maximum.HasValue || Format is not null || Single;
 
     internal bool NeedsDescription =>
         !Values.IsDefaultOrEmpty || MinLength.HasValue || MaxLength.HasValue
@@ -90,7 +91,7 @@ internal static class ApiParams
         string? format = null;
         var single = false;
 
-        foreach (var n in a.NamedArguments)
+        foreach (var n in a.NamedArguments.Where(x => !IsUnread(x.Value)))
         {
             switch (n.Key)
             {
@@ -122,11 +123,30 @@ internal static class ApiParams
         var (rendered, renders, unrenderable) = RenderDescription(description, valuesFrom, numbersFrom);
         return new ApiParamDoc(
             rendered, values, valuesFrom, numbersFrom, minLength, maxLength, minimum, maximum, format, single,
-            renders, unrenderable) { ValuesUnread = a.NamedArguments.Any(Unread) };
+            renders, unrenderable) { Unread = Unreadable(a) };
     }
 
-    private static bool Unread(KeyValuePair<string, TypedConstant> argument) =>
-        argument.Key == "Values" && argument.Value.Kind != TypedConstantKind.Array;
+    // A constant another generator supplies is an error value here, and a type it supplies an error type. Read
+    // skips such an argument, and the declaration is reported: nothing is checked as empty and nothing left out.
+    private static string? Unreadable(AttributeData a)
+    {
+        // A description of an unknown type fails the constructor, and then no argument at all is given.
+        if (a.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax { ArgumentList.Arguments: var written }
+            && written.Count > a.ConstructorArguments.Length + a.NamedArguments.Length)
+            return "an argument";
+
+        var names = string.Join(", ", a.ConstructorArguments.Where(IsUnread).Select(_ => "Description")
+            .Concat(a.NamedArguments.Where(x => IsUnread(x.Value)).Select(x => x.Key)));
+        return names.Length == 0 ? null : names;
+    }
+
+    private static bool IsUnread(TypedConstant value) => value.Kind switch
+    {
+        TypedConstantKind.Error => true,
+        TypedConstantKind.Array => !value.IsNull && value.Values.Any(IsUnread),
+        TypedConstantKind.Type => value.Value is ITypeSymbol { TypeKind: TypeKind.Error },
+        _ => false,
+    };
 
     internal const string VocabularyPlaceholder = "values";
 
@@ -306,9 +326,7 @@ internal static class ApiParams
     };
 
     internal static ImmutableArray<string> Texts(TypedConstant array) =>
-        array.Kind != TypedConstantKind.Array || array.Values.IsDefaultOrEmpty
-            ? []
-            : [.. array.Values.Select(v => v.Value as string ?? "")];
+        array.Values.IsDefaultOrEmpty ? [] : [.. array.Values.Select(v => v.Value as string ?? "")];
 
     internal static ApiParamVocabulary Vocabulary(object? declared) => declared switch
     {
@@ -361,14 +379,12 @@ internal static class ApiParams
         };
     }
 
-    private const string UnreadValues =
-        "Values holds a value the generator cannot read, such as a constant another source generator writes, "
-        + "which a generator does not see; write each value as a literal or a const that is not generated, or "
-        + "name an enum with ValuesFrom";
-
     internal static string? Violation(ApiParamDoc doc, ApiParamCapacity capacity, bool bindsMultiple)
     {
-        if (doc.ValuesUnread) return UnreadValues;
+        if (doc.Unread is { } unread)
+            return unread + " holds a value the generator cannot read, such as a constant another source "
+                + "generator writes, which a generator does not see; write each value as a literal or a const "
+                + "that is not generated, and name only types that are not generated";
 
         var text = !doc.Values.IsDefaultOrEmpty || doc.ValuesFrom is not null
             || doc.MinLength.HasValue || doc.MaxLength.HasValue || doc.Format is not null;

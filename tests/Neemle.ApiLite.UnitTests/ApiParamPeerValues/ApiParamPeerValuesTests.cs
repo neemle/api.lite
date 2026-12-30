@@ -52,14 +52,13 @@ public sealed class ApiParamPeerValuesTests
     private const string Card = "public sealed class Card "
         + "{ [ApiParam(\"t\", Values = new[] { PeerTexts.A })] public string Tag { get; set; } = \"\"; }";
 
-    // A tool with no route verb is told what a literal is told there.
     public static TheoryData<string, string, string, string, string> Parameters => new()
     {
         { Rest, Get, Named, "APILITE012", Unseen },
         { Rest, Get, "[ApiParam(\"k\", Values = new[] { \"b\", PeerTexts.A })] string kind", "APILITE012", Unseen },
         { Rest, Get, "[ApiParam(\"k\", Values = [PeerTexts.A])] string kind", "APILITE012", Unseen },
         { Rest, Get + " " + Tool, Named, "APILITE012", Unseen },
-        { Rest, Tool, Named, "APILITE012", "verified by nothing" },
+        { Rest, Tool, Named, "APILITE012", Unseen },
         { "", Tool, Named, "APILITE011", "carries no [ApiController]" },
     };
 
