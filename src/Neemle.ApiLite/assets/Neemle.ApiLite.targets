@@ -39,8 +39,10 @@
        ApiLitePreCompileReadPeers=false turns this off, compiler and all. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
-    <_ApiLiteEditorConfigTarget Condition="'$(GenerateMSBuildEditorConfigFile)' == 'true'">GenerateMSBuildEditorConfigFile</_ApiLiteEditorConfigTarget>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GenerateMSBuildEditorConfigFile)' == 'true'">
+    <_ApiLiteEditorConfigTarget>GenerateMSBuildEditorConfigFile</_ApiLiteEditorConfigTarget>
   </PropertyGroup>
 
   <!-- The directory the runner writes to: the one place it is worked out, for the target that runs the runner and the
@@ -92,15 +94,20 @@
                      And '$(ApiLiteRuntimeOnly)' != 'true'
                      And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences;$(_ApiLiteEditorConfigTarget)">
+          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences;
+                            $(_ApiLiteEditorConfigTarget)">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
     <PropertyGroup>
       <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
       <_ApiLiteDotnet>$(DOTNET_HOST_PATH)</_ApiLiteDotnet>
       <_ApiLiteDotnet Condition="'$(_ApiLiteDotnet)' == ''">dotnet</_ApiLiteDotnet>
-      <_ApiLiteReadPeers Condition="!$([System.String]::Equals('$(ApiLitePreCompileReadPeers.Trim().ToLowerInvariant())', 'false'))">true</_ApiLiteReadPeers>
-      <_ApiLiteSdkCompiler Condition="'$(_ApiLiteReadPeers)' == 'true' And Exists('$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll')">$(RoslynTargetsPath)/bincore</_ApiLiteSdkCompiler>
+      <_ApiLiteReadPeers>true</_ApiLiteReadPeers>
+      <_ApiLiteReadPeers
+          Condition="'$(ApiLitePreCompileReadPeers.Trim().ToLowerInvariant())' == 'false'">false</_ApiLiteReadPeers>
+      <_ApiLiteSdkCompiler Condition="'$(_ApiLiteReadPeers)' == 'true'
+          And Exists('$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll')"
+          >$(RoslynTargetsPath)/bincore</_ApiLiteSdkCompiler>
     </PropertyGroup>
     <ItemGroup>
       <_ApiLiteSource Include="@(Compile->'%(FullPath)')" />
@@ -137,7 +144,8 @@
       <_ApiLiteOption Include="JsonLiteNameAttributes=$([MSBuild]::Escape('$(JsonLiteNameAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteIgnoreAttributes=$([MSBuild]::Escape('$(JsonLiteIgnoreAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteStringEnumAttributes=$([MSBuild]::Escape('$(JsonLiteStringEnumAttributes)'))" />
-      <_ApiLiteRunnerProbeOption Include="ApiLiteRunnerProbe=$([MSBuild]::Escape('$(_ApiLiteSdkCompiler)'))" Condition="'$(_ApiLiteSdkCompiler)' != ''" />
+      <_ApiLiteRunnerProbeOption Include="ApiLiteRunnerProbe=$([MSBuild]::Escape('$(_ApiLiteSdkCompiler)'))"
+                                 Condition="'$(_ApiLiteSdkCompiler)' != ''" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
     </ItemGroup>
     <ItemGroup Condition="'$(_ApiLiteReadPeers)' == 'true'">
@@ -161,9 +169,12 @@
     <Error Condition="'@(_ApiLiteWrittenLine->Count())' != '@(_ApiLiteGivenLine->Count())'"
            Code="PRECOMPILE009"
            Text="A build property the pre-compile runner reads holds a line break inside its value. The runner takes one option a line, so the text after the break would be read as another option. Write the value of each ApiLite* and JsonLite* property on one line; $(_ApiLiteWorkDir)options.txt shows the broken one." />
-    <WriteLinesToFile Condition="'$(_ApiLiteReadPeers)' == 'true'" File="$(_ApiLiteWorkDir)peers.txt" Lines="@(_ApiLitePeerLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <PropertyGroup>
-      <_ApiLitePeerArguments Condition="'$(_ApiLiteReadPeers)' == 'true'">&quot;peers:$(_ApiLiteWorkDir)peers.txt&quot; &quot;InterceptorsNamespaces=$(InterceptorsNamespaces);$(InterceptorsPreviewNamespaces)&quot;</_ApiLitePeerArguments>
+    <WriteLinesToFile Condition="'$(_ApiLiteReadPeers)' == 'true'" File="$(_ApiLiteWorkDir)peers.txt"
+                      Lines="@(_ApiLitePeerLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <PropertyGroup Condition="'$(_ApiLiteReadPeers)' == 'true'">
+      <_ApiLiteNs>InterceptorsNamespaces=$(InterceptorsNamespaces);$(InterceptorsPreviewNamespaces)</_ApiLiteNs>
+      <_ApiLitePeerList>&quot;peers:$(_ApiLiteWorkDir)peers.txt&quot;</_ApiLitePeerList>
+      <_ApiLitePeerArguments>$(_ApiLitePeerList) &quot;$(_ApiLiteNs)&quot;</_ApiLitePeerArguments>
     </PropertyGroup>
     <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot; $(_ApiLitePeerArguments)"
           StandardOutputImportance="low" />
