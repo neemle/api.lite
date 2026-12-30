@@ -58,35 +58,11 @@ jobs:
         run: |
           export QA_WORK="$RUNNER_TEMP/qa-identity" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
           python3 -I qa-probes/probe.py identity
-      - name: Order-dependent unit tests on base and on head without the new module initializer
+      - name: Follow-up probes
         continue-on-error: true
         run: |
-          classes="VocabularyPlaceholderTests NumberPlaceholderTests RequestMemberRuleTests ClearableArgumentProseTests ConfiguredArraySchemaTests ConfiguredMapSurfaceAgreementTests"
-          run_classes() {
-            dotnet build tests/Neemle.ApiLite.UnitTests -c Release 2>&1 | tail -3
-            for c in $classes; do
-              echo "--- $1 $c alone"
-              dotnet test tests/Neemle.ApiLite.UnitTests -c Release --no-build --filter "FullyQualifiedName~Neemle.ApiLite.Tests.$c." > "$RUNNER_TEMP/t.log" 2>&1 || true
-              grep -E "^(Passed|Failed)! " "$RUNNER_TEMP/t.log" | sed "s/^/RESULT unit-order $1 $c: /"
-              grep -c "CS0103 The name 'Results'" "$RUNNER_TEMP/t.log" | sed "s/^/RESULT unit-order $1 $c CS0103 lines: /"
-            done
-          }
-          (cd "$RUNNER_TEMP/base" && run_classes base)
-          git worktree add "$RUNNER_TEMP/nomod" HEAD
-          rm "$RUNNER_TEMP/nomod/tests/Neemle.ApiLite.UnitTests/LoadedWebAssemblies.cs"
-          (cd "$RUNNER_TEMP/nomod" && run_classes head-without-initializer)
-          echo "--- head with the initializer"
-          (run_classes head)
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        continue-on-error: true
-        with:
-          dotnet-version: 11.0.x
-          dotnet-quality: preview
-      - name: Probes on a newer SDK
-        continue-on-error: true
-        run: |
-          export QA_WORK="$RUNNER_TEMP/qa-sdk11" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py sdk11
+          export QA_WORK="$RUNNER_TEMP/qa-follow" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
+          python3 -I qa-probes/probe.py followup
 
   windows:
     name: probes windows
@@ -95,6 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
@@ -104,12 +81,15 @@ jobs:
         run: |
           dotnet --version
           dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o "$RUNNER_TEMP/feeds/head" -m:1 -p:ApiLiteVersion=0.1.0-qahead.1 -p:RestoreLockedMode=false
+          git fetch -q --depth=1 origin 92a24b5afb887b11bf0dcfc05c5f2411775c928e
+          git worktree add "$RUNNER_TEMP/base" 92a24b5afb887b11bf0dcfc05c5f2411775c928e
+          dotnet pack "$RUNNER_TEMP/base/src/Neemle.ApiLite/Neemle.ApiLite.csproj" -c Release -o "$RUNNER_TEMP/feeds/base" -m:1 -p:ApiLiteVersion=0.1.0-qabase.1 -p:RestoreLockedMode=false
       - name: Probes with the dotnet CLI
         continue-on-error: true
         shell: bash
         run: |
           export QA_WORK="$RUNNER_TEMP/qa-cli" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python qa-probes/probe.py windows
+          python qa-probes/probe.py windows2
       - name: Probes with Visual Studio MSBuild
         continue-on-error: true
         shell: pwsh
@@ -122,4 +102,4 @@ jobs:
           $env:QA_FEEDS = "$env:RUNNER_TEMP\feeds"
           $env:QA_REPO = "$env:GITHUB_WORKSPACE"
           $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\nuget"
-          python qa-probes/probe.py windows
+          python qa-probes/probe.py windows2

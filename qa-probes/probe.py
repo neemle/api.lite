@@ -884,7 +884,7 @@ def identity():
         "framework-stj": ({"Host.cs": FRAMEWORK_HOST}, "<ApiLiteJson>stj</ApiLiteJson>"),
         "sites-source": ({"Host.cs": SITES_HOST, "Supplied.cs": SITES_SUPPLIED}, ""),
         "demo": (demo_files("demo"), "<PublishAot>true</PublishAot><RootNamespace>ApiLiteDemo</RootNamespace>"
-                                     "<OutputType>Exe</OutputType>"),
+                                     "<OutputType>Exe</OutputType><AssemblyName>ApiLiteDemo</AssemblyName>"),
         "demo-phone": (demo_files("demo-phone"), "<PublishAot>true</PublishAot><OutputType>Exe</OutputType>"),
     }
     for name, (files, props) in hosts.items():
@@ -1018,12 +1018,208 @@ def windows():
         describe(probe, "P, TreatWarningsAsErrors", build(folder, "P", ["-p:TreatWarningsAsErrors=true"]), show=12)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Follow-up on the newer head
+
+def signing():
+    folder = os.path.join(WORK, "keys")
+    os.makedirs(folder, exist_ok=True)
+    pem, snk = os.path.join(folder, "k.pem"), os.path.join(folder, "k.snk")
+    subprocess.run(["openssl", "genrsa", "-out", pem, "2048"], check=True, capture_output=True)
+    subprocess.run(["openssl", "rsa", "-in", pem, "-outform", "MSBLOB", "-out", snk], check=True,
+                   capture_output=True)
+    source = running("""var n = compilation.Assembly.Identity.HasPublicKey ? 3 : 7;
+spc.AddSource("Peer.g.cs", "namespace Supplied { public static class Texts { public const int N = " + n + "; } }");""")
+    differ("signing", "QaSigning", source, LIMIT_HOST, constant(3),
+           props=f"<SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>{snk}</AssemblyOriginatorKeyFile>",
+           title="a peer that reads whether the assembly is strong-named")
+
+
+INTERCEPTORS = """<InterceptorsNamespaces>
+      $(InterceptorsNamespaces);
+      Probe.Interceptors
+    </InterceptorsNamespaces>"""
+
+
+def interceptors():
+    folder = host("interceptors", {"Host.cs": FRAMEWORK_HOST}, props=INTERCEPTORS)
+    for mode in ("M", "O", "P"):
+        run = build(folder, mode)
+        describe("interceptors", "multi-line InterceptorsNamespaces, " + mode, run, show=6)
+        if run["exit"] != 0:
+            say("\n".join(run["output"].splitlines()[-15:]))
+
+
+SLASH = """<Target Name="QaSlash" BeforeTargets="ApiLitePreCompile" Condition="'$(OS)' == 'Windows_NT'">
+    <PropertyGroup><_ApiLiteGenDir>$(_ApiLiteGenDir)\\</_ApiLiteGenDir></PropertyGroup>
+  </Target>"""
+
+
+def windows_base():
+    for label, version_used in (("base", BASE), ("head", HEAD)):
+        folder = host("windows-plain-" + label, {"Host.cs": LIMIT_HOST, "Supplied.cs": constant(3)},
+                      version=version_used, sdk="Microsoft.NET.Sdk")
+        run = build(folder, "P")
+        describe("windows-unchanged-targets", label + " P", run, show=4)
+
+
+def windows_slash():
+    newer = peer("QaNewerWin", emitting(constant(3)), roslyn="4.14.0")
+    for name, case in {
+        "framework": dict(files={"Host.cs": FRAMEWORK_HOST, "View.razor": VIEW}),
+        "rdg-stj": dict(files={"Host.cs": FRAMEWORK_HOST},
+                        props="<ApiLiteJson>stj</ApiLiteJson><PublishAot>true</PublishAot>"),
+        "peer": dict(files={"Host.cs": LIMIT_HOST}, sdk="Microsoft.NET.Sdk", peers=[newer]),
+        "interceptors": dict(files={"Host.cs": FRAMEWORK_HOST}, props=INTERCEPTORS),
+    }.items():
+        probe = "windows-slash-" + name
+        folder = host(probe, targets=SLASH, **case)
+        runs = {mode: build(folder, mode) for mode in ("M", "O", "P")}
+        for mode, run in runs.items():
+            describe(probe, mode, run, show=10)
+            if run["exit"] != 0:
+                say("\n".join(run["output"].splitlines()[-15:]))
+        compare(probe, "O against P", runs["O"], runs["P"], show=6)
+        describe(probe, "P, TreatWarningsAsErrors", build(folder, "P", ["-p:TreatWarningsAsErrors=true"]), show=8)
+
+
+ATTRIBUTE_HOST = """using Neemle.ApiLite;
+using Supplied;
+
+namespace Probe;
+
+public sealed partial class Money
+{
+    public string? Currency { get; set; }
+    public long Cents { get; set; }
+}
+
+[ApiController("money")]
+public sealed class Rows
+{
+    [Post("add")]
+    public Task<Outcome<Money>> Add(Money body) => throw new NotImplementedException();
+}
+"""
+
+ATTRIBUTE_SUPPLIED = """namespace Probe
+{
+    [System.Text.Json.Serialization.JsonConverter(typeof(Supplied.MoneyConverter))]
+    public sealed partial class Money { }
+}
+namespace Supplied
+{
+    public sealed class MoneyConverter : System.Text.Json.Serialization.JsonConverter<Probe.Money>
+    {
+        public override Probe.Money Read(ref System.Text.Json.Utf8JsonReader reader, System.Type type,
+            System.Text.Json.JsonSerializerOptions options) => new();
+
+        public override void Write(System.Text.Json.Utf8JsonWriter writer, Probe.Money value,
+            System.Text.Json.JsonSerializerOptions options) => writer.WriteNullValue();
+    }
+}
+"""
+
+
+def attribute_only():
+    dll = peer("QaAttribute", emitting(ATTRIBUTE_SUPPLIED))
+    base_folder = host("attribute-base", {"Host.cs": ATTRIBUTE_HOST}, version=BASE, peers=[dll])
+    head_folder = host("attribute-head", {"Host.cs": ATTRIBUTE_HOST}, peers=[dll])
+    base_m = build(base_folder, "M")
+    base_p = build(base_folder, "P")
+    head_o = build(head_folder, "O")
+    head_p = build(head_folder, "P")
+    strict = build(base_folder, "P", ["-p:TreatWarningsAsErrors=true", "-p:MSBuildTreatWarningsAsErrors=true"])
+    for label, run in (("base M", base_m), ("base P", base_p), ("base P, warnings as errors", strict),
+                       ("head O", head_o), ("head P", head_p)):
+        describe("attribute-only", label, run)
+    codec = [t for n, t in base_p["files"].items() if n.endswith("JsonCodecs.g.cs")]
+    if codec:
+        for line in codec[0].splitlines():
+            if "Currency" in line or "Cents" in line:
+                say("    base P codec: " + line.strip()[:160])
+
+
+def vogen_codec():
+    folder = host("vogen-codec", {"Host.cs": """using Vogen;
+""" + HEADER + """[ValueObject<int>]
+public readonly partial struct CustomerId;
+
+public sealed record Order(CustomerId Customer, int Count);
+
+[ApiController("orders")]
+public sealed class Orders
+{
+    [Get("find")] public Task<Outcome<Order>> Find(int id) => throw new NotImplementedException();
+}
+"""}, packages=[("Vogen", "8.0.7")])
+    run = build(folder, "O")
+    describe("vogen-codec", "O", run)
+    for name, text in run["files"].items():
+        if name.endswith("JsonCodecs.g.cs"):
+            lines = text.splitlines()
+            for index, line in enumerate(lines):
+                if "CustomerId" in line and ("Write" in line or "static" in line):
+                    say("\n".join("    " + x[:170] for x in lines[index:index + 8]))
+
+
+def console_shared():
+    good = peer("QaGood5", emitting(constant(3)))
+    noisy = peer("QaNoisy2", running("""Console.WriteLine("StandIn : error SI001: noisy on stdout");"""))
+    warner = peer("QaNoisy3", running("""Console.WriteLine("StandIn : warning SI002: noisy on stdout");"""))
+    for name, dll in (("error-line", noisy), ("warning-line", warner)):
+        folder = host("console-" + name, {"Host.cs": LIMIT_HOST, "Supplied.cs": constant(3)}, peers=[dll])
+        describe("console-" + name, "M with the compiler server", build(folder, "M", shared=True))
+        describe("console-" + name, "O with the compiler server", build(folder, "O", shared=True))
+        describe("console-" + name, "P with the compiler server", build(folder, "P", shared=True))
+
+
+def dependencies_listed():
+    peers, libs = [], []
+    for name, ref in (("QaDepA", "Shared1.0.0/bin/Release/netstandard2.0/Shared.dll"),
+                      ("QaDepB", "Shared2.0.0/bin/Release/netstandard2.0/Shared.dll"),
+                      ("QaDepC", "Neemle.CSharpComposer9.0.0/bin/Release/netstandard2.0/Neemle.CSharpComposer.dll")):
+        folder = os.path.join(WORK, "peers", name, "bin", "Release", "netstandard2.0")
+        dll = os.path.join(folder, name + ".dll")
+        lib = os.path.join(folder, os.path.basename(ref))
+        if not (os.path.exists(dll) and os.path.exists(lib)):
+            result("deps-listed", f"missing {dll} or {lib}")
+            return
+        peers.append(dll)
+        libs.append(lib)
+    host_source = """using Neemle.ApiLite;
+using Supplied;
+
+namespace Probe;
+
+[ApiController("deps")]
+public sealed class Rows
+{
+    [Get("find")]
+    public Task<Outcome<int>> Find(
+        [ApiParam("a", MaxLength = A.N)] string a, [ApiParam("b", MaxLength = B.N)] string b,
+        [ApiParam("c", MaxLength = C.N)] string c) => throw new NotImplementedException();
+}
+"""
+    supplied = "".join(f"namespace Supplied {{ public static class {m} {{ public const int N = {v}; }} }}\n"
+                       for m, v in (("A", 3), ("B", 4), ("C", 5)))
+    twin = build(host("depsl-twin", {"Host.cs": host_source, "Supplied.cs": supplied}), "P")
+    folder = host("depsl-read", {"Host.cs": host_source}, peers=peers + libs)
+    for mode in ("M", "P"):
+        run = build(folder, mode)
+        describe("deps-listed", mode, run)
+        if mode == "P":
+            compare("deps-listed", "private dependencies listed as analyzers: P against twin", twin, run)
+
+
 GROUPS = {
-    "peers": [sites, encoding, optimization, version, cancelled, console, once, never, broken, dependencies],
+    "peers": [sites, encoding, optimization, version, cancelled, console, once, never, broken, dependencies, dependencies_listed],
     "real": [mvvm, vogen, strongly, mapperly, mediator, refit, enums, memorypack, autoconstructor, options, linq],
     "identity": [identity, stj_aot, no_bincore],
     "sdk11": [newer_sdk],
     "windows": [windows],
+    "followup": [signing, interceptors, attribute_only, vogen_codec, console_shared],
+    "windows2": [windows_base, windows_slash],
 }
 
 
