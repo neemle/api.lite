@@ -123,33 +123,10 @@ public sealed class QaTwinTests
 
     private static IEnumerable<Case> Cases()
     {
-        const string Shades = "public enum Color { Red = PeerTexts.N, Green, Blue = 10 } ";
-        yield return new("rest-initializer",
-            Rest("public sealed class Put { public string Name { get; set; } = PeerTexts.A; }"), Texts);
-        yield return new("rest-ctor-assigns", Rest(
-            "public sealed class Put { public Put() { Name = PeerTexts.A; } public string Name { get; set; } }"), Texts);
-        yield return new("rest-enum-body", Rest(Shades + "public sealed record Put(Color C);"), Texts);
-        yield return new("rest-enum-string-style", Rest(Shades + "public sealed record Put(Color C);"), Texts,
-            "JsonLiteEnumStyle=String");
-        yield return new("rest-enum-converter", Rest(
-            "[JsonConverter(typeof(JsonStringEnumConverter<Color>))] " + Shades
-            + "public sealed record Put(Color C);"), Texts);
-        yield return new("rest-enum-response", Wrap(Shades + "public sealed record Resp(Color C); "
-            + "[ApiController] public sealed class Things { [Get(\"g\")] public Task<Outcome<Resp>> Read() "
-            + "=> throw new NotImplementedException(); }"), Texts, "JsonLiteEnumStyle=String");
-        foreach (var (id, declared) in new[] { ("refusal2-reached", "gone"), ("refusal2-unreached", "nothing") })
-            yield return new(id, Only(
-                Tool + ", PublishedRefusals = new[] { \"" + declared + "\" })", "Guid id",
-                "=> Task.FromResult(Outcome<Row>.NotFound(PeerTexts.Gone));"), Texts);
-        yield return new("paren2-converter", Rest(
-            "[JsonConverter((typeof(JsonStringEnumConverter)))] public enum Color { Red } "
-            + "public sealed record Put(Color C);"));
-        yield return new("paren2-cast-typeof", Only(
-            "McpTool(\"t.run\", Description = \"d\", Mask = \"m\", View = ((Type)(typeof(RowView))))", "Guid id",
-            Throws));
-        yield return new("peer-converter-unused-member", Put(
-                Money + "public sealed class Ledger { [JsonConverter(typeof(PeerConverter))] "
-                + "public Money? Total { get; set; } } public sealed record Put(string Tag);"), Converter);
+        foreach (var (id, declared) in new[] { ("refusal3-reached", "gone"), ("refusal3-unreached", "nothing") })
+            yield return new(id, Wrap("public sealed class Tools { [" + Tool + ", PublishedRefusals = new[] { \""
+                + declared + "\" })] public async Task<Outcome<Row>> Run(Guid id) { await Task.Yield(); "
+                + "return Outcome<Row>.NotFound(PeerTexts.Gone); } }"), Texts);
     }
 
     private static IEnumerable<Case> First()

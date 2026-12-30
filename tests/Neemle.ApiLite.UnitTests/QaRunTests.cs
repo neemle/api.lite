@@ -87,7 +87,13 @@ public sealed class QaRunTests
             var failed = emit.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error).Select(x => x.Id);
             Console.WriteLine($"QARUN {item.Id} {side} generatorErrors=[{string.Join(",", errors)}] "
                 + $"compileErrors=[{string.Join(",", failed)}]");
-            if (!emit.Success) continue;
+            if (!emit.Success)
+            {
+                foreach (var wrong in emit.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error).Take(2))
+                    Console.WriteLine($"QARUN {item.Id} {side} why| {wrong.Location.SourceTree?.FilePath} "
+                        + $"{wrong.GetMessage()} :: {wrong.Location.SourceTree?.GetText().Lines[wrong.Location.GetLineSpan().StartLinePosition.Line]}");
+                continue;
+            }
             try
             {
                 var assembly = System.Reflection.Assembly.Load(bytes.ToArray());
