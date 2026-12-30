@@ -104,8 +104,10 @@ internal static class ValidationRules
     private static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Matched(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds)
     {
+        // An attribute that holds a value no generator can read makes no rule: a default would stand in its place.
         foreach (var (declared, attribute) in Attributes(property, inherits))
-            if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind)
+            if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind
+                && !UnreadArguments.Any(attribute))
                 yield return (Judging(kind, property), attribute, declared);
     }
 

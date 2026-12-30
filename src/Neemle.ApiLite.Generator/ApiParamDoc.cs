@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -92,7 +91,9 @@ internal static class ApiParams
         string? format = null;
         var single = false;
 
-        var readable = written is null ? a.NamedArguments : [.. a.NamedArguments.Where(x => !IsUnread(x.Value))];
+        var readable = written is null
+            ? a.NamedArguments
+            : [.. a.NamedArguments.Where(x => !UnreadArguments.IsUnread(x.Value))];
         foreach (var n in readable)
         {
             switch (n.Key)
@@ -127,32 +128,19 @@ internal static class ApiParams
             rendered, values, valuesFrom, numbersFrom, minLength, maxLength, minimum, maximum, format, single,
             renders, unrenderable)
         {
-            Unread = written is null ? null : Unreadable(a, (AttributeSyntax)written.GetSyntax()),
+            Unread = written is null ? null : Unreadable(a),
         };
     }
 
-    // A constant another generator supplies is an error value here, and a type it supplies an error type. Read
-    // skips such an argument of a declaration in source, and the declaration is reported: nothing is checked as
-    // empty and nothing left out. A referenced declaration is not reported, so it is read as it stands.
-    private static string? Unreadable(AttributeData a, AttributeSyntax written)
+    // The arguments of a declaration in source that cannot be read, by name. Read skips them and the declaration is
+    // reported: nothing is checked as empty and nothing left out. A referenced declaration is read as it stands.
+    private static string? Unreadable(AttributeData a)
     {
-        // A description of an unknown type fails the constructor, and then no argument at all is given.
-        if (written.ArgumentList is { Arguments.Count: var count }
-            && count > a.ConstructorArguments.Length + a.NamedArguments.Length)
-            return "an argument";
-
-        var names = string.Join(", ", a.ConstructorArguments.Where(IsUnread).Select(_ => "Description")
-            .Concat(a.NamedArguments.Where(x => IsUnread(x.Value)).Select(x => x.Key)));
+        if (UnreadArguments.Dropped(a)) return "an argument";
+        var names = string.Join(", ", a.ConstructorArguments.Where(UnreadArguments.IsUnread).Select(_ => "Description")
+            .Concat(a.NamedArguments.Where(x => UnreadArguments.IsUnread(x.Value)).Select(x => x.Key)));
         return names.Length == 0 ? null : names;
     }
-
-    private static bool IsUnread(TypedConstant value) => value.Kind switch
-    {
-        TypedConstantKind.Error => true,
-        TypedConstantKind.Array => !value.IsNull && value.Values.Any(IsUnread),
-        TypedConstantKind.Type => value.Value is ITypeSymbol { TypeKind: TypeKind.Error },
-        _ => false,
-    };
 
     internal const string VocabularyPlaceholder = "values";
 
