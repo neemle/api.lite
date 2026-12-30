@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
