@@ -30,5 +30,7 @@ internal sealed class PeerAssemblyLoader : IAnalyzerAssemblyLoader
 
     public static bool IsHost(string simpleName) =>
         simpleName is "Microsoft.CodeAnalysis" or "Microsoft.CodeAnalysis.CSharp"
-        || File.Exists(Path.Combine(Framework, simpleName + ".dll"));
+        || File.Exists(Path.Combine(Framework, simpleName + ".dll"))
+        // MUTANT M5: what the runner itself can load wins over the peer's own copy.
+        || File.Exists(Path.Combine(AppContext.BaseDirectory, simpleName + ".dll"));
 }
