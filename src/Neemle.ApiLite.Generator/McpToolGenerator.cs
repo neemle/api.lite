@@ -1914,8 +1914,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static readonly string[] FrameworkKeys =
         ["b03f5f7f11d50a3a", "b77a5c561934e089", "7cec85d7bea7798e", "cc7b13ffcd2ddd51"];
 
+    // An error type, such as the element of a collection written without one, belongs to no assembly.
     private static bool IsFrameworkCollection(INamedTypeSymbol type) =>
-        FrameworkKeys.Contains(string.Concat(type.ContainingAssembly.Identity.PublicKeyToken.Select(Hex)))
+        type.ContainingAssembly is { } assembly
+        && FrameworkKeys.Contains(string.Concat(assembly.Identity.PublicKeyToken.Select(Hex)))
         && type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
 
     private static CsExpression Passed(ArgumentRole role, string local) =>
