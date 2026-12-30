@@ -81,6 +81,7 @@ internal static class ApiParams
     {
         var a = p.GetAttributes().FirstOrDefault(x => x.ClassName() == AttributeName);
         if (a is null) return null;
+        var written = a.ApplicationSyntaxReference;
 
         var description = a.ConstructorArguments.Length > 0 ? a.ConstructorArguments[0].Value as string ?? "" : "";
         var values = ImmutableArray<string>.Empty;
@@ -91,7 +92,7 @@ internal static class ApiParams
         string? format = null;
         var single = false;
 
-        foreach (var n in a.NamedArguments.Where(x => !IsUnread(x.Value)))
+        foreach (var n in a.NamedArguments.Where(x => written is null || !IsUnread(x.Value)))
         {
             switch (n.Key)
             {
@@ -123,16 +124,20 @@ internal static class ApiParams
         var (rendered, renders, unrenderable) = RenderDescription(description, valuesFrom, numbersFrom);
         return new ApiParamDoc(
             rendered, values, valuesFrom, numbersFrom, minLength, maxLength, minimum, maximum, format, single,
-            renders, unrenderable) { Unread = Unreadable(a) };
+            renders, unrenderable)
+        {
+            Unread = written is null ? null : Unreadable(a, (AttributeSyntax)written.GetSyntax()),
+        };
     }
 
     // A constant another generator supplies is an error value here, and a type it supplies an error type. Read
-    // skips such an argument, and the declaration is reported: nothing is checked as empty and nothing left out.
-    private static string? Unreadable(AttributeData a)
+    // skips such an argument of a declaration in source, and the declaration is reported: nothing is checked as
+    // empty and nothing left out. A referenced declaration is not reported, so it is read as it stands.
+    private static string? Unreadable(AttributeData a, AttributeSyntax written)
     {
         // A description of an unknown type fails the constructor, and then no argument at all is given.
-        if (a.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax { ArgumentList.Arguments: var written }
-            && written.Count > a.ConstructorArguments.Length + a.NamedArguments.Length)
+        if (written.ArgumentList is { Arguments.Count: var count }
+            && count > a.ConstructorArguments.Length + a.NamedArguments.Length)
             return "an argument";
 
         var names = string.Join(", ", a.ConstructorArguments.Where(IsUnread).Select(_ => "Description")
