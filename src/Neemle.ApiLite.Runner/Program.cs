@@ -65,8 +65,10 @@ public static class Runner
         // The build properties keep each key as written: a generator reads a property by its exact name, so a key that
         // an earlier spelling of the same name would absorb stays a property of its own.
         var buildProperties = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? peerList = null;
         foreach (var arg in args.Skip(3))
         {
+            if (arg.StartsWith("peers:", StringComparison.Ordinal)) { peerList = arg["peers:".Length..]; continue; }
             var pairs = arg.StartsWith('@') && File.Exists(arg[1..]) ? File.ReadAllLines(arg[1..]) : new[] { arg };
             foreach (var pair in pairs)
             {
@@ -114,9 +116,44 @@ public static class Runner
             options.GetValueOrDefault("AssemblyName") is { Length: > 0 } name ? name : "ApiLitePreCompile",
             trees, references, CompilationOptions(options));
 
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var driver = CSharpGeneratorDriver.Create(generators, additionalTexts: null, parseOptions: parse, optionsProvider: new GlobalOptionsProvider(buildProperties));
-        driver = (CSharpGeneratorDriver)driver.RunGenerators(compilation);
-        var result = driver.GetRunResult();
+        GeneratorDriverRunResult Api(CSharpCompilation c)
+        {
+            driver = (CSharpGeneratorDriver)driver.RunGenerators(c);
+            return driver.GetRunResult();
+        }
+        static string Texts(GeneratorDriverRunResult r) => string.Join("\u0001", r.Results.SelectMany(x => x.GeneratedSources).Select(x => x.HintName + x.SourceText));
+        static string Of(List<(string Path, string Text)> files) => string.Join("\u0001", files.Select(f => f.Path + f.Text));
+        var peers = peerList is null ? null : PeerPass.Read(peerList, parse, output);
+        GeneratorDriverRunResult result;
+        if (peers is null) result = Api(compilation);
+        else
+        {
+            var added = peers.Run(compilation);
+            result = Api(peers.With(compilation, added));
+            var stable = false;
+            var passes = 1;
+            for (; passes <= 3 && !stable; passes++)
+            {
+                // What the compiler will show the other generators: the sources and ApiLite's files.
+                var apiFiles = result.Results.SelectMany(x => x.GeneratedSources.Select(g =>
+                    ($"/apilite/{x.Generator.GetGeneratorType().FullName}/{g.HintName}", g.SourceText.ToString()))).ToList();
+                var next = peers.Run(peers.With(compilation, apiFiles));
+                if (Of(next) == Of(added)) { stable = true; continue; }
+                var again = Api(peers.With(compilation, next));
+                stable = Texts(again) == Texts(result);
+                added = next;
+                result = again;
+            }
+            output.WriteLine($"ApiLiteRunner : PEERS files={added.Count} passes={passes} stable={stable} ms={clock.ElapsedMilliseconds}");
+            if (!stable)
+            {
+                output.WriteLine("ApiLiteRunner : warning PRECOMPILE012: another generator's output and ApiLite's depend on each other and do not settle; ApiLite ignores the other generators' output.");
+                result = Api(compilation);
+            }
+        }
+        output.WriteLine($"ApiLiteRunner : GENERATE ms={clock.ElapsedMilliseconds} compiler={typeof(CSharpCompilation).Assembly.GetName().Version}");
 
         var failed = false;
         var emitted = new List<(string Dir, string Hint, SourceText Text)>();
@@ -184,7 +221,9 @@ public static class Runner
         var symbols = (o.GetValueOrDefault("DefineConstants") ?? "")
             .Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
         var documentation = IsTrue(o, "GenerateDocumentationFile") ? DocumentationMode.Diagnose : DocumentationMode.None;
-        return new CSharpParseOptions(language, documentation, SourceCodeKind.Regular, symbols);
+        var interceptors = o.GetValueOrDefault("InterceptorsNamespaces") ?? "";
+        var parse = new CSharpParseOptions(language, documentation, SourceCodeKind.Regular, symbols);
+        return interceptors.Length == 0 ? parse : parse.WithFeatures([new("InterceptorsNamespaces", interceptors), new("InterceptorsPreviewNamespaces", interceptors)]);
     }
 
     static CSharpCompilationOptions CompilationOptions(Dictionary<string, string> o)

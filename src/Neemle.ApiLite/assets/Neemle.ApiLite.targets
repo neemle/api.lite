@@ -84,7 +84,7 @@
                      And '$(ApiLiteRuntimeOnly)' != 'true'
                      And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences">
+          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences;GenerateMSBuildEditorConfigFile">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
     <PropertyGroup>
@@ -127,7 +127,13 @@
       <_ApiLiteOption Include="JsonLiteNameAttributes=$([MSBuild]::Escape('$(JsonLiteNameAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteIgnoreAttributes=$([MSBuild]::Escape('$(JsonLiteIgnoreAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteStringEnumAttributes=$([MSBuild]::Escape('$(JsonLiteStringEnumAttributes)'))" />
+      <_ApiLiteRunnerProbeOption Include="ApiLiteRunnerProbe=$(RoslynTargetsPath)/bincore" Condition="'$(ApiLitePreCompileReadPeers)' != 'false'" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
+      <_ApiLitePeerLine Include="@(Analyzer->'PeerAnalyzer=%(FullPath)')" />
+      <_ApiLitePeerLine Include="@(AdditionalFiles->'PeerAdditional=%(FullPath)')" />
+      <_ApiLitePeerLine Include="@(EditorConfigFiles->'PeerConfig=%(FullPath)')" />
+    </ItemGroup>
+    <ItemGroup>
     </ItemGroup>
     <MakeDir Directories="$(_ApiLiteWorkDir)" />
     <WriteLinesToFile File="$(_ApiLiteWorkDir)sources.txt" Lines="@(_ApiLiteSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
@@ -145,8 +151,12 @@
     <Error Condition="'@(_ApiLiteWrittenLine->Count())' != '@(_ApiLiteGivenLine->Count())'"
            Code="PRECOMPILE009"
            Text="A build property the pre-compile runner reads holds a line break inside its value. The runner takes one option a line, so the text after the break would be read as another option. Write the value of each ApiLite* and JsonLite* property on one line; $(_ApiLiteWorkDir)options.txt shows the broken one." />
-    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot;"
-          StandardOutputImportance="low" />
+    <WriteLinesToFile File="$(_ApiLiteWorkDir)peers.txt" Lines="@(_ApiLitePeerLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <PropertyGroup>
+      <_ApiLitePeersArg Condition="'$(ApiLitePreCompileReadPeers)' != 'false'">&quot;peers:$(_ApiLiteWorkDir)peers.txt&quot;</_ApiLitePeersArg>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot; &quot;InterceptorsNamespaces=$(InterceptorsNamespaces)$(InterceptorsPreviewNamespaces)&quot; $(_ApiLitePeersArg)"
+          StandardOutputImportance="high" />
     <ItemGroup>
       <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />
       <Compile Include="@(_ApiLiteEmitted)" />

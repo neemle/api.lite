@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)../artifacts/.probe-packages</RestorePackagesPath>
+  </PropertyGroup>
+</Project>
