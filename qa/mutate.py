@@ -61,7 +61,8 @@ MUTANTS = {
         "TypedConstantKind.Type => false,"),
     # Every other attribute the generators read: each way a default could again stand for what cannot be read.
     "m20-scan-not-run": ("ApiGenerator.cs", "        UnreadArguments.Register(context, standDown);\n", ""),
-    "m21-rule-still-made": ("ValidationRules.cs", "&& !UnreadArguments.Any(attribute))", ")"),
+    "m21-rule-still-made": ("ValidationRules.cs",
+        ".Where(x => !UnreadArguments.Any(x.Attribute))", ""),
     "m22-serializer-left-out": ("UnreadArguments.cs",
         "|| space.StartsWith(\"System.Text.Json.Serialization.\", System.StringComparison.Ordinal);", ";"),
     "m23-gate-left-out": ("UnreadArguments.cs", ".Match(type) is not null;", ".Match(type) is null && false;"),
