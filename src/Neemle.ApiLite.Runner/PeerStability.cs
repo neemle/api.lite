@@ -11,23 +11,9 @@ internal static class PeerStability
 
     public static ApiRun Run(PeerDriver peers, CSharpCompilation sources, ApiPass api, TextWriter output)
     {
+        // MUTANT M1: no stability run.
         var seen = peers.Run(sources);
-        var result = api.Run(peers.With(sources, seen.Files));
-        for (var rerun = 1; ; rerun++)
-        {
-            var next = peers.Run(peers.With(sources, result.Files));
-            var again = next.Same(seen) ? result : api.Run(peers.With(sources, next.Files));
-            var settled = again.Same(result);
-            if (!settled && rerun < Reruns)
-            {
-                (seen, result) = (next, again);
-                continue;
-            }
-            next.Report(output);
-            if (settled) return again;
-            output.WriteLine("ApiLiteRunner : warning PRECOMPILE012: the other generators' output and ApiLite's depend "
-                + "on each other and do not settle; ApiLite reads none of the other generators' output.");
-            return api.Run(sources);
-        }
+        seen.Report(output);
+        return api.Run(peers.With(sources, seen.Files));
     }
 }
