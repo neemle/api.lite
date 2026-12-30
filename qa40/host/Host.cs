@@ -52,6 +52,9 @@ namespace Wire
     [JsonConverter(typeof(MoneyConverter))] public sealed class Unused { public Money? M { get; set; } }
     [JsonDerivedType((typeof(Sub)), "s")] public class Shape { } public sealed class Sub : Shape { }
     public sealed record Put(string Tag);
+#elif CASE_P7
+    public sealed record Put([property: MaxLength(Texts.N)] string Tag, [property: ApiParam("t", MinLength = Texts.N, Values = new[] { "x", Texts.A })] string Other);
+    public sealed class Frag { [McpSchemaConst(Texts.A)] public string Kind => "a"; }
 #elif CASE_P6
     public sealed class Frag { [McpSchemaConst("b")] public string Kind => Texts.A; }
     public sealed record Put(string Tag);
