@@ -10,6 +10,7 @@ internal static class PeerReadArms
         PeerReadValues.Newer(ctx);
         PeerReadInputs.Inputs(ctx);
         PeerReadSettings.Settings(ctx);
+        PeerReadSettings.Determinism(ctx);
         PeerReadUnchanged.Frameworks(ctx);
         PeerReadUnchanged.Demos(ctx);
         PeerReadUnchanged.UnusedTypes(ctx);
