@@ -59,7 +59,9 @@ jobs:
         run: |
           rm -rf base/src/Neemle.ApiLite.Generator
           cp -R orig/src/Neemle.ApiLite.Generator base/src/
-          for t in head base mut; do rm -r $t/tests/Neemle.ApiLite.UnitTests/ArgumentPlans; done
+          u=tests/Neemle.ApiLite.UnitTests
+          for t in head base; do cp $t/$u/ArgumentPlans/PlannedShapePeerConstantTests.cs $t/$u/; done
+          for t in head base mut; do rm -r $t/$u/ArgumentPlans; done
           diff -r orig/src base/src && echo "base src = 758e0299"
           diff -rq base/src head/src || true
           diff -rq base/tests head/tests && echo "base tests = head tests"
@@ -102,3 +104,38 @@ jobs:
           ls mut/.dev-temp/qa-dump | sort > mut.list
           echo "CONTROL corpus records of the mutant that are not base records=$(comm -23 mut.list base.list | wc -l) of $(wc -l < mut.list)"
           test "$(comm -23 mut.list base.list | wc -l)" -gt 0
+
+  qa-differential:
+    name: QA's probe, output before and after
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UNIT: tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: head }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: base }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: orig, ref: 758e0299b5aac4b1792735a5a27360d763062e9b }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: probe, ref: 1ba6dea6fb40d4edb83bae4cd151096bfad7ff5b }
+      - name: Run QA's probe on both generators and compare
+        run: |
+          u=tests/Neemle.ApiLite.UnitTests
+          rm -rf base/src/Neemle.ApiLite.Generator
+          cp -R orig/src/Neemle.ApiLite.Generator base/src/
+          rm -r base/$u/ArgumentPlans
+          for t in head base; do
+            cp probe/$u/QaProbeTests.cs probe/$u/QaPeerProofTests.cs $t/$u/
+            echo "QAPROBE tree=$t"
+            bash head/qa/test.sh $t "dotnet test $UNIT -c Release --filter 'FullyQualifiedName~QaProbe|FullyQualifiedName~QaPeerProof' --logger 'console;verbosity=detailed'" 2>&1 \
+              | grep -E 'QAPROBE|QAPEER|error [A-Z]+[0-9]+|^  Failed |^Total tests|Passed!|Failed!' | cut -c 1-300
+          done
+          h=head/.dev-temp/qa-probe
+          b=base/.dev-temp/qa-probe
+          echo "QAPROBE DIFF head=$(ls $h | wc -l) base=$(ls $b | wc -l)"
+          echo "QAPROBE DIFF differing-or-one-sided=$(diff -rq $h $b | wc -l)"
+          diff -rq $h $b | head -20
+          diff -r $h $b | head -60 | cut -c 1-300
+          test "$(ls $h | wc -l)" -gt 0 && diff -rq $h $b
