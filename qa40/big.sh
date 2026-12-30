@@ -5,7 +5,7 @@ set -euo pipefail
   printf 'using Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\nnamespace Wire;\n'
   for c in $(seq 1 100); do
     for a in $(seq 1 5); do
-      printf 'public sealed record B%s_%s([property: MaxLength(40)] string Name, [property: Range(0, 9)] int Count, string? Note, bool Flag, Guid Id, DateTime When, IReadOnlyList<string> Tags, decimal Price);\n' "$c" "$a"
+      printf 'public sealed record B%s_%s([property: MaxLength(40)] string Name, [property: Minimum(0), property: Maximum(9)] int Count, string? Note, bool Flag, Guid Id, DateTime When, IReadOnlyList<string> Tags, decimal Price);\n' "$c" "$a"
     done
     printf '[ApiController] public sealed class C%s\n{\n' "$c"
     for a in $(seq 1 5); do
