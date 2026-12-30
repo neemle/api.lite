@@ -37,6 +37,7 @@ jobs:
           - m16-description-silent
           - m17-array-elements-silent
           - m18-type-silent
+          - m19-referenced-skipped
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }
@@ -144,5 +145,5 @@ jobs:
           echo "QAPROBE DIFF head=$(ls $h | wc -l) base=$(ls $b | wc -l)"
           echo "QAPROBE DIFF differing-or-one-sided=$(diff -rq $h $b | wc -l)"
           diff -rq $h $b | head -20
-          diff -r $h $b | head -60 | cut -c 1-300
+          for f in $(diff -rq $h $b | awk '{print $2}'); do n=${f##*/}; echo "QAPROBE RECORD $n"; diff $h/$n $b/$n | grep -E "APILITE|CS8785|TypedConstant" | head -8 | cut -c 1-260; done
           test "$(ls $h | wc -l)" -gt 0 && diff -rq $h $b
