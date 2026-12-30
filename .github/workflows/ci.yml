@@ -1,6 +1,6 @@
 name: ci
 
-# THROWAWAY, DO NOT MERGE (APIL-213): lists every fixture the new MustCompile would refuse.
+# THROWAWAY, DO NOT MERGE (APIL-213): per test, does anything still pass on a broken shared fragment.
 on:
   pull_request:
 
@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  scan:
-    name: compile scan
+  probe:
+    name: broken fragment probe
     runs-on: [self-hosted, hel1-small]
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,17 +19,27 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           global-json-file: global.json
-      - name: Record instead of failing
-        run: python3 .github/workflows/scan.py
-      - name: Unit tests
-        env:
-          QA_LOG: ${{ runner.temp }}/unit.txt
-        run: dotnet test tests/Neemle.ApiLite.UnitTests -c Release || true
-      - name: Integration tests
-        env:
-          QA_LOG: ${{ runner.temp }}/integration.txt
-        run: dotnet test tests/Neemle.ApiLite.IntegrationTests -c Release || true
-      - name: What would be refused
+      - name: Three trees
         run: |
-          for f in "$RUNNER_TEMP"/unit.txt "$RUNNER_TEMP"/integration.txt; do
-            echo "== $f"; [ -f "$f" ] && sort -u "$f" | sed 's/^/SCAN /'; done
+          rm -rf "$RUNNER_TEMP/probe"
+          mkdir -p "$RUNNER_TEMP/probe/out"
+          for v in head broken thrown; do cp -R . "$RUNNER_TEMP/probe/$v"; done
+          (cd "$RUNNER_TEMP/probe/broken" && python3 .github/workflows/break_fragments.py)
+          (cd "$RUNNER_TEMP/probe/thrown" && python3 .github/workflows/break_fragments.py \
+            && python3 .github/workflows/probe.py throw)
+      - name: Run the three
+        run: |
+          for v in head broken thrown; do
+            cd "$RUNNER_TEMP/probe/$v"
+            for p in unit:Neemle.ApiLite.UnitTests integration:Neemle.ApiLite.IntegrationTests; do
+              echo "--- $v ${p%%:*} $(date -u +%T)"
+              dotnet test "tests/${p#*:}" -c Release --logger "trx;LogFileName=${p%%:*}.trx" \
+                --results-directory "$RUNNER_TEMP/probe/out/$v" > "$RUNNER_TEMP/probe/out/$v.${p%%:*}.log" 2>&1 || true
+              grep -E "Passed!|Failed!|error (CS|MSB)|Test Run Aborted" "$RUNNER_TEMP/probe/out/$v.${p%%:*}.log" | sort -u | tail -15
+            done
+          done
+      - name: Judge
+        run: python3 .github/workflows/probe.py compare "$RUNNER_TEMP/probe/out"
+      - name: Failures on the unbroken tree
+        if: always()
+        run: grep -h -A6 "\[FAIL\]" "$RUNNER_TEMP"/probe/out/head.*.log | head -300 || true
