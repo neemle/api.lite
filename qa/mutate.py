@@ -58,6 +58,18 @@ MUTANTS = {
     "m18-type-silent": ("ApiParamDoc.cs",
         "TypedConstantKind.Type => value.Value is ITypeSymbol { TypeKind: TypeKind.Error },",
         "TypedConstantKind.Type => false,"),
+    # Every other attribute the generators read: each way a default could again stand for what cannot be read.
+    "m20-scan-not-run": ("ApiGenerator.cs", "        UnreadArguments.Register(context, standDown);\n", ""),
+    "m21-rule-still-made": ("ValidationRules.cs", "&& !UnreadArguments.Any(attribute))", ")"),
+    "m22-serializer-left-out": ("UnreadArguments.cs",
+        "|| space.StartsWith(\"System.Text.Json.Serialization.\", System.StringComparison.Ordinal);", ";"),
+    "m23-gate-left-out": ("UnreadArguments.cs", ".Match(type) is not null;", ".Match(type) is null && false;"),
+    "m24-metadata-left-out": ("UnreadArguments.cs",
+        "key.StartsWith(\"Neemle.ApiLite.\", System.StringComparison.Ordinal);", "key.Length == 0;"),
+    "m25-configurable": ("UnreadArguments.cs",
+        "true, null, null, WellKnownDiagnosticTags.NotConfigurable);", "true);"),
+    "m26-typeof-readable": ("UnreadArguments.cs",
+        "type.TypeKind != TypeKind.Error && (", "type is not null && ("),
 }
 
 tree, name = sys.argv[1], sys.argv[2]

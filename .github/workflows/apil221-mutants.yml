@@ -38,6 +38,13 @@ jobs:
           - m17-array-elements-silent
           - m18-type-silent
           - m19-referenced-skipped
+          - m20-scan-not-run
+          - m21-rule-still-made
+          - m22-serializer-left-out
+          - m23-gate-left-out
+          - m24-metadata-left-out
+          - m25-configurable
+          - m26-typeof-readable
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, path: kit }

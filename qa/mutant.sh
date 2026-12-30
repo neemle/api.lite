@@ -11,6 +11,7 @@ filter="$filter|FullyQualifiedName~EmptyAlias|FullyQualifiedName~RefusalOrder"
 filter="$filter|FullyQualifiedName~ShadowedGuid|FullyQualifiedName~RequiredOverride"
 filter="$filter|FullyQualifiedName~OperationBoundary|FullyQualifiedName~PlanConsumption"
 filter="$filter|FullyQualifiedName~ApiParam|FullyQualifiedName~Validation"
+filter="$filter|FullyQualifiedName~UnreadArgument"
 
 rm -f "$tree/tests/Neemle.ApiLite.UnitTests/QaCorpusTests.cs"
 if [ "$name" != control ]; then python3 -I kit/qa/mutate.py "$tree" "$name" || exit 2; fi
