@@ -1,11 +1,13 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
 // APIL-221: an argument of any attribute the generators read that names what another source generator writes. No
-// generator sees it, so none may check or publish a default in its place: the build reports it, and no generator throws.
+// generator sees it, so none may check or publish a default in its place: it is reported, and no generator throws.
 [Trait("Layer", "Unit")]
 public sealed class UnreadArgumentTests
 {
@@ -83,8 +85,6 @@ public sealed class UnreadArgumentTests
             + "=> throw null!; }", "PeerTexts.A" },
         { "public sealed class C { [" + Tool + ", Arguments = new[] { PeerTexts.A })] "
             + "public Task<Outcome<Row>> M(string a) => throw null!; }", "new[] { PeerTexts.A }" },
-        { "[ApiController] public sealed class C { [Get(\"c\"), Gate(PeerTexts.A)] public void M() { } }",
-            "PeerTexts.A" },
         { "public sealed class C { [JsonPropertyName(PeerTexts.A)] public string N { get; set; } = \"\"; }",
             "PeerTexts.A" },
         { "[ConverterNote(PeerTexts.A)] public sealed class C;", "PeerTexts.A" },
@@ -92,6 +92,7 @@ public sealed class UnreadArgumentTests
         { "public sealed class C { [McpSchemaConst(PeerTexts.A)] public string K => \"k\"; }", "PeerTexts.A" },
         { "public sealed class C { [McpConfiguredMap(AllowsObjectValues = PeerTexts.B)] "
             + "public Dictionary<string, string> F { get; set; } = []; }", "PeerTexts.B" },
+        { "public sealed class C { [McpSchemaConst((PeerKind)1)] public int K => 1; }", "(PeerKind)1" },
     };
 
     public static TheoryData<string, string> Assemblies => new()
@@ -143,6 +144,22 @@ public sealed class UnreadArgumentTests
     [MemberData(nameof(Left))]
     public void Nothing_else_is_reported(string assembly, string types) =>
         Assert.DoesNotContain(Run(assembly, types).Diagnostics, d => d.Id == "APILITE070");
+
+    [Fact(DisplayName = "[APIL-221] an argument of a declared gate that cannot be read is APILITE070")]
+    public void A_declared_gate_is_refused() => Refused(
+        "[assembly: ApiLiteGate(typeof(Wire.GateAttribute))]",
+        "[ApiController] public sealed class C { [Get(\"c\"), Gate(PeerTexts.A)] public void M() { } }",
+        "PeerTexts.A");
+
+    [Fact(DisplayName = "[APIL-221] an attribute of a tree the compilation does not hold is not read")]
+    public void A_node_of_another_tree_is_not_read()
+    {
+        var node = CSharpSyntaxTree.ParseText("[A(B.C)] class D;").GetRoot()
+            .DescendantNodes().OfType<AttributeSyntax>().Single();
+        var compilation = GeneratorCompileHarness.Compile("Other", "", McpGoldenReferences.All());
+
+        Assert.Empty(UnreadArguments.Read(compilation, node, CancellationToken.None));
+    }
 
     private static void Refused(string assembly, string types, string written)
     {

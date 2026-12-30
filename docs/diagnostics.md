@@ -72,6 +72,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 | `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
 | `APILITE069` | Error | An [ApiParam] argument of a body member holds a value no generator can read, such as a constant another source generator writes |
+| `APILITE070` | Error | An argument of another attribute the generators read holds no value a generator can read, such as a constant another source generator writes |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -641,6 +642,15 @@ that is not generated, and name only types that are not generated.
 
 A description written with a generated type leaves the generator no argument of the declaration at all; the
 report then says `an argument` instead of naming one.
+
+## APILITE070: an attribute argument the build cannot read
+
+The same holds for every other attribute the generators read: the validation attributes, routes, access, tools,
+events, the declarations of models and gates, and the serializer attributes of members. Where one of their
+arguments names a constant or a type that another source generator writes, the generators would check or publish
+a default in its place, so the build is refused. It cannot be turned off. A validation attribute reported this way
+makes no check. Write the value as a literal or as a `const` that is not generated, and name only types that are
+not generated. An attribute read from a referenced assembly is not reported.
 
 ## APILITE066: a request body nested too deep
 

@@ -69,3 +69,4 @@ APILITE053 | ApiLite | Error | An [McpEvent] type declares no access: put [Autho
 APILITE067 | ApiLite | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-'
 APILITE068 | ApiLite | Error | The payload or arguments schema of an [McpEvent] type cannot be derived
 APILITE069 | ApiLite | Error | An [ApiParam] argument of a body member holds a value no generator can read, such as a constant another source generator writes
+APILITE070 | ApiLite | Error | An argument of another attribute the generators read holds no value a generator can read, such as a constant another source generator writes
