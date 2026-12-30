@@ -143,7 +143,6 @@
     <ItemGroup Condition="'$(_ApiLiteReadPeers)' == 'true'">
       <_ApiLitePeerLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
       <_ApiLitePeerLine Include="@(AdditionalFiles->'additional=%(FullPath)')" />
-      <_ApiLitePeerLine Include="@(EditorConfigFiles->'config=%(FullPath)')" />
     </ItemGroup>
     <MakeDir Directories="$(_ApiLiteWorkDir)" />
     <WriteLinesToFile File="$(_ApiLiteWorkDir)sources.txt" Lines="@(_ApiLiteSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
