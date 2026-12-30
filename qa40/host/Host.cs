@@ -20,6 +20,9 @@ namespace Wire
     public static class RowView { public static string Render(Row row) => ""; }
     public sealed class WireNameAttribute(string name) : Attribute { public string Name { get; } = name; }
     [McpToolHost] public partial class Host : McpHost;
+#if CASE_P1 || CASE_P2 || CASE_ZERO
+    public sealed class Ping { [McpTool("t.ping", Description = "d", Mask = "m", View = typeof(RowView))] public Task<Outcome<Row>> Run(string id) => throw new NotImplementedException(); }
+#endif
 
 #if CASE_P1
     [ApiController] public sealed class Things
@@ -77,10 +80,14 @@ namespace Wire
     {
         [Post("x")] public Task<Outcome<Row>> Save(Put put) => throw new NotImplementedException();
     }
+#if CASE_ADD
+    public sealed class Ping { [McpTool("t.ping", Description = "d", Mask = "m", View = typeof(RowView))] public Task<Outcome<Row>> Run(string id) => throw new NotImplementedException(); }
+#else
     public sealed class Tools
     {
         [McpTool("t.run", Description = "d", Mask = "m", View = typeof(RowView))]
         public Task<Outcome<Row>> Save(Put put) => throw new NotImplementedException();
     }
+#endif
 #endif
 }

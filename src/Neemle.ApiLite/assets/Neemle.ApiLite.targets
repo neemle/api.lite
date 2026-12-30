@@ -32,6 +32,7 @@
        ApiLitePreCompile=true leaves it alone. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
+    <_ApiLiteEditorConfigTarget Condition="'$(GenerateMSBuildEditorConfigFile)' == 'true'">GenerateMSBuildEditorConfigFile</_ApiLiteEditorConfigTarget>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
   </PropertyGroup>
 
@@ -84,7 +85,7 @@
                      And '$(ApiLiteRuntimeOnly)' != 'true'
                      And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences;GenerateMSBuildEditorConfigFile">
+          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences;$(_ApiLiteEditorConfigTarget)">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
     <PropertyGroup>

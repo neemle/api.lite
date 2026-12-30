@@ -130,8 +130,12 @@ public static class Runner
         if (peers is null) result = Api(compilation);
         else
         {
+            var load = clock.ElapsedMilliseconds;
             var added = peers.Run(compilation);
+            var first = clock.ElapsedMilliseconds;
             result = Api(peers.With(compilation, added));
+            var api = clock.ElapsedMilliseconds;
+            output.WriteLine($"ApiLiteRunner : PHASES load={load} peers1={first - load} apilite={api - first}");
             var stable = false;
             var passes = 1;
             for (; passes <= 3 && !stable; passes++)
@@ -153,7 +157,7 @@ public static class Runner
                 result = Api(compilation);
             }
         }
-        output.WriteLine($"ApiLiteRunner : GENERATE ms={clock.ElapsedMilliseconds} compiler={typeof(CSharpCompilation).Assembly.GetName().Version}");
+        if (peers is not null) output.WriteLine($"ApiLiteRunner : GENERATE ms={clock.ElapsedMilliseconds} compiler={typeof(CSharpCompilation).Assembly.GetName().Version}");
 
         var failed = false;
         var emitted = new List<(string Dir, string Hint, SourceText Text)>();
