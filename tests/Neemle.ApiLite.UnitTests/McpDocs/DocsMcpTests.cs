@@ -17,7 +17,7 @@ public sealed class DocsMcpTests
 
     private static string Page(string name) => File.ReadAllText(LibraryTree.Path("docs", name));
 
-    private static string Prose(string name) => Regex.Replace(Page(name), @"\s+", " ");
+    private static string Prose(string name) => GeneratorCompileHarness.Flat(Page(name));
 
     private static PropertyInfo[] Options() =>
         typeof(McpOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance);

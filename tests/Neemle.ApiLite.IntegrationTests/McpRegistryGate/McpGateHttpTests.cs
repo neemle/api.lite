@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -11,8 +12,7 @@ public sealed class McpGateHttpTests
 {
     private const string User = "11111111-1111-1111-1111-111111111111";
 
-    private const string Call =
-        """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"rt.tool","arguments":{}}}""";
+    private static readonly string Call = McpCallBody.Of("rt.tool");
 
     private sealed class EmptyHost : McpHost;
 
@@ -51,7 +51,7 @@ public sealed class McpGateHttpTests
                 ran++;
                 return Task.FromResult(McpWire.ToolText(call.RpcId, "ran"));
             }));
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(Call, Encoding.UTF8, "application/json"),

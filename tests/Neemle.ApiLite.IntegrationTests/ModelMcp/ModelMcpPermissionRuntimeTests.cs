@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -101,31 +102,17 @@ public sealed class ModelMcpPermissionRuntimeTests
             [McpToolHost]
             public partial class RtHost : McpHost
             {
-                protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
-
-                protected override IReadOnlyDictionary<string, string> OutputSchemas => GeneratedOutputSchemas();
-
-                protected override Task<string>? Dispatch(
-                    string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
-                    System.Text.Json.JsonElement arguments) =>
-                    GeneratedTool(name, services, caller, id, userId, arguments);
+        """ + McpHostSource.DerivedSchemaHost + """
             }
         }
         """;
 
     private static readonly Lazy<Assembly> Built = new(() =>
     {
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("RtMcp" + Guid.NewGuid().ToString("N"), Source, references,
-                uniqueName: false),
+        var run = GeneratedFixture.Generate(
+            "RtMcp" + Guid.NewGuid().ToString("N"), Source,
             new McpToolGenerator(), new JsonCodecGenerator(), new ValidationGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
+        return GeneratedFixture.Load(run);
     });
 
     private static ServiceProvider Provider(HttpContext? context)
@@ -159,10 +146,7 @@ public sealed class ModelMcpPermissionRuntimeTests
     private static string Call(ServiceProvider provider)
     {
         using var request = JsonDocument.Parse(
-            $$$$"""
-            {"jsonrpc":"2.0","id":2,"method":"tools/call",
-            "params":{"name":"rt.write","arguments":{"tenantId":"{{{{Tenant}}}}","item":"{{{{Item}}}}"}}}
-            """);
+            McpCallBody.Of("rt.write", $$"""{"tenantId":"{{Tenant}}","item":"{{Item}}"}"""));
         return ((McpHost)Activator.CreateInstance(Built.Value.GetType("Rt.RtHost")!)!)
             .AnswerAsync(
                 "tools/call", request.RootElement.Clone(), "2", new McpCaller(Caller.ToString()), provider,

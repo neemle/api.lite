@@ -22,11 +22,7 @@ public sealed class McpWrapperAuthenticationAloneTests
     public async Task The_wrapper_alone_refuses_an_anonymous_userId(string tool)
     {
         Reset();
-        var services = new ServiceCollection();
-        services.AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>();
-        services.AddSingleton<McpSecurityFixtures.DeclaredAudit>();
-        services.AddSingleton<McpSecurityFixtures.DeclaredAccess>();
-        services.AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>();
+        var services = McpSecurityHarness.AddDeclared(new ServiceCollection());
         using var provider = services.BuildServiceProvider();
         var host = DeclaredFixture.Registration.Create(provider);
         // The seven-parameter Dispatch the generated override is (APIL-170); the host has a second, six-parameter overload since APIL-89.

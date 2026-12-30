@@ -14,6 +14,12 @@ internal static class McpRequestParams
                 || value.ValueKind == JsonValueKind.Null || kinds.Contains(value.ValueKind));
     }
 
+    // The member of an object, null where the parent is absent or no object, or holds no such member.
+    internal static JsonElement? Member(JsonElement? parent, string name) =>
+        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child)
+            ? child
+            : null;
+
     internal static IResult Invalid(string id, string expected) => McpEraResult.Json(
         StatusCodes.Status400BadRequest, McpWire.RpcError(id, -32602, "Invalid params: " + expected));
 }

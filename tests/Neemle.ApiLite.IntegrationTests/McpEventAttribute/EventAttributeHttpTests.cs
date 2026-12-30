@@ -133,7 +133,7 @@ public sealed class EventAttributeHttpTests : IAsyncLifetime
             app => McpEndpoint.Map(app, registration, app.Services.GetRequiredService<ApiLiteOptions>()));
 
     private static HttpClient ClientOf(LoopbackMcpHost started) =>
-        new() { BaseAddress = started.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        started.Client(10);
 
     private static ApiLiteMcpHostRegistration Load()
     {

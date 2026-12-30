@@ -70,7 +70,8 @@ internal static class PeerTestDoubles
 
     public static CSharpCompilation Materialize(
         CSharpCompilation compilation, PeerMember member, string path = "Peer.cs") =>
-        compilation.AddSyntaxTrees(GeneratorCompileHarness.Parse(member.Text(), path: path));
+        GeneratorCompileHarness.Compiles(
+            compilation.AddSyntaxTrees(GeneratorCompileHarness.Parse(member.Text(), path: path)));
 
     internal static readonly TimeSpan AnalyzeBackstop = TimeSpan.FromMinutes(10);
 

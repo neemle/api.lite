@@ -74,18 +74,14 @@ public sealed class ServedLibraryTests
         return library;
     }
 
-    internal static MetadataReference Image(CSharpCompilation library)
-    {
-        using var image = new MemoryStream();
-        var emitted = WithEndpoints(library).Emit(image);
-        Assert.True(emitted.Success, string.Join(" | ", emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
-    }
+    internal static MetadataReference Image(CSharpCompilation library) =>
+        GeneratorCompileHarness.ImageReference(WithEndpoints(library));
 
-    internal static CSharpCompilation WithEndpoints(CSharpCompilation library) => library.AddSyntaxTrees(
-        GeneratorCompileHarness.Parse(
+    internal static CSharpCompilation WithEndpoints(CSharpCompilation library) => GeneratorCompileHarness.Compiles(
+        library.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse(
             "namespace Neemle.ApiLite.Generated { public static class "
-            + ApiGenerator.AsmToken(library) + "Endpoints; }"));
+            + ApiGenerator.AsmToken(library) + "Endpoints; }")));
 
     private static Diagnostic Refused(string types, string host, string gates, string head = "") =>
         Assert.Single(Reported(Compile(Source(host, gates), Image(Library(types, head)))));

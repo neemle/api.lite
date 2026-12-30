@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -83,5 +84,5 @@ internal static class ValidationFacts
     }
 
     internal static HttpClient ClientOf(LoopbackMcpHost host) =>
-        new() { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        host.Client(10);
 }

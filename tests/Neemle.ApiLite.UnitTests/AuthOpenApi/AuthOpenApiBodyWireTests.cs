@@ -78,8 +78,7 @@ public sealed class AuthOpenApiBodyWireTests
             "Agree", Echo, GeneratorCompileHarness.PlatformReferences(), nullable: false);
         var run = GeneratorCompileHarness.Run(
             compilation, properties, new ApiGenerator(), new JsonCodecGenerator(), new OpenApiGenerator());
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
 
         using var parsed = JsonDocument.Parse(Component(SecOpenApi.Document(assembly), "Body"));
         var members = parsed.RootElement.GetProperty("properties").EnumerateObject();
@@ -143,8 +142,7 @@ public sealed class AuthOpenApiBodyWireTests
                     GeneratorCompileHarness.PlatformReferences(), nullable: false);
                 var run = GeneratorCompileHarness.Run(
                     compilation, new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-                var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-                RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+                var assembly = GeneratedFixture.Load(run);
             }
 
             var routes = Build(_ => { });

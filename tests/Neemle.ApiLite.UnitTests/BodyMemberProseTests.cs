@@ -292,9 +292,7 @@ public class BodyMemberProseTests
                     Task.CompletedTask;
                 public void Stamp(Guid tenantId, Guid scopeId) { }
 
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);
-                private static Arg Opt(string n, string? hint = null) => new(n, "string", false, hint);
+        """ + McpHostSource.Arg + McpHostSource.Req + McpHostSource.Opt + """
 
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {

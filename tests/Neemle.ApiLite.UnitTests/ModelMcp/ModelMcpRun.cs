@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -71,27 +72,32 @@ internal static class ModelMcpRun
     internal static Built Compile(string source, bool loaded = false, params IIncrementalGenerator[] also) =>
         Compile(source, loaded, "Mm" + Guid.NewGuid().ToString("N"), also);
 
+    // The same, not loaded, over a source that is meant not to compile.
+    internal static Built Compile(string source, GeneratorCompileHarness.Uncompilable doesNotCompile) =>
+        Compile(source, false, "Mm" + Guid.NewGuid().ToString("N"), [], null, doesNotCompile);
+
     // The same, loaded, under build properties of the consuming project.
     internal static Built Compile(string source, BuildProperties properties, params IIncrementalGenerator[] also) =>
         Compile(source, true, "Mm" + Guid.NewGuid().ToString("N"), also, properties);
 
     private static Built Compile(
-        string source, bool loaded, string name, IIncrementalGenerator[] also, BuildProperties? properties = null)
+        string source, bool loaded, string name, IIncrementalGenerator[] also, BuildProperties? properties = null,
+        GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                 .Select(f => Path.Combine(AppContext.BaseDirectory, f)));
         IIncrementalGenerator[] generators = [new McpToolGenerator(), new RegistrationGenerator(), .. also];
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, source, references, uniqueName: false),
+            GeneratorCompileHarness.Compile(
+                name, source, references, uniqueName: false, doesNotCompile: doesNotCompile),
             properties ?? BuildProperties.None, generators);
         var tools = run.Text("ApiLite.McpTools.g.cs");
         var registrationText = run.Text(RegistrationGenerator.McpHint);
         if (!loaded) return new Built(null!, null!, tools, registrationText, [.. run.Diagnostics]);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         var registration = Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name);
         return new Built(assembly, registration, tools, registrationText, [.. run.Diagnostics]);
     }
@@ -139,18 +145,14 @@ internal static class ModelMcpRun
 
         internal int Ran
         {
-            get => (int)_built.Assembly.GetType("Mm.Act")!.GetField("Ran")!.GetValue(null)!;
+            get => _built.Assembly.RunCount("Mm.Act", "Ran");
             set => _built.Assembly.GetType("Mm.Act")!.GetField("Ran")!.SetValue(null, value);
         }
 
         internal McpSecurityHarness.Answer Call(string tool, string arguments, bool anonymous = false)
         {
             var caller = anonymous ? null : Guid.NewGuid().ToString();
-            using var request = JsonDocument.Parse(
-                $$$"""
-                {"jsonrpc":"2.0","id":2,"method":"tools/call",
-                "params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-                """);
+            using var request = JsonDocument.Parse(McpCallBody.Of(tool, arguments));
             var wire = _built.Registration.Create(_provider)
                 .AnswerAsync(
                     "tools/call", request.RootElement.Clone(), "2", new McpCaller(caller), _provider,

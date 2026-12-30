@@ -276,7 +276,7 @@ public sealed class ValidationCycleTests
         var after = GeneratorCompileHarness.Parse(
             Usings + Self + "\npublic sealed class Idle { }\n", path: "Model.cs");
 
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.ReplaceSyntaxTree(before, after)));
 
         var result = driver.GetRunResult().Results.Single();
         Assert.Equal(Id, Assert.Single(result.Diagnostics).Id);

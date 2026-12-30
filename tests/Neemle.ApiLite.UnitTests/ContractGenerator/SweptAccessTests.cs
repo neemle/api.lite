@@ -167,6 +167,12 @@ public sealed class SweptAccessTests
             "public class A { [McpTool(\"g.t\")] [field: MmOwner] public " + Ret + " }",
             "A.Run", "MmOwner", NotServed, "MmOwner");
 
+    private static readonly GeneratorCompileHarness.Uncompilable Misplaced = new(
+        "the row puts attributes where C# allows none",
+        "CS0592 Attribute 'Authorize' is not valid",
+        "CS0592 Attribute 'CurrentUser' is not valid",
+        "CS7014 Attributes are not valid in this context");
+
     [Fact(DisplayName = "[APIL-199] APILITE063 does not crash on an attribute that stands where C# allows none")]
     public void An_attribute_where_none_may_stand_is_skipped()
     {
@@ -177,7 +183,8 @@ public sealed class SweptAccessTests
                     "public class A { void M() { [MmOwner] var x = 1; } public int this[[CurrentUser] int i] => i; "
                     + "[CurrentUser] public void N() { } }",
                     "[assembly: Authorize]\n"),
-                References),
+                References,
+                doesNotCompile: Misplaced),
             new RegistrationGenerator());
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Id == "CS8785");

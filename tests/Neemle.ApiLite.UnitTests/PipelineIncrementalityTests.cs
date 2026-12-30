@@ -47,7 +47,7 @@ public sealed class PipelineIncrementalityTests(ITestOutputHelper output)
         Assert.NotEmpty(again);
         Assert.All(again, r => Assert.True(r.Reason == IncrementalStepRunReason.Cached, $"{name}: {r.Reason}"));
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(Unrelated()));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(Unrelated())));
         var edited = PipelineFixture.Read(driver, step);
         Assert.NotEmpty(edited);
         Assert.All(edited, r => Assert.True(
@@ -67,8 +67,8 @@ public sealed class PipelineIncrementalityTests(ITestOutputHelper output)
 
         Assert.Contains(from, PipelineFixture.Source, StringComparison.Ordinal);
         var tree = compilation.SyntaxTrees.Single();
-        var changed = compilation.ReplaceSyntaxTree(
-            tree, GeneratorCompileHarness.Parse(PipelineFixture.Source.Replace(from, to, StringComparison.Ordinal)));
+        var changed = GeneratorCompileHarness.Compiles(compilation.ReplaceSyntaxTree(
+            tree, GeneratorCompileHarness.Parse(PipelineFixture.Source.Replace(from, to, StringComparison.Ordinal))));
         driver = driver.RunGenerators(changed);
 
         Assert.Contains(PipelineFixture.Read(driver, step), r => r.Reason == IncrementalStepRunReason.Modified);
@@ -121,7 +121,9 @@ public sealed class PipelineIncrementalityTests(ITestOutputHelper output)
         var edited = compilation;
         for (var i = 0; i < 5; i++)
         {
-            edited = edited.AddSyntaxTrees(GeneratorCompileHarness.Parse($"namespace Other{i} {{ public sealed class Unrelated {{ }} }}"));
+            edited = GeneratorCompileHarness.Compiles(
+                edited.AddSyntaxTrees(GeneratorCompileHarness.Parse(
+                    $"namespace Other{i} {{ public sealed class Unrelated {{ }} }}")));
             var run = Stopwatch.StartNew();
             driver = driver.RunGenerators(edited);
             run.Stop();

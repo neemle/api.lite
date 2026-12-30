@@ -37,9 +37,7 @@ public sealed class RemovedContractTests
     public void The_removed_names_are_gone()
     {
         var files = new[] { "src/Neemle.ApiLite.Generator", "src/Neemle.ApiLite/assets", "src/Neemle.ApiLite.Runner" }
-            .SelectMany(top => Directory.EnumerateFiles(
-                Path.Combine([LibraryTree.Root, .. top.Split('/')]), "*", SearchOption.AllDirectories))
-            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .SelectMany(top => LibraryTree.SourceFiles(Path.Combine([LibraryTree.Root, .. top.Split('/')]), "*"))
             .ToArray();
 
         var found = files.SelectMany(file => RemovedNames
@@ -182,8 +180,13 @@ public sealed class RemovedContractTests
     public void A_left_over_tenancy_attribute_changes_nothing()
     {
         var bare = ModelMcpRun.Compile(Tools("", "Guid tenantId"));
-        var marked = ModelMcpRun.Compile(Tools(
-            "[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]", "Guid tenantId"));
+        var marked = ModelMcpRun.Compile(
+            Tools("[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]", "Guid tenantId"),
+            new GeneratorCompileHarness.Uncompilable(
+                "the tool carries [McpTenancy], which the runtime no longer declares",
+                "CS0246 The type or namespace name 'McpTenancyAttribute' could not be found",
+                "CS0246 The type or namespace name 'McpTenancy' could not be found",
+                "CS0103 The name 'McpTenancyClass' does not exist"));
 
         Assert.Empty(ModelMcpRun.Ids(marked));
         Assert.Equal(bare.Tools, marked.Tools);

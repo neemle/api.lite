@@ -49,7 +49,9 @@ public class ApiGeneratorLeadingSlashRouteTests
     private static ApiGenerator.Controller ReadFakeController(string name)
     {
         var tree = CSharpSyntaxTree.ParseText(Source);
-        var compilation = CSharpCompilation.Create("LeadingSlashTest", [tree], References);
+        var compilation = GeneratorCompileHarness.Compiles(
+            CSharpCompilation.Create("LeadingSlashTest", [tree], References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var model = compilation.GetSemanticModel(tree);
         var classDecl = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Single(c => c.Identifier.Text == name);

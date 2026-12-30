@@ -77,21 +77,16 @@ public sealed class GeneratedChainTests
     private static readonly Lazy<(ApiLiteModule Module, Assembly Assembly)> Built = new(() =>
     {
         var name = "ChainGen" + Guid.NewGuid().ToString("N");
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
-            new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var run = GeneratedFixture.Generate(
+            name, Source, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator(),
+            new OpenApiGenerator(), new RegistrationGenerator());
+        var assembly = GeneratedFixture.Load(run);
         return (ApiLiteRegistry.Modules.Single(m => m.Assembly == name), assembly);
     });
 
-    private static int Ran() => (int)Built.Value.Assembly.GetType("ChainGen.Marker")!.GetField("Calls")!.GetValue(null)!;
+    private static int Ran() => Built.Value.Assembly.RunCount("ChainGen.Marker");
 
-    private static void Reset() => Built.Value.Assembly.GetType("ChainGen.Marker")!.GetField("Calls")!.SetValue(null, 0);
+    private static void Reset() => Built.Value.Assembly.ResetRunCount("ChainGen.Marker");
 
     private sealed class Builder(IServiceProvider services) : IEndpointRouteBuilder
     {
@@ -114,7 +109,7 @@ public sealed class GeneratedChainTests
     {
         var module = Built.Value.Module;
         Builder? builder = null;
-        Isolated(module, () =>
+        RegistryAlone.With(module, () =>
         {
             var services = new ServiceCollection().AddLogging().AddRouting();
             if (time is not null) services.AddSingleton(time);
@@ -124,31 +119,6 @@ public sealed class GeneratedChainTests
             builder.MapApiLite();
         });
         return builder!;
-    }
-
-    private static void Isolated(ApiLiteModule module, Action action)
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
-        {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
-            modules.Add(module);
-            try { action(); }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
     }
 
     // On a pool thread, and handed back as the task the request left in flight: a step that blocked on its provider would
@@ -246,13 +216,7 @@ public sealed class GeneratedChainTests
     [MemberData(nameof(FailClosed))]
     public async Task A_failing_provider_fails_closed(string how)
     {
-        IAuthenticationProvider first = how switch
-        {
-            "throws" => Fake("a", FakeAuthStep.Throw(new InvalidOperationException("boom"))),
-            "faults" => Fake("a", FakeAuthStep.Fault(new InvalidOperationException("boom"))),
-            "failed" => Fake("a", FakeAuthStep.Failed()),
-            _ => ScriptedProvider.Undefined(),
-        };
+        var first = ScriptedProvider.Failing(how);
         var next = Fake("b", FakeAuthStep.Authenticated(User()));
         var host = Host(o => o.Auth.Rest.Use(first).Use(next));
 
@@ -367,7 +331,7 @@ public sealed class GeneratedChainTests
     public void The_facade_does_not_satisfy_the_requirement()
     {
         var module = Built.Value.Module;
-        Isolated(module, () =>
+        RegistryAlone.With(module, () =>
         {
             var builder = new Builder(new ServiceCollection().AddLogging().AddRouting().AddApiLite().BuildServiceProvider());
 

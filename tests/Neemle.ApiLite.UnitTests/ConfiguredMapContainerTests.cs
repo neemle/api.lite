@@ -417,12 +417,13 @@ public sealed class ConfiguredMapContainerTests
         {{extra}}
         """;
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "ShapedProbe_" + Guid.NewGuid().ToString("N"),
-        [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))],
-        References,
-        new CSharpCompilationOptions(
-            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "ShapedProbe_" + Guid.NewGuid().ToString("N"),
+            [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))],
+            References,
+            new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     private static readonly MetadataReference[] References = AppDomain.CurrentDomain.GetAssemblies()
         .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))

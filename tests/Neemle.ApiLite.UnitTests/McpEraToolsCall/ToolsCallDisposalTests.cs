@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -13,7 +14,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ToolsCallDisposalTests
 {
-    private const string Body = """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"pin_zeta","arguments":{"text":"late"}}}""";
+    private static readonly string Body = McpCallBody.WithId("5", "pin_zeta", """{"text":"late"}""");
 
     [Fact(DisplayName = "[APIL-163] a7ef010f (a) the era router disposes the request document: the Root a handler "
                         + "captured throws ObjectDisposedException once ServeAsync has returned")]
@@ -47,8 +48,7 @@ public sealed class ToolsCallDisposalTests
         context.Request.Method = "POST";
         context.Request.ContentType = "application/json";
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(ModernMeta.Complete(Body)));
-        context.Request.Headers["MCP-Protocol-Version"] = new StringValues(ToolsCallRig.ModernVersion);
-        context.Request.Headers["Mcp-Method"] = new StringValues("tools/call");
+        context.Request.Headers.SetModern("tools/call", ToolsCallRig.ModernVersion);
         context.Request.Headers["Mcp-Name"] = new StringValues("pin_zeta");
         using var response = new MemoryStream();
         context.Response.Body = response;

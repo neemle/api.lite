@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -73,7 +74,7 @@ internal sealed class CaptureMcpHost : McpHost
 
 internal static class LegacyHost
 {
-    internal const string ToolCall = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"cap.tool\",\"arguments\":{}}}";
+    internal static readonly string ToolCall = McpCallBody.WithId("1", "cap.tool");
 
     internal const string UnauthorizedGolden = "{\"error\":\"Unauthorized\"}";
 

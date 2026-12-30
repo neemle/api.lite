@@ -26,19 +26,15 @@ public sealed class OperationOutputCacheAttackTests
             """,
             GeneratorCompileHarness.ShippedReferences());
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new ApiGenerator().AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new ApiGenerator(), BuildProperties.None);
 
         driver = driver.RunGenerators(compilation);
         Assert.Null(driver.GetRunResult().Results.Single().Exception);
         Assert.NotEmpty(driver.GetRunResult().Results.Single().GeneratedSources);
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
             GeneratorCompileHarness.Parse(
-                "namespace Other { public sealed class Unrelated { } }")));
+                "namespace Other { public sealed class Unrelated { } }"))));
 
         var result = driver.GetRunResult().Results.Single();
         Assert.Null(result.Exception);

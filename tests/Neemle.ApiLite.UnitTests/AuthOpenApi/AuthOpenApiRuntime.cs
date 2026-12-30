@@ -79,9 +79,7 @@ internal static class AuthOpenApiRuntime
         var compilation = GeneratorCompileHarness.Compile(
             "ShopLib", Usings + source, GeneratorCompileHarness.PlatformReferences(),
             nullable: false, uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(compilation.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     internal static string Errors(GeneratorCompileHarness.Outcome run) => string.Join(

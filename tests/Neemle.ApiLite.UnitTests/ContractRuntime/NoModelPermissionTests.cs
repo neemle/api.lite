@@ -68,8 +68,8 @@ public sealed class NoModelPermissionTests
     public async Task The_authorizer_decides(string route, bool granted, int status)
     {
         var assembly = NoModels.Value.Load();
-        var reached = assembly.GetType("NoModel19.Reached")!.GetField("Count")!;
-        reached.SetValue(null, 0);
+        var reached = assembly.GetType("NoModel19.Reached")!;
+        reached.ResetRunCount("Count");
         var authorizer = new RecordingAuthorizer(granted);
         var services = BaseServices(UserId);
         services.AddSingleton<IAuthorizer>(authorizer);
@@ -80,7 +80,7 @@ public sealed class NoModelPermissionTests
             new Dictionary<string, string> { ["tenantId"] = "22222222-2222-2222-2222-222222222222" });
 
         Assert.Equal(status, result.StatusCode);
-        Assert.Equal(granted ? 1 : 0, (int)reached.GetValue(null)!);
+        Assert.Equal(granted ? 1 : 0, reached.RunCount("Count"));
         Assert.Equal([(UserId, "free.read")], authorizer.Calls);
     }
 

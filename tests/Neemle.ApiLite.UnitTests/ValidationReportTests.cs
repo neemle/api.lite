@@ -98,6 +98,10 @@ public sealed class ValidationReportTests
         Assert.Equal("Over", At(outcome, Assert.Single(outcome.Diagnostics)));
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable NarrowedGetter = new(
+        "one row overrides a property with a private getter",
+        "CS0507 'Over.V.get': cannot change access modifiers");
+
     [Theory(DisplayName = "a fault an override in the source brings about is one report, however many types "
                           + "inherit it")]
     [InlineData("[MinItems(1)] public virtual IReadOnlyList<int>? V => null;",
@@ -111,7 +115,7 @@ public sealed class ValidationReportTests
             public class Over : Under { {{overriding}} }
             public class Big : Over { }
             public class Huge : Big { }
-            """);
+            """, NarrowedGetter);
 
         Assert.Equal(id, Assert.Single(outcome.Diagnostics).Id);
     }

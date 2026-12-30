@@ -180,7 +180,7 @@ public sealed class PrivateRequiredPropertyTests
         var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
 
         var edited = GeneratorCompileHarness.Parse(source + "\n// a comment after the types\n", path: "Rows.cs");
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, edited));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.ReplaceSyntaxTree(before, edited)));
 
         var reasons = driver.GetRunResult().Results.Single().TrackedSteps[ValidationGenerator.ReadStep]
             .SelectMany(s => s.Outputs).Select(o => o.Reason).ToList();

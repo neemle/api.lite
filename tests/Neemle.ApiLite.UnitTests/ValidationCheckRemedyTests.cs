@@ -29,16 +29,16 @@ public sealed class ValidationCheckRemedyTests
         var library = GeneratorCompileHarness.Compile(
             "RemedyImage_" + Guid.NewGuid().ToString("N"), source, GeneratorCompileHarness.PlatformReferences(),
             uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(library);
     }
 
     private static string[] Run(string declarations, params MetadataReference[] more)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "RemedyProbe_" + Guid.NewGuid().ToString("N"), Usings + declarations,
-            [.. GeneratorCompileHarness.PlatformReferences(), .. more]);
+            [.. GeneratorCompileHarness.PlatformReferences(), .. more],
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "one row hides the method in a type that is obsolete as an error", "CS0619 'Old' is obsolete"));
         var run = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
         Assert.All(run.Diagnostics, d => Assert.Equal("APILITE044", d.Id));
         return [.. run.Diagnostics.Select(d => d.GetMessage()).Order(StringComparer.Ordinal)];

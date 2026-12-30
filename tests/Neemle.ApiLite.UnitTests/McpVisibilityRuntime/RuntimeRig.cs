@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -13,7 +14,7 @@ internal sealed class RuntimeRig : IAsyncDisposable
     private RuntimeRig(LoopbackMcpHost host)
     {
         this.host = host;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        client = host.Client(10);
     }
 
     internal IMcpToolRegistry Registry => host.Services.GetRequiredService<IMcpToolRegistry>();
@@ -39,9 +40,7 @@ internal sealed class RuntimeRig : IAsyncDisposable
 
     internal Task<RuntimeReply> CallAsync(bool modern, string? user, string tool, string arguments = "{}") =>
         SendAsync(
-            $$$"""
-            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-            """,
+            McpCallBody.Of(tool, arguments),
             "tools/call", tool, modern, user);
 
     private async Task<RuntimeReply> SendAsync(string body, string method, string? tool, bool modern, string? user)
@@ -53,8 +52,7 @@ internal sealed class RuntimeRig : IAsyncDisposable
         };
         if (modern)
         {
-            request.Headers.Add("MCP-Protocol-Version", ModernVersion);
-            request.Headers.Add("Mcp-Method", method);
+            request.Headers.AddModern(method, ModernVersion);
             if (tool is not null) request.Headers.Add("Mcp-Name", tool);
         }
 

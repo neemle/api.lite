@@ -38,12 +38,7 @@ public sealed class ValidationNestedCollectionDocsTests
     private static string Doc() =>
         GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")));
 
-    private static string Paragraph()
-    {
-        var doc = Doc();
-        var start = doc.IndexOf("`[Valid]` is checked this way too", Ordinal);
-        return doc[start..doc.IndexOf("whose validator is not called.", start, Ordinal)];
-    }
+    private static string Paragraph() => ValidDocsParagraph.Cut(Doc());
 
     private static bool Refuses(string member) =>
         RunWithWatchdog(() => Hosted(member)).Findings("APILITE042").Length == 1;

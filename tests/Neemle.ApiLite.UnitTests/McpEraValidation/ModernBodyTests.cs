@@ -129,8 +129,7 @@ public sealed class ModernBodyTests
         {
             Content = new StringContent(ToolsList, System.Text.Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add(VersionHeader, Modern);
-        request.Headers.Add(MethodHeader, "tools/list");
+        request.Headers.AddModern("tools/list", Modern);
 
         using var response = await client.SendAsync(request);
 

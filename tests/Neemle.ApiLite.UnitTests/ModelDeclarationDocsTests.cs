@@ -22,11 +22,9 @@ public sealed class ModelDeclarationDocsTests
         [
             "README.md",
             .. Directory.GetFiles(Path.Combine(root, "docs"), "*.md").Select(f => "docs/" + Path.GetFileName(f)),
-            .. Directory.GetFiles(Path.Combine(root, "demo"), "*", SearchOption.AllDirectories)
+            .. LibraryTree.SourceFiles(Path.Combine(root, "demo"), "*")
                 .Where(f => f.EndsWith(".md", StringComparison.Ordinal) || f.EndsWith(".cs", StringComparison.Ordinal))
-                .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
-                .Where(f => !f.Contains("/obj/", StringComparison.Ordinal)
-                    && !f.Contains("/bin/", StringComparison.Ordinal)),
+                .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')),
         ];
     }
 
@@ -333,7 +331,7 @@ public sealed class ModelDeclarationDocsTests
             Assert.Contains(word, page, StringComparison.Ordinal);
     }
 
-    private static string Flat(string page) => Regex.Replace(page, @"\s+", " ");
+    private static string Flat(string page) => GeneratorCompileHarness.Flat(page);
 
     private static string Row(string page, string first) =>
         page.Split('\n').Single(l => l.StartsWith("| `" + first + "` |", StringComparison.Ordinal));

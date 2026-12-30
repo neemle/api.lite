@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -38,7 +39,7 @@ public sealed class ListChangedHttpTests : IAsyncLifetime
             routes => McpEndpoint.Map(
                 routes, new("apil98.listchanged", nameof(Host), _ => new Host()),
                 routes.Services.GetRequiredService<ApiLiteOptions>()));
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = Detector };
+        client = host.Client(Detector);
     }
 
     public async Task DisposeAsync()
@@ -93,8 +94,7 @@ public sealed class ListChangedHttpTests : IAsyncLifetime
                     + filter + "}}"),
                 Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-        request.Headers.Add("Mcp-Method", "subscriptions/listen");
+        request.Headers.AddModern("subscriptions/listen");
         request.Headers.Add("Accept", "text/event-stream");
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
     }

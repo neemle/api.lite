@@ -254,8 +254,13 @@ public class McpRequiredAliasGroupTests
 
     private static Diagnostic[] Diagnostics(string source) => Run(source).Diagnostics;
 
-    private static (Diagnostic[] Diagnostics, string Generated) Run(string source) =>
-        GeneratorCompileHarness.Generate(Compile(source), "ApiLite.McpTools.g.cs", new McpToolGenerator());
+    private static (Diagnostic[] Diagnostics, string Generated) Run(string source)
+    {
+        var compilation = Compile(source);
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
+        GeneratorCompileHarness.Image(run.Output, "the generated fixture does not compile: ");
+        return ([.. run.Diagnostics], run.Text("ApiLite.McpTools.g.cs"));
+    }
 
     private static CSharpCompilation Compile(string source) =>
         GeneratorCompileHarness.Compile("AliasGroupFixture", source, FrameworkOnly);
@@ -360,9 +365,17 @@ public class McpRequiredAliasGroupTests
             public readonly record struct McpToolSpec(
                 string Name, string Description, System.Collections.Generic.IReadOnlyList<McpToolArgumentSpec> Args);
 
+            public sealed class McpCaller { public string? UserId { get; set; } }
+
             public static class McpArgs
             {
                 public static Guid? GidN(JsonElement a, string name) => null;
+                public static bool OnlyEmpty(JsonElement a, params string[] names) => false;
+                public static bool TryReadable(JsonElement a, string name, string form, out string error)
+                {
+                    error = "";
+                    return true;
+                }
             }
         }
 
@@ -411,18 +424,9 @@ public class McpRequiredAliasGroupTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
-                private static Arg Opt(string n, string? hint = null) => new(n, "string", false, hint);
-
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
+        """" + McpHostSource.PatOptionalTools + """"
                     {REGISTERED}
-                    ("other.tool", "an entry so the register is never empty", [Opt("q", "what to search for")]),
-                };
+        """" + McpHostSource.OtherToolOptional + """"
             }
         }
         """";

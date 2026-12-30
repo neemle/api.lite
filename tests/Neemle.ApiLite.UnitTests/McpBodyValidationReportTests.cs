@@ -15,14 +15,41 @@ public sealed class McpBodyValidationReportTests
         namespace Contracts
         {
             public sealed record Item([property: Neemle.ApiLite.Validation.Required] string Name);
-            public class LibBase { [Neemle.ApiLite.Validation.Required] public string? Note { get; init; } }
-            public class LibUnruled { public string? Note { get; init; } }
-            public class LibUnruledVirtual { public virtual string? Note { get; init; } }
-            public class LibVirtual { [Neemle.ApiLite.Validation.Required] public virtual string? Note { get; init; } }
+            public record LibBase { [Neemle.ApiLite.Validation.Required] public string? Note { get; init; } }
+            public record LibUnruled { public string? Note { get; init; } }
+            public record LibUnruledVirtual { public virtual string? Note { get; init; } }
+            public record LibVirtual { [Neemle.ApiLite.Validation.Required] public virtual string? Note { get; init; } }
         }
         """;
 
-    private static string Source(string parameter, string second = "") => $$"""
+    // The shapes built on the contracts, declared only where the contracts are referenced, so every source compiles.
+    private const string ContractShapes = """
+        public sealed record Based(string Title) : Contracts.LibBase;
+        public sealed record ShadowRuled(string Title) : Contracts.LibUnruled
+        {
+            [Required] public new string? Note { get; init; }
+        }
+        public sealed record OverrideRuled(string Title) : Contracts.LibUnruledVirtual
+        {
+            [Required] public override string? Note { get; init; }
+        }
+        public sealed record HiddenNew(string Title) : Contracts.LibBase
+        {
+            [Required] public new string? Note { get; init; }
+        }
+        public record OwnMid : Contracts.LibBase { [Required] public new string? Note { get; init; } }
+        public sealed record Redeclared(string Title) : OwnMid;
+        public sealed record BothRuled(string Title) : Contracts.LibVirtual
+        {
+            [Required] public override string? Note { get; init; }
+        }
+        public sealed record Overrides(string Title) : Contracts.LibVirtual
+        {
+            public override string? Note { get; init; }
+        }
+        """;
+
+    private static string Source(string parameter, string second = "", bool referenced = false) => $$"""
         using System;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
@@ -33,29 +60,7 @@ public sealed class McpBodyValidationReportTests
             public sealed record Noted(string Title) { [Required] public string? Note { get; init; } }
             public sealed record Boxed<T>([property: Required] string Name);
             public sealed record Plain(string? Title);
-            public sealed record Based(string Title) : Contracts.LibBase;
-            public sealed record ShadowRuled(string Title) : Contracts.LibUnruled
-            {
-                [Required] public new string? Note { get; init; }
-            }
-            public sealed record OverrideRuled(string Title) : Contracts.LibUnruledVirtual
-            {
-                [Required] public override string? Note { get; init; }
-            }
-            public sealed record HiddenNew(string Title) : Contracts.LibBase
-            {
-                [Required] public new string? Note { get; init; }
-            }
-            public class OwnMid : Contracts.LibBase { [Required] public new string? Note { get; init; } }
-            public sealed record Redeclared(string Title) : OwnMid;
-            public sealed record BothRuled(string Title) : Contracts.LibVirtual
-            {
-                [Required] public override string? Note { get; init; }
-            }
-            public sealed record Overrides(string Title) : Contracts.LibVirtual
-            {
-                public override string? Note { get; init; }
-            }
+            {{(referenced ? ContractShapes : "")}}
             public sealed record Mixed([property: Required] string Title)
             {
                 [Required] public string? Note { get; init; }
@@ -76,15 +81,7 @@ public sealed class McpBodyValidationReportTests
             public partial class FixtureHost
             {
                 public FixtureHost() { }
-                public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
+        """ + McpHostSource.PatHost + $$"""
             }
         }
         """;
@@ -102,7 +99,7 @@ public sealed class McpBodyValidationReportTests
     {
         var references = GeneratorCompileHarness.ShippedReferences().ToList();
         if (referenced) references.Add(MetadataReference.CreateFromImage(ContractsImage()));
-        var source = Source(parameter, second);
+        var source = Source(parameter, second, referenced);
         var compilation = GeneratorCompileHarness.Compile("McpReport", source, references);
         var (output, diagnostics, _) = GeneratorCompileHarness.Run(
             compilation, new McpToolGenerator(), new ValidationGenerator());
@@ -116,9 +113,7 @@ public sealed class McpBodyValidationReportTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "McpReportContracts", Contracts, GeneratorCompileHarness.ShippedReferences());
-        using var image = new MemoryStream();
-        Assert.True(compilation.Emit(image).Success);
-        return image.ToArray();
+        return GeneratorCompileHarness.Image(compilation);
     }
 
     [Fact(DisplayName = "a rule on a property the tool does not bind is reported at the parameter, naming the "
@@ -188,7 +183,7 @@ public sealed class McpBodyValidationReportTests
     [Fact(DisplayName = "[SEC][APIL-199] rules inherited from two referenced assemblies name both, in order")]
     public void Rules_inherited_from_two_assemblies_name_both()
     {
-        const string deeper = "namespace Deeper { public class LibDeeper : Contracts.LibBase "
+        const string deeper = "namespace Deeper { public record LibDeeper : Contracts.LibBase "
             + "{ [Neemle.ApiLite.Validation.Required] public string? Other { get; init; } } }";
         var first = GeneratorCompileHarness.Compile(
             "McpReportAsmB", Contracts, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);

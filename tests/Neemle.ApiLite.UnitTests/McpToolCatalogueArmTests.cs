@@ -13,7 +13,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpToolCatalogueArmTests
 {
-    private const string Record = "private sealed record Arg(string Name, string Type, bool Required);\n";
+    private const string Record = McpHostSource.ArgBareLine;
 
     private const string Typed = "private static readonly (string Name, string Desc, Arg[] Args)[] Tools =\n";
 
@@ -36,13 +36,17 @@ public sealed class McpToolCatalogueArmTests
     private static string Entry(string args, string members = "", string record = Record, string typed = Typed) =>
         record + typed + "{ (\"thing.read\", \"hand-written\", [" + args + "]) };\n" + members;
 
+    private static readonly GeneratorCompileHarness.Uncompilable UnresolvedConstructor = new(
+        "two rows call a constructor the compiler cannot resolve",
+        "CS7036 There is no argument given that corresponds to the required parameter 'Type' of 'FixtureHost.Arg.Arg(");
+
     // The tolerant run: a few rows are sources the compiler itself rejects, which the generator must read without
     // throwing, since an IDE runs it on every keystroke.
     private static Diagnostic[] Reported(string tools)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "McpCatalogueArm", NoModel(Source(Named(("Description", null)), "Guid id", tools: tools)),
-            GeneratorCompileHarness.FrameworkReferences());
+            GeneratorCompileHarness.FrameworkReferences(), doesNotCompile: UnresolvedConstructor);
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         return [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];

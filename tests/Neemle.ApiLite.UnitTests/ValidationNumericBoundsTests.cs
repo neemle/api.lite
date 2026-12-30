@@ -316,13 +316,14 @@ public sealed class ValidationNumericBoundsTests
     // accepted types are; the code written for the member still compiles (report-only, as L08).
     // ------------------------------------------------------------------------------------------------------------
 
-    private static GeneratorCompileHarness.Outcome Generate(string declarations)
+    private static GeneratorCompileHarness.Outcome Generate(
+        string declarations, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var source = "using System;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\nnamespace Probe;\n" + declarations;
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationNumericBoundsDiagnostic_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(source, path: SourcePath)],
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(), doesNotCompile: doesNotCompile);
         return GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
     }
 
@@ -527,20 +528,32 @@ public sealed class ValidationNumericBoundsTests
         { "[Maximum(2)] [Maximum(1)]", "int" },
     };
 
+    private static readonly GeneratorCompileHarness.Uncompilable Repeated = new(
+        "two rows write one bound twice",
+        "CS0579 Duplicate 'Minimum' attribute",
+        "CS0579 Duplicate 'Maximum' attribute");
+
     [Theory(DisplayName = "[UC-028] a Minimum at or below a Maximum, equal and inclusive, or one bound alone reports nothing")]
     [MemberData(nameof(SoundPairs))]
     public void A_sound_pair_reports_nothing(string attributes, string type)
     {
-        var run = Generate($"public sealed class Body {{ {attributes} public {type} V {{ get; set; }} }}");
+        var run = Generate($"public sealed class Body {{ {attributes} public {type} V {{ get; set; }} }}", Repeated);
 
         Assert.Empty(run.Diagnostics);
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable Unbound = new(
+        "the rows write a bound the compiler cannot bind",
+        "CS1729 'MinimumAttribute' does not contain a constructor that takes 0 arguments",
+        "CS1503 Argument 1: cannot convert from 'string' to 'long'");
+
     [Fact(DisplayName = "[UC-028] an attribute the compiler could not bind reads as a bound of 0, in range and in a pair")]
     public void An_unbound_attribute_is_a_bound_of_zero()
     {
-        var alone = Generate("public sealed class Body { [Minimum] public byte A { get; set; } [Maximum(\"x\")] public int B { get; set; } }");
-        var pair = Generate("public sealed class Body { [Minimum] [Maximum(-1)] public int V { get; set; } }");
+        var alone = Generate(
+            "public sealed class Body { [Minimum] public byte A { get; set; } [Maximum(\"x\")] public int B { get; set; } }",
+            Unbound);
+        var pair = Generate("public sealed class Body { [Minimum] [Maximum(-1)] public int V { get; set; } }", Unbound);
 
         Assert.Empty(alone.Diagnostics);
         var diagnostic = Assert.Single(pair.Diagnostics);
@@ -638,7 +651,7 @@ public sealed class ValidationNumericBoundsTests
             """);
         var both = Generate("""
             public class Base { [Minimum(10)] [Maximum(5)] public virtual int V { get; set; } }
-            public sealed class Derived : Base { public override int V { get; set; } }
+            public class Derived : Base { public override int V { get; set; } }
             public sealed class Further : Derived { public override int V { get; set; } }
             """);
 

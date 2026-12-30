@@ -202,9 +202,7 @@ public sealed class RequiredShapeTests
         var library = GeneratorCompileHarness.Compile(
             "Library", "namespace L { public sealed class Far { public string Name { get; set; } = \"\"; } }",
             GeneratorCompileHarness.ShippedReferences());
-        var image = new MemoryStream();
-        Assert.True(library.Emit(image).Success);
-        var reference = Microsoft.CodeAnalysis.MetadataReference.CreateFromImage(image.ToArray());
+        var reference = GeneratorCompileHarness.ImageReference(library);
         var user = GeneratorCompileHarness.Compile(
             "User", "namespace U { public sealed class Near { } }",
             [.. GeneratorCompileHarness.ShippedReferences(), reference]);

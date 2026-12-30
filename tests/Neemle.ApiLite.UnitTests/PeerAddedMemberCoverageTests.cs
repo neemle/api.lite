@@ -128,7 +128,10 @@ public sealed class PeerAddedMemberCoverageTests
     {
         var valid = Entry("Wire.Body", "Id") + Entry("#ignore", "");
 
-        Assert.Equal(reports, Reports(Manual(valid + stray + "\n", Attributes, Plain)).Length);
+        // The assembly entry stands before the row's own namespace, where C# takes it.
+        var at = stray.IndexOf("[assembly:", StringComparison.Ordinal);
+
+        Assert.Equal(reports, Reports(Manual(valid + stray[at..] + "\n", stray[..at], Attributes, Plain)).Length);
     }
 
     private static ImmutableArray<SyntaxReference> Declarations(Compilation compilation, string name) =>

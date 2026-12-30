@@ -34,6 +34,7 @@ public sealed class RegistrationCoverageTests
                 [RequirePermission("p")] [AuditPermissionDenial("entity", "read")] [Get("six/{tenantId}")]
                 public Task Six(Guid tenantId) => Task.CompletedTask;
             }
+        }
         """;
 
     private static string Text(string source, string hint, string? name = null, params string[] properties)
@@ -42,9 +43,9 @@ public sealed class RegistrationCoverageTests
         var compilation = name is null
             ? GeneratorCompileHarness.Compile("Reg_" + Guid.NewGuid().ToString("N"), source,
                 GeneratorCompileHarness.ShippedReferences())
-            : CSharpCompilation.Create(
+            : GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
                 null, [GeneratorCompileHarness.Parse(source)], GeneratorCompileHarness.ShippedReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var run = GeneratorCompileHarness.Run(compilation, new BuildProperties(values), new RegistrationGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         return GeneratorCompileHarness.Flat(run.Text(hint));
@@ -140,11 +141,11 @@ public sealed class RegistrationCoverageTests
     [Fact(DisplayName = "a host of a compilation with no name is registered under App")]
     public void A_host_of_an_unnamed_compilation_is_App()
     {
-        var compilation = CSharpCompilation.Create(
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             null, [GeneratorCompileHarness.Parse(
                 "using Neemle.ApiLite;\n" + Tools + "\n[McpToolHost] public partial class Host : McpHost;")],
             GeneratorCompileHarness.ShippedReferences(),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
 
         var text = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator())
             .Text(RegistrationGenerator.McpHint);
@@ -155,14 +156,14 @@ public sealed class RegistrationCoverageTests
     [Fact(DisplayName = "a host is not registered when the tool marker is defined twice and so names no type")]
     public void A_twice_defined_marker_finds_no_tool()
     {
-        using var stream = new MemoryStream();
         var twin = GeneratorCompileHarness.Compile(
             "Twin", "namespace Neemle.ApiLite { public sealed class McpToolAttribute : System.Attribute { } }",
             GeneratorCompileHarness.PlatformReferences());
-        Assert.True(twin.Emit(stream).Success);
         var compilation = GeneratorCompileHarness.Compile(
             "Twice", "using Neemle.ApiLite;\n" + Tools + "\n[McpToolHost] public partial class Host : McpHost;",
-            [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(twin)],
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "the tool marker is declared twice", "CS0433 The type 'McpToolAttribute' exists in both"));
         Assert.Null(compilation.GetTypeByMetadataName("Neemle.ApiLite.McpToolAttribute"));
 
         var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());

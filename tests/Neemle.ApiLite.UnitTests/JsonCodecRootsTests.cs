@@ -21,7 +21,7 @@ public sealed class JsonCodecRootsTests
             public sealed class Row { public string? Name { get; set; } }
             public sealed class Other { public int N { get; set; } }
             public struct Plain { public int N; }
-            public static class Views
+            public class Views
             {
                 public static Row? Structured(int n) => null;
                 public static string Text(int n) => "";
@@ -87,8 +87,13 @@ public sealed class JsonCodecRootsTests
         }
         """;
 
-    private static CSharpCompilation Compile(string source) =>
-        GeneratorCompileHarness.Compile("JsonRoots", source, GeneratorCompileHarness.ShippedReferences());
+    private static readonly GeneratorCompileHarness.Uncompilable OpenResult = new(
+        "one result of the fixture names a type that does not resolve",
+        "CS0246 The type or namespace name 'Missing' could not be found");
+
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compile(
+        "JsonRoots", source, GeneratorCompileHarness.ShippedReferences(),
+        doesNotCompile: source == Results ? OpenResult : null);
 
     [Fact(DisplayName = "the class a typed Structured method returns is a root, found through a trimmed name, a "
                         + "nested type and a nested namespace; a string, a value type, an instance method, a "
@@ -148,11 +153,9 @@ public sealed class JsonCodecRootsTests
 
     private static CSharpCompilation WithLibrary(string source)
     {
-        using var stream = new MemoryStream();
-        Assert.True(Compile(Library).Emit(stream).Success);
         return GeneratorCompileHarness.Compile(
             "Consumer", source,
-            [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(Compile(Library))]);
     }
 
     private static string[] Names(CSharpCompilation compilation) =>

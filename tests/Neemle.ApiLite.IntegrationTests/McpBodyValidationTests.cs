@@ -219,20 +219,7 @@ public sealed class McpBodyValidationTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-
-                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
-                    System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
-
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
+        """ + McpHostSource.CallerHost + """
             }
         }
         """;

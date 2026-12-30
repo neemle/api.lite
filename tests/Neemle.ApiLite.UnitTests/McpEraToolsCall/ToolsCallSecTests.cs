@@ -23,10 +23,7 @@ public sealed class ToolsCallSecTests
             McpSecurityHarness.DeclaredFixture.Registration,
             services =>
             {
-                services.AddSingleton<IAuthorizer, Static.Authorizer>();
-                services.AddSingleton<IAdmissionStage, Static.Stage>();
-                services.AddSingleton<Static.DeclaredAudit>();
-                services.AddSingleton<Static.DeclaredAccess>();
+                McpSecurityHarness.AddDeclared(services);
                 if (withAuthenticator) services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
             });
     }

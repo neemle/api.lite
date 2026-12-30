@@ -64,8 +64,8 @@ public sealed class AdmissionRefusalRestTests
         Action<HttpContext>? prepare = null)
     {
         var assembly = Generated.Value.Load();
-        var reached = assembly.GetType("AdmissionRest.Reached")!.GetField("Count")!;
-        reached.SetValue(null, 0);
+        var reached = assembly.GetType("AdmissionRest.Reached")!;
+        reached.ResetRunCount("Count");
         var stage = new Refusing(act);
         var authorizer = new RecordingAuthorizer(granted: true);
         var services = BaseServices(user);
@@ -75,7 +75,7 @@ public sealed class AdmissionRefusalRestTests
         var endpoint = EndpointFor(assembly, route, provider, expectedCount: 2);
 
         var result = await InvokeAsync(endpoint, provider, new Dictionary<string, string>(), prepare);
-        return (result, (int)reached.GetValue(null)!, authorizer, stage);
+        return (result, reached.RunCount("Count"), authorizer, stage);
     }
 
     private const string Open = "/api/v1/adm/open";

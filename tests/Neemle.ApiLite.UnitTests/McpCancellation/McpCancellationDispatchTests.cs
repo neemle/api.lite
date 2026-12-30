@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -14,7 +15,7 @@ public sealed class McpCancellationDispatchTests
     private static async Task<string> CallAsync(McpHost host, string tool, IServiceProvider? services)
     {
         var request = JsonDocument.Parse(
-            $$$"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{} }}""")
+            McpCallBody.WithId("1", tool))
             .RootElement;
         return await host.AnswerAsync(
             "tools/call", request, "1", new McpCaller(null), services!, new ApiLiteOptions());

@@ -242,9 +242,7 @@ public sealed class ValidationToolParameterTests
 
     private static MetadataReference Image(Compilation library)
     {
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(library);
     }
 
     private static CSharpCompilation Consumer(string source, MetadataReference library) =>
@@ -334,8 +332,8 @@ public sealed class ValidationToolParameterTests
 
         Assert.All(held, Assert.Null);
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }")));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }"))));
 
         var read = Assert.Single(PipelineFixture.Read(driver, InertToolParameters.ReferencedStep));
         Assert.Equal(IncrementalStepRunReason.Unchanged, read.Reason);

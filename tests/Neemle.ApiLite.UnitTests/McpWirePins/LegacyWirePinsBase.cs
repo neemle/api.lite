@@ -1,5 +1,6 @@
 using System.Text;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -31,7 +32,7 @@ public abstract class LegacyWirePinsBase : IAsyncLifetime
     private HttpClient client = null!;
 
     public async Task InitializeAsync() =>
-        client = new HttpClient { BaseAddress = await StartHostAsync(), Timeout = TimeSpan.FromSeconds(10) };
+        client = (await StartHostAsync()).Client(TimeSpan.FromSeconds(10));
 
     public async Task DisposeAsync()
     {
@@ -82,10 +83,10 @@ public abstract class LegacyWirePinsBase : IAsyncLifetime
     public async Task Tools_call_answers_the_success_bytes()
     {
         await AssertAnswers(
-            """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pin_zeta","arguments":{"text":"hi"}}}""",
+            McpCallBody.WithId("4", "pin_zeta", """{"text":"hi"}"""),
             """{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"echo: hi"}]}}""");
         await AssertAnswers(
-            """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"pin_alpha","arguments":{"count":3}}}""",
+            McpCallBody.WithId("5", "pin_alpha", """{"count":3}"""),
             """{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"counted"}]}}""");
         await AssertAnswers(
             """{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"pin_mid"}}""",
@@ -96,7 +97,7 @@ public abstract class LegacyWirePinsBase : IAsyncLifetime
     public async Task Tools_call_answers_the_validation_tool_error_bytes()
     {
         await AssertAnswers(
-            """{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"pin_zeta","arguments":{}}}""",
+            McpCallBody.WithId("8", "pin_zeta"),
             $$$$"""
             {"jsonrpc":"2.0","id":8,"result":{"isError":true,"content":[{"type":"text","text":"{{{{MissingText}}}}"}],
             "structuredContent":{"schemaVersion":1,"type":"tool_error","kind":"validation",

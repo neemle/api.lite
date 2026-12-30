@@ -20,8 +20,8 @@ public sealed class OperationIncrementalityTests
     public void An_unrelated_edit_keeps_the_read(bool openApi, string step)
     {
         var compilation = OperationFixture.Compile();
-        var edited = compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }"));
+        var edited = GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }")));
 
         var reasons = Rerun(openApi, step, compilation, edited);
 
@@ -35,10 +35,10 @@ public sealed class OperationIncrementalityTests
     public void A_changed_action_is_read_anew(bool openApi, string step)
     {
         var compilation = OperationFixture.Compile();
-        var edited = compilation.ReplaceSyntaxTree(
+        var edited = GeneratorCompileHarness.Compiles(compilation.ReplaceSyntaxTree(
             compilation.SyntaxTrees.Single(),
             GeneratorCompileHarness.Parse(OperationFixture.Source.Replace(
-                "[Get(\"me\")]", "[Get(\"myself\")]", StringComparison.Ordinal)));
+                "[Get(\"me\")]", "[Get(\"myself\")]", StringComparison.Ordinal))));
 
         var reasons = Rerun(openApi, step, compilation, edited);
 
@@ -50,10 +50,7 @@ public sealed class OperationIncrementalityTests
         bool openApi, string step, CSharpCompilation first, CSharpCompilation second)
     {
         IIncrementalGenerator generator = openApi ? new OpenApiGenerator() : new ApiGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { generator.AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(generator, BuildProperties.None);
 
         driver = driver.RunGenerators(first);
         driver = driver.RunGenerators(second);

@@ -175,7 +175,9 @@ public sealed class UnreadPlacementTests
     {
         var source = Source(Bound + "public class A { }");
         var compilation = GeneratorCompileHarness.Compile(
-            "Gates", [GeneratorCompileHarness.Parse(source)], References);
+            "Gates", [GeneratorCompileHarness.Parse(source)], References,
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "the row puts [McpAccess] on a type", "CS0592 Attribute 'McpAccess' is not valid"));
 
         var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());
 

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -16,7 +17,7 @@ internal sealed class DistributedHost : IAsyncDisposable
     private DistributedHost(LoopbackMcpHost host)
     {
         this.host = host;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = Detector };
+        client = host.Client(Detector);
     }
 
     internal IMcpToolRegistry Tools => host.Services.GetRequiredService<IMcpToolRegistry>();
@@ -58,8 +59,7 @@ internal sealed class DistributedHost : IAsyncDisposable
                 ModernMeta.Complete($$$"""{"jsonrpc":"2.0","id":1,"method":"{{{method}}}","params":{{{parameters}}}}"""),
                 Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-        request.Headers.Add("Mcp-Method", method);
+        request.Headers.AddModern(method);
         request.Headers.Add("Accept", method == "subscriptions/listen" ? "text/event-stream" : "application/json");
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
     }

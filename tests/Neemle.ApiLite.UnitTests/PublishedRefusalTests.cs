@@ -340,18 +340,7 @@ public class PublishedRefusalTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Token token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                public void Stamp(Guid tenantId, Guid scopeId) { }
-
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);
-
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [Req("id")]),
-                };
+        """ + McpHostSource.TokenHost + """
             }
         }
         """;

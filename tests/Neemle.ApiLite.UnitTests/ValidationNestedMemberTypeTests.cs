@@ -64,13 +64,8 @@ public sealed class ValidationNestedMemberTypeTests
         + "[ApiController(\"\")] public class C { [Post(\"p\")] public Task<IResult> P(Body body) => "
         + "Task.FromResult(Results.Ok()); } }");
 
-    private static string Paragraph()
-    {
-        var doc = File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md"));
-        var start = doc.IndexOf("`[Valid]` is checked this way too", Ordinal);
-        var end = doc.IndexOf("whose validator is not called.", start, Ordinal);
-        return Regex.Replace(doc[start..end], @"\s+", " ");
-    }
+    private static string Paragraph() => GeneratorCompileHarness.Flat(
+        ValidDocsParagraph.Cut(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md"))));
 
     [Theory(DisplayName = "[UC-025] [APIL-109 D4] a [Valid] member of this type is one APILITE042 and no cascade, and "
                           + "the docs name its kind")]

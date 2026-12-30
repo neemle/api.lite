@@ -283,13 +283,9 @@ public sealed class InheritedBodyRuleTests
             """,
             references);
         Assert.DoesNotContain(contracts.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
-        using var image = new MemoryStream();
-        var emitted = contracts.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-
         var run = Generate("""
             public sealed class Payload : Contracts.Base { public string Free { get; set; } = ""; }
-            """, "Probe.Payload", "Payload", references.Append(MetadataReference.CreateFromImage(image.ToArray())));
+            """, "Probe.Payload", "Payload", references.Append(GeneratorCompileHarness.ImageReference(contracts)));
 
         AssertCompiles(run);
         var payload = Overload(run.Text("ApiLite.Validators.g.cs"), "Probe.Payload");
@@ -318,13 +314,9 @@ public sealed class InheritedBodyRuleTests
             }
             """,
             references);
-        using var image = new MemoryStream();
-        var emitted = contracts.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-
         var run = Generate("""
             public sealed class Payload : Contracts.Base { public string Free { get; set; } = ""; }
-            """, "Probe.Payload", "Payload", references.Append(MetadataReference.CreateFromImage(image.ToArray())));
+            """, "Probe.Payload", "Payload", references.Append(GeneratorCompileHarness.ImageReference(contracts)));
 
         AssertCompiles(run);
         Assert.DoesNotContain("Validate(global::Probe.Payload d)", run.Text("ApiLite.Validators.g.cs"), StringComparison.Ordinal);

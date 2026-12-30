@@ -168,20 +168,7 @@ public sealed class ValidationMessageHostileBodyTests
                 {
                     public FixtureHost() { }
 
-                    public Task Audit(
-                        McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                        Task.CompletedTask;
-
-                    public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
-                        System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
-
-                    private sealed record Arg(
-                        string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-
-                    private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                    {
-                        ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                    };
+            """ + McpHostSource.CallerHost + $$"""
                 }
             }
             """;
@@ -189,23 +176,9 @@ public sealed class ValidationMessageHostileBodyTests
 
     private static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
-    private static readonly BuildProperties JsonLite = new(new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["build_property.ApiLiteJson"] = "jsonlite",
-    });
-
     private static readonly int EndpointCount = (Kinds.Length + 2) * Rows.Length;
 
-    private static readonly Lazy<Assembly> Rest = new(() =>
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("HostileRest", RestSource(), GeneratorCompileHarness.PlatformReferences()),
-            JsonLite, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    });
+    private static readonly Lazy<Assembly> Rest = new(() => RestJsonLite.Build("HostileRest", RestSource()));
 
     private static readonly Lazy<Type> Mcp = new(() =>
     {
@@ -246,12 +219,7 @@ public sealed class ValidationMessageHostileBodyTests
     }
 
     private static Task<EndpointRuntimeHarness.Captured> PostBody(string kind, string row, string json) =>
-        Send($"/api/v1/hostile/k{KindIndex(kind)}r{RowIndex(row)}", new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        });
+        RestJsonLite.Post(Rest.Value, $"/api/v1/hostile/k{KindIndex(kind)}r{RowIndex(row)}", json, EndpointCount);
 
     private static void AssertOneErrorMember(EndpointRuntimeHarness.Captured answer, string expected)
     {

@@ -61,7 +61,7 @@ public sealed class ValidationMcpSchemaBodyTests
     private static Task<(bool Refused, string Text)> Put(string arguments) =>
         AsTypedFixture.Call(Built.Value, "Shop.ShopHost", "order.put", arguments);
 
-    private static int Calls => (int)Built.Value.GetType("Shop.Reached")!.GetField("Count")!.GetValue(null)!;
+    private static int Calls => Built.Value.RunCount("Shop.Reached", "Count");
 
     [Fact(DisplayName = "[SEC][UC-026] the served list states the bounds and the set of the arguments")]
     public void The_list_states_the_rules()

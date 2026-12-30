@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -23,6 +24,40 @@ internal static class GeneratorCompileHarness
         public string Text(string fileSuffix) => string.Concat(Output.SyntaxTrees
             .Where(t => t.FilePath.EndsWith(fileSuffix, StringComparison.Ordinal))
             .Select(t => t.ToString()));
+    }
+
+    // A fixture meant not to compile: why, and the errors it is meant to have. Each entry is looked for in
+    // "CSxxxx message", so an error that no entry names still fails.
+    public sealed record Uncompilable(string Why, params string[] Errors);
+
+    private static readonly ConditionalWeakTable<Compilation, Compilation> Checked = [];
+
+    // Every fixture compiles as given. Two things only may be absent from it, both written by a generator: a member
+    // whose name begins with Generated, and the body System.Text.Json's generator gives a JsonSerializerContext, which
+    // no input compilation here has had run over it. A compilation is checked once, where it is first seen.
+    public static void MustCompile(Compilation fixture, Uncompilable? meant = null)
+    {
+        if (Checked.TryGetValue(fixture, out _)) return;
+        var errors = fixture.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Id + " " + d.GetMessage())
+            .Where(error => !error.Contains("'Generated", StringComparison.Ordinal)
+                && !LeftToStj(error)
+                && meant?.Errors.Any(named => error.Contains(named, StringComparison.Ordinal)) != true)
+            .ToArray();
+        Assert.True(errors.Length == 0, "the fixture does not compile: " + string.Join(" | ", errors));
+        Checked.AddOrUpdate(fixture, fixture);
+    }
+
+    private static bool LeftToStj(string error) =>
+        (error.StartsWith("CS0534", StringComparison.Ordinal) || error.StartsWith("CS7036", StringComparison.Ordinal))
+        && error.Contains("JsonSerializerContext.", StringComparison.Ordinal);
+
+    // The same check, in line, for a compilation a test makes or edits itself.
+    public static T Compiles<T>(T fixture, Uncompilable? meant = null) where T : Compilation
+    {
+        MustCompile(fixture, meant);
+        return fixture;
     }
 
     public static MetadataReference[] PlatformReferences(Func<string, bool>? exclude = null) =>
@@ -69,6 +104,14 @@ internal static class GeneratorCompileHarness
         return [.. references];
     }
 
+    // The shipped references and ASP.NET, for a fixture whose actions answer IResult.
+    public static MetadataReference[] WebReferences() =>
+    [
+        .. ShippedReferences(),
+        .. PlatformReferences(
+            path => !Path.GetFileName(path).StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal))
+    ];
+
     public static MetadataReference[] PlatformReferencesWith(IEnumerable<string> required, string? except = null)
     {
         var requiredPaths = required.ToArray();
@@ -90,14 +133,24 @@ internal static class GeneratorCompileHarness
             .Select(a => (MetadataReference)TestMetadataCache.FromFile(a.Location))
     ];
 
-    public static MetadataReference ImageReference(CSharpCompilation library)
+    // The bytes of a compilation that must emit; a failure names why and the diagnostics.
+    public static byte[] Image(Compilation library, string why = "")
     {
         using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        var emit = library.Emit(stream);
+        Assert.True(emit.Success, why + string.Join(" | ", emit.Diagnostics.Select(d => d.ToString())));
+        return stream.ToArray();
     }
 
+    public static MetadataReference ImageReference(CSharpCompilation library) => ImageReference(library, "");
+
+    public static MetadataReference ImageReference(Compilation library, string why = "") =>
+        MetadataReference.CreateFromImage(Image(library, why));
+
     public static string Flat(string generated) => System.Text.RegularExpressions.Regex.Replace(generated, @"\s+", " ");
+
+    // The text with all its white space removed.
+    public static string Unspaced(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
 
     public static SyntaxTree Parse(string source, CSharpParseOptions? options = null, string path = "") =>
         CSharpSyntaxTree.ParseText(source, options ?? new CSharpParseOptions(LanguageVersion.Latest), path);
@@ -106,8 +159,10 @@ internal static class GeneratorCompileHarness
         string assemblyName,
         IEnumerable<SyntaxTree> trees,
         IEnumerable<MetadataReference> references,
-        bool nullable = true) =>
-        CSharpCompilation.Create(
+        bool nullable = true,
+        Uncompilable? doesNotCompile = null)
+    {
+        var compilation = CSharpCompilation.Create(
             assemblyName,
             trees,
             references,
@@ -115,6 +170,9 @@ internal static class GeneratorCompileHarness
                 ? new CSharpCompilationOptions(
                     OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
                 : new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        MustCompile(compilation, doesNotCompile);
+        return compilation;
+    }
 
     public static CSharpCompilation Compile(
         string assemblyName,
@@ -122,12 +180,14 @@ internal static class GeneratorCompileHarness
         IEnumerable<MetadataReference> references,
         bool nullable = true,
         bool uniqueName = true,
-        CSharpParseOptions? parseOptions = null) =>
+        CSharpParseOptions? parseOptions = null,
+        Uncompilable? doesNotCompile = null) =>
         Compile(
             uniqueName ? assemblyName + "_" + Guid.NewGuid().ToString("N") : assemblyName,
             [Parse(source, parseOptions)],
             references,
-            nullable);
+            nullable,
+            doesNotCompile);
 
     public static Outcome Run(CSharpCompilation compilation, params IIncrementalGenerator[] generators) =>
         Run(compilation, null, BuildProperties.None, generators);
@@ -144,6 +204,7 @@ internal static class GeneratorCompileHarness
         CSharpCompilation compilation, CSharpParseOptions? parseOptions, BuildProperties properties,
         params IIncrementalGenerator[] generators)
     {
+        MustCompile(compilation);
         var driver = NewDriver(parseOptions, properties, generators)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var result = driver.GetRunResult();

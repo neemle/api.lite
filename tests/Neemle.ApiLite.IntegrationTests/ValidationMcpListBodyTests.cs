@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static System.StringComparison;
 
 namespace Neemle.ApiLite.Tests;
@@ -74,12 +75,7 @@ public sealed class ValidationMcpListBodyTests
             public partial class ToolMcp : McpHost
             {
                 // No RegistrationGenerator runs here, so the host names its own tools.
-                protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
-
-                protected override Task<string>? Dispatch(
-                    string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
-                    System.Text.Json.JsonElement arguments) =>
-                    GeneratedTool(name, services, caller, id, userId, arguments);
+        """ + McpHostSource.DerivedHost + """
             }
         }
         """;
@@ -100,8 +96,7 @@ public sealed class ValidationMcpListBodyTests
             }),
             new McpToolGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 
@@ -250,9 +245,7 @@ public sealed class ValidationMcpListBodyTests
         var services = EndpointRuntimeHarness.BaseServices(null).AddSingleton(admission).AddSingleton(authorizer);
         await using var provider = services.BuildServiceProvider();
         var host = (McpHost)Activator.CreateInstance(assembly.GetType("ToolList.ToolMcp")!)!;
-        using var request = JsonDocument.Parse(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
-            + "\",\"arguments\":" + arguments + "}}");
+        using var request = JsonDocument.Parse(McpCallBody.WithId("1", tool, arguments));
         return await host.AnswerAsync(
             "tools/call", request.RootElement, "1", new McpCaller(Caller.ToString()), provider, new ApiLiteOptions());
     }

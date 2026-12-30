@@ -47,33 +47,10 @@ public sealed class ValidationNumericRangeBodyTests
 
         """ + RestPayload;
 
-    private static readonly BuildProperties JsonLite = new(new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["build_property.ApiLiteJson"] = "jsonlite",
-    });
+    private static readonly Lazy<Assembly> Rest = new(() => RestJsonLite.Build("NumericRangeRest", RestSource));
 
-    private static readonly Lazy<Assembly> Rest = new(() =>
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("NumericRangeRest", RestSource, GeneratorCompileHarness.PlatformReferences()),
-            JsonLite, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    });
-
-    private static async Task<EndpointRuntimeHarness.Captured> Post(string json)
-    {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Rest.Value, "/api/v1/gauges/one", sp, 1);
-        return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        });
-    }
+    private static Task<EndpointRuntimeHarness.Captured> Post(string json) =>
+        RestJsonLite.Post(Rest.Value, "/api/v1/gauges/one", json, 1);
 
     public static TheoryData<string, string> Accepted() => new()
     {
@@ -173,20 +150,7 @@ public sealed class ValidationNumericRangeBodyTests
             {
                 public FixtureHost() { }
 
-                public Task Audit(
-                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-
-                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
-                    System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
-
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
+        """ + McpHostSource.CallerHost + """
             }
         }
         """;

@@ -7,7 +7,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class ModelDeclarationDocsPinsTests
 {
     private static string Flat(string page) =>
-        Regex.Replace(File.ReadAllText(LibraryTree.Path(page.Split('/'))), @"\s+", " ");
+        GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path(page.Split('/'))));
 
     public static TheoryData<string, string> StatedReadme => new()
     {

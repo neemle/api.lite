@@ -106,15 +106,15 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
 
     internal List<(string Asked, AuthPrincipal Principal)> Asked { get; } = [];
 
-    internal static int Ran => (int)Marker("Ran").GetValue(null)!;
+    internal static int Ran => Marker.RunCount("Ran");
 
-    internal static int Reached => (int)Marker("Reached").GetValue(null)!;
+    internal static int Reached => Marker.RunCount("Reached");
 
     internal static async Task<DelegationLiveHost> StartAsync(
         Action<ApiLiteOptions> options, Action<IServiceCollection>? more = null, bool authentication = true)
     {
-        Marker("Ran").SetValue(null, 0);
-        Marker("Reached").SetValue(null, 0);
+        Marker.ResetRunCount("Ran");
+        Marker.ResetRunCount("Reached");
         var live = new DelegationLiveHost();
         live.Scripts.On(Jwt, context => Task.FromResult(Answer(Jwt, context)))
             .On(Oidc, context => Task.FromResult(Answer(Oidc, context)));
@@ -192,8 +192,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(token), token, "unknown token"),
     };
 
-    private static FieldInfo Marker(string field) =>
-        Built.Value.Assembly.GetType("DelegationLive.Marker")!.GetField(field)!;
+    private static Type Marker => Built.Value.Assembly.GetType("DelegationLive.Marker")!;
 
     private sealed class Authorizer(DelegationLiveHost live, IServiceProvider services) : IAuthorizer
     {

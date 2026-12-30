@@ -6,7 +6,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class EraRefusalTests
 {
     private const string Version = "MCP-Protocol-Version";
-    private const string ToolsList = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}""";
+    private const string ToolsList = WireText.ToolsList;
     private const string Initialize = """{"jsonrpc":"2.0","id":7,"method":"initialize"}""";
 
     [Fact(DisplayName = "[SEC][UC-041] [APIL-82] a marker newer than supported answers 400, -32022, the enabled versions "

@@ -25,8 +25,7 @@ public sealed class AuthOpenApiMergedPathTests
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile("Merged" + controller, source, references),
             new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
     }
 
     private static (string Document, string[] Routes) Host(Action register, params IAuthenticationProvider[] providers)

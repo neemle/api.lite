@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -151,7 +152,7 @@ internal static class WriteAuditHosts
 
         internal List<string> Rows => [.. Entries.Where(e => e.StartsWith("audit:", StringComparison.Ordinal))];
 
-        internal int Ran => (int)Type("WaAct").GetField("Ran")!.GetValue(null)!;
+        internal int Ran => Type("WaAct").RunCount("Ran");
 
         internal void Mode(string mode) => Type("WaAct").GetField("Mode")!.SetValue(null, mode);
 
@@ -171,9 +172,7 @@ internal static class WriteAuditHosts
 
         private static JsonElement Request(string tool)
         {
-            using var request = JsonDocument.Parse(
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
-                + "\",\"arguments\":{\"orgId\":\"" + Org + "\"}}}");
+            using var request = JsonDocument.Parse(McpCallBody.Of(tool, "{\"orgId\":\"" + Org + "\"}"));
             return request.RootElement.Clone();
         }
 

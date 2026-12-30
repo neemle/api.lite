@@ -73,7 +73,9 @@ public sealed class ApiGeneratorShapeTests
     [Fact(DisplayName = "an assembly with no name has the token App")]
     public void An_unnamed_assembly_is_App()
     {
-        var compilation = CSharpCompilation.Create(null, [], GeneratorCompileHarness.PlatformReferences());
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
+            null, [], GeneratorCompileHarness.PlatformReferences(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
 
         Assert.Equal("App", ApiGenerator.AsmToken(compilation));
     }
@@ -83,8 +85,9 @@ public sealed class ApiGeneratorShapeTests
         var lines = carriers.Select(c => c is null
             ? "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", null)]"
             : $"[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", \"{c}\")]");
-        return [.. ApiGenerator.ReadModelFreePermissions(Compile("", "TenantFree").AddSyntaxTrees(
-            GeneratorCompileHarness.Parse(string.Join("\n", lines))))];
+        return [.. ApiGenerator.ReadModelFreePermissions(GeneratorCompileHarness.Compiles(
+            Compile("", "TenantFree").AddSyntaxTrees(
+                GeneratorCompileHarness.Parse(string.Join("\n", lines)))))];
     }
 
     [Fact(DisplayName = "a tenant-free list is read from exactly one carrier of a non-empty value")]
@@ -138,8 +141,8 @@ public sealed class ApiGeneratorShapeTests
     public void The_global_prefix_falls_back_to_the_default()
     {
         string Global(string assemblyAttribute) => ApiGenerator.ReadRoutePrefix(Type(
-            Compile("[Neemle.ApiLite.ApiController(\"v\")] public sealed class C { }")
-                .AddSyntaxTrees(GeneratorCompileHarness.Parse(assemblyAttribute)), "C")).GlobalPrefix;
+            GeneratorCompileHarness.Compiles(Compile("[Neemle.ApiLite.ApiController(\"v\")] public sealed class C { }")
+                .AddSyntaxTrees(GeneratorCompileHarness.Parse(assemblyAttribute))), "C")).GlobalPrefix;
 
         Assert.Equal(ApiRoutePrefixDefault.Value, Global(""));
         Assert.Equal(ApiRoutePrefixDefault.Value, Global("[assembly: Neemle.ApiLite.ApiRoutePrefix]"));

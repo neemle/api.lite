@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -43,7 +44,7 @@ public sealed class SseHttpTests : IAsyncLifetime
             routes => McpEndpoint.Map(
                 routes, new("apil91.sse", nameof(Host), _ => new Host()),
                 routes.Services.GetRequiredService<ApiLiteOptions>()));
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = Detector };
+        client = host.Client(Detector);
     }
 
     public async Task DisposeAsync()
@@ -157,8 +158,7 @@ public sealed class SseHttpTests : IAsyncLifetime
                 ModernMeta.Complete($"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"{parameters}}}"),
                 Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add("MCP-Protocol-Version", Modern);
-        request.Headers.Add("Mcp-Method", method);
+        request.Headers.AddModern(method, Modern);
         if (method == "tools/call") request.Headers.Add("Mcp-Name", "echo");
         if (accept is not null) Assert.True(request.Headers.TryAddWithoutValidation("Accept", accept));
         return request;

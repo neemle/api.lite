@@ -40,10 +40,7 @@ public sealed class ValidationTemplateDiagnosticTests
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationTemplateLibrary", Header.Replace("namespace Probe;", "namespace Lib;") + declarations,
             GeneratorCompileHarness.ShippedReferences());
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static int LineOf(GeneratorCompileHarness.Outcome run, string marker) =>
@@ -492,7 +489,7 @@ public sealed class ValidationTemplateDiagnosticTests
         Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == Id);
 
         var edited = GeneratorCompileHarness.Parse(source + "// a comment after the types\n", path: SourcePath);
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, edited));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.ReplaceSyntaxTree(before, edited)));
 
         var reasons = driver.GetRunResult().Results.Single().TrackedSteps[ValidationGenerator.ReadStep]
             .SelectMany(s => s.Outputs).Select(o => o.Reason).ToList();

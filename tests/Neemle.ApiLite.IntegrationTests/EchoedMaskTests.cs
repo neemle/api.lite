@@ -473,8 +473,7 @@ public class EchoedMaskTests
 
                 public void Stamp(Guid tenantId, Guid scopeId) { }
 
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
-                private static Arg Opt(string n, string? hint = null) => new(n, "string", false, hint);
+        """ + McpHostSource.ArgHinted + McpHostSource.Opt + """
 
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {

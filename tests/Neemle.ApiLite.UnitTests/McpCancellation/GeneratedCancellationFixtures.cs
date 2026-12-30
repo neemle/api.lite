@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -175,15 +176,14 @@ internal static class GeneratedCancellationFixtures
         var run = Generate(source);
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return new Built(run, assembly);
     }
 
     internal static McpHost HostOf(Built built) =>
         (McpHost)Activator.CreateInstance(built.Assembly!.GetType("Pin.PinHost")!)!;
 
-    internal static string Compact(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
+    internal static string Compact(string text) => GeneratorCompileHarness.Unspaced(text);
 
     internal static string GeneratedText(Built built) =>
         string.Concat(built.Run.Output.SyntaxTrees.Select(t => t.ToString()));
@@ -197,7 +197,7 @@ internal static class GeneratedCancellationFixtures
     internal static async Task<string> CallAsync(McpHost host, string tool, string arguments, IServiceProvider services)
     {
         using var document = JsonDocument.Parse(
-            $$$"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}""");
+            McpCallBody.WithId("1", tool, arguments));
         return await host.AnswerAsync(
             "tools/call", document.RootElement, "1", new McpCaller(null), services, new ApiLiteOptions());
     }

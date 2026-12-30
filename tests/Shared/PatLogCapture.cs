@@ -2,14 +2,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Neemle.ApiLite.Tests;
 
-internal sealed class PatLogCapture : ILoggerProvider
+// Every line a host logs, kept to be searched. With scopes on, what a scope states is a line too.
+internal sealed class PatLogCapture(bool scopes = true) : ILoggerProvider
 {
     private readonly List<(string Category, string Line)> lines = [];
     private readonly object gate = new();
 
-    internal string All => Joined(_ => true);
+    internal string All => Joined(_ => true, l => l.Category + " " + l.Line);
 
-    internal string NotFramework => Joined(category => !Framework(category));
+    internal string NotFramework => Joined(category => !Framework(category), l => l.Category + " " + l.Line);
+
+    // The lines without their categories.
+    internal string Messages => Joined(_ => true, l => l.Line);
 
     public ILogger CreateLogger(string categoryName) => new Capture(this, categoryName);
 
@@ -21,11 +25,11 @@ internal sealed class PatLogCapture : ILoggerProvider
         category.StartsWith("Microsoft.", StringComparison.Ordinal)
         || category.StartsWith("System.", StringComparison.Ordinal);
 
-    private string Joined(Func<string, bool> keep)
+    private string Joined(Func<string, bool> keep, Func<(string Category, string Line), string> written)
     {
         lock (gate)
         {
-            return string.Join('\n', lines.Where(l => keep(l.Category)).Select(l => l.Line));
+            return string.Join('\n', lines.Where(l => keep(l.Category)).Select(written));
         }
     }
 
@@ -33,8 +37,13 @@ internal sealed class PatLogCapture : ILoggerProvider
     {
         lock (gate)
         {
-            lines.Add((category, category + " " + line));
+            lines.Add((category, line));
         }
+    }
+
+    private void Scoped(string category, string? state)
+    {
+        if (scopes) Add(category, state ?? string.Empty);
     }
 
     private sealed class Capture(PatLogCapture owner, string category) : ILogger
@@ -42,7 +51,7 @@ internal sealed class PatLogCapture : ILoggerProvider
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull
         {
-            owner.Add(category, state.ToString() ?? string.Empty);
+            owner.Scoped(category, state.ToString());
             return null;
         }
 

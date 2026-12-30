@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -59,12 +60,12 @@ public sealed class DiscoveryHttpTests : IAsyncLifetime
                     options.Mcp.Eras = McpEras.Both;
                 })
                 .AddSingleton<IAuthenticator, SecHeaderAuthenticator>(),
-            app => Isolated(() =>
+            app => RegistryAlone.Run(() =>
             {
                 ApiLiteRegistry.RegisterMcpHost(registration);
                 app.MapApiLite();
             }));
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        client = host.Client(10);
     }
 
     public async Task DisposeAsync()
@@ -119,8 +120,7 @@ public sealed class DiscoveryHttpTests : IAsyncLifetime
                 ModernMeta.Complete($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}"""), Encoding.UTF8,
                 "application/json"),
         };
-        request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-        request.Headers.Add("Mcp-Method", method);
+        request.Headers.AddModern(method);
         if (user is not null) request.Headers.Add(SecHeaderAuthenticator.Header, user);
         using var response = await client.SendAsync(request);
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
@@ -136,38 +136,11 @@ public sealed class DiscoveryHttpTests : IAsyncLifetime
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
         ApiLiteMcpHostRegistration? registration = null;
-        Isolated(() =>
+        RegistryAlone.Run(() =>
         {
             RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
             registration = Assert.Single(ApiLiteRegistry.McpHosts);
         });
         return registration!;
-    }
-
-    private static void Isolated(Action action)
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
-        {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
-            try
-            {
-                action();
-            }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
     }
 }

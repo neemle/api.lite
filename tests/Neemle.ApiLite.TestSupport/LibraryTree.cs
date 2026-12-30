@@ -13,6 +13,13 @@ internal static class LibraryTree
         throw new FileNotFoundException("library source absent from the tree this run measured: " + candidate, candidate);
     }
 
+    // Every file under the directory that matches the pattern and lies in no bin or obj folder below it.
+    internal static IEnumerable<string> SourceFiles(string directory, string pattern = "*.cs") =>
+        Directory.EnumerateFiles(directory, pattern)
+            .Concat(Directory.EnumerateDirectories(directory)
+                .Where(below => System.IO.Path.GetFileName(below) is not ("bin" or "obj"))
+                .SelectMany(below => SourceFiles(below, pattern)));
+
     private static string Resolve()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)

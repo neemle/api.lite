@@ -57,7 +57,7 @@ public sealed class LoopbackTlsLeakTests
             return false;
         }
 
-        var pem = string.Concat(Encoding.ASCII.GetString(content).Where(c => !char.IsWhiteSpace(c)));
+        var pem = GeneratorCompileHarness.Unspaced(Encoding.ASCII.GetString(content));
         return secrets.Any(secret => content.AsSpan().IndexOf(secret) >= 0 ||
             pem.Contains(Convert.ToBase64String(secret), StringComparison.Ordinal));
     }

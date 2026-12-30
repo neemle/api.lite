@@ -259,8 +259,7 @@ public class McpUnreachableMalformedLiteralTests
                     Task.CompletedTask;
                 public void Stamp(Guid tenantId, Guid scopeId) { }
 
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);
+        """ + McpHostSource.Arg + McpHostSource.Req + """
 
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {

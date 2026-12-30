@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -8,7 +9,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class EraHttpTests
 {
     private const string Version = "MCP-Protocol-Version";
-    private const string ToolsList = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}""";
+    private const string ToolsList = WireText.ToolsList;
     private const string Initialize = """{"jsonrpc":"2.0","id":1,"method":"initialize"}""";
     private const string Unsupported = "\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",";
 
@@ -18,7 +19,7 @@ public sealed class EraHttpTests
     {
         var rig = new EraRig();
         await using var host = await EraPinHosts.SeamAsync(McpEras.Both, rig);
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
 
         var modern = await Post(client, ToolsList, (Version, "2026-07-28"));
         var meta = await Post(
@@ -52,7 +53,7 @@ public sealed class EraHttpTests
     public async Task A_legacy_only_host_refuses_a_modern_marker()
     {
         await using var host = await EraPinHosts.SeamAsync(McpEras.Legacy);
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
 
         var refused = await Post(client, ToolsList, (Version, "2026-07-28"));
         var served = await Post(client, ToolsList, (Version, "2025-06-18"));
@@ -74,7 +75,7 @@ public sealed class EraHttpTests
     {
         var rig = new EraRig();
         await using var host = await EraPinHosts.SeamAsync(McpEras.Modern, rig);
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
 
         var none = await Post(client, Initialize);
         var older = await Post(client, Initialize, (Version, "2025-03-26"));
@@ -101,7 +102,7 @@ public sealed class EraHttpTests
     public async Task The_version_decision_precedes_a_mismatch_over_http()
     {
         await using var host = await EraPinHosts.SeamAsync(McpEras.Both, new EraRig());
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
 
         var reply = await Post(
             client, """{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-06-18"}}}""",
@@ -117,7 +118,7 @@ public sealed class EraHttpTests
     public async Task A_method_other_than_post_is_405_on_a_modern_only_host(string method)
     {
         await using var host = await EraPinHosts.SeamAsync(McpEras.Modern, new EraRig());
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
         using var request = new HttpRequestMessage(new HttpMethod(method), "/mcp");
         request.Headers.TryAddWithoutValidation("Mcp-Session-Id", "forged-session");
         request.Headers.TryAddWithoutValidation("Last-Event-ID", "42");
@@ -135,7 +136,7 @@ public sealed class EraHttpTests
     {
         var rig = new EraRig();
         await using var host = await EraPinHosts.SeamAsync(McpEras.Both, rig);
-        using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        using var client = host.Client(10);
 
         var plain = await Post(client, ToolsList, (Version, "2026-07-28"));
         var withSession = await Post(

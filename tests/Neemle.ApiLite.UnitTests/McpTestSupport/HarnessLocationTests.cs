@@ -31,10 +31,8 @@ public sealed class HarnessLocationTests
         var regex = new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(10));
         return
         [
-            .. Directory.EnumerateFiles(tests, "*.cs", SearchOption.AllDirectories)
+            .. LibraryTree.SourceFiles(tests)
                 .Select(file => Path.GetRelativePath(LibraryTree.Root, file).Replace('\\', '/'))
-                .Where(file => !file.Contains("/bin/", StringComparison.Ordinal))
-                .Where(file => !file.Contains("/obj/", StringComparison.Ordinal))
                 .Where(file => !file.StartsWith(OpenDuplicateDirectory, StringComparison.Ordinal))
                 .Where(file => regex.IsMatch(File.ReadAllText(Path.Combine(LibraryTree.Root, file))))
                 .Order(StringComparer.Ordinal),

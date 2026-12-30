@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Neemle.ApiLite.Tests.OpenApiValidity;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.AuthOpenApiFixtures;
 
 namespace Neemle.ApiLite.Tests;
@@ -110,7 +111,7 @@ public sealed class SchemeDocumentTests
             o.Auth.Rest.Use(new HeaderProvider("jwt")).Use(new HeaderProvider("key"));
             o.Auth.Mcp.Use(new HeaderProvider("jwt")).Use(new HeaderProvider("key"));
         });
-        using var client = new HttpClient { BaseAddress = app.BaseAddress };
+        using var client = app.Client(100);
 
         var served = await client.GetStringAsync(new ApiLiteOptions().OpenApiPath);
 

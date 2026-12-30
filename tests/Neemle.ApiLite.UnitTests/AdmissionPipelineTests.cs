@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -103,7 +104,7 @@ public sealed class AdmissionPipelineTests
         RequestDelegate serve = ctx => ServeMcp(ctx, registration, options);
         app.MapPost("/mcp", serve);
         await app.StartAsync();
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+        using var client = new Uri(app.Urls.First()).Client(TimeSpan.FromSeconds(100));
         try { return await act(client, stage); }
         finally { await app.StopAsync(); }
     }
@@ -121,10 +122,10 @@ public sealed class AdmissionPipelineTests
 
     // How many times the REST action itself ran, read from the generated assembly's own counter.
     private static int RestRan() =>
-        (int)Loaded.Value.GetType("AdmissionPipe.Reached")!.GetField("Count")!.GetValue(null)!;
+        Loaded.Value.RunCount("AdmissionPipe.Reached", "Count");
 
     private static void ResetRest() =>
-        Loaded.Value.GetType("AdmissionPipe.Reached")!.GetField("Count")!.SetValue(null, 0);
+        Loaded.Value.ResetRunCount("AdmissionPipe.Reached", "Count");
 
     private static Task<HttpResponseMessage> Rest(HttpClient client, string scenario)
     {
@@ -137,12 +138,7 @@ public sealed class AdmissionPipelineTests
     private static Task<HttpResponseMessage> Mcp(
         HttpClient client, string scenario, string tool = "open.ping", bool anonymous = false)
     {
-        var json = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"TOOL","arguments":{}}}"""
-            .Replace("TOOL", tool, StringComparison.Ordinal);
-        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
-        {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-        };
+        var request = McpCallBody.Post(tool);
         request.Headers.Add("X-Case", scenario);
         request.Headers.Add("X-Probe", "mcp-probe");
         if (anonymous) request.Headers.Add("X-User", "none");

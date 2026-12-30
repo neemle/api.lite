@@ -122,23 +122,16 @@ public sealed class ValidationOptionsMatrixBodyTests
     private static Assembly Cell(string errors, string publish, string json = "jsonlite") =>
         Built[(errors, publish, json)].Value;
 
-    private static Assembly Load(string errors, string publish, string json)
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("Matrix", Source, GeneratorCompileHarness.PlatformReferences()),
-            new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["build_property.ApiLiteValidationErrors"] = errors,
-                ["build_property.ApiLitePublishValidation"] = publish,
-                ["build_property.ApiLiteJson"] = json,
-            }),
-            new ApiGenerator(), new ValidationGenerator(), new McpToolGenerator(), new OpenApiGenerator(),
-            new JsonCodecGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    }
+    private static Assembly Load(string errors, string publish, string json) => RestJsonLite.Build(
+        "Matrix", Source,
+        new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["build_property.ApiLiteValidationErrors"] = errors,
+            ["build_property.ApiLitePublishValidation"] = publish,
+            ["build_property.ApiLiteJson"] = json,
+        }),
+        new ApiGenerator(), new ValidationGenerator(), new McpToolGenerator(), new OpenApiGenerator(),
+        new JsonCodecGenerator());
 
     private static async Task<(int Status, string Text)> Post(Assembly assembly, string body)
     {

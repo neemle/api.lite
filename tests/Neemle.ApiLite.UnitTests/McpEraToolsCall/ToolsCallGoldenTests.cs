@@ -158,8 +158,7 @@ public sealed class ToolsCallGoldenTests
         await using var rig = await ToolsCallRig.StartAsync(LegacyPinHost.Registration);
         using var request = ToolsCallRig.Legacy(
             ModernMeta.Complete("""{"jsonrpc":"2.0","id":9,"method":"resources/list"}"""));
-        request.Headers.Add("MCP-Protocol-Version", ToolsCallRig.ModernVersion);
-        request.Headers.Add("Mcp-Method", "resources/list");
+        request.Headers.AddModern("resources/list", ToolsCallRig.ModernVersion);
 
         var reply = await rig.SendAsync(request);
 

@@ -7,7 +7,8 @@ namespace Neemle.ApiLite.Tests;
 // own counter and not the response text, which a refusal would have overwritten anyway.
 internal static class SecProbe
 {
-    internal static int Calls(Assembly generated) => Field(generated) is { } field ? (int)field.GetValue(null)! : -1;
+    internal static int Calls(Assembly generated) =>
+        Field(generated) is { DeclaringType: { } marker } ? marker.RunCount() : -1;
 
     internal static void Reset(Assembly generated) => Field(generated)?.SetValue(null, 0);
 

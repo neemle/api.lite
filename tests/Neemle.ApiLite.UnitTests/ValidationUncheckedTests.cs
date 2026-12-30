@@ -82,7 +82,10 @@ public sealed class ValidationUncheckedTests
                 [Post("x")] public Task<Outcome<string>> Set(Batch body) => null!;
             }
             """,
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(),
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "the body's type is private to its controller, so the validator cannot name it",
+                "CS0051 Inconsistent accessibility: parameter type 'O.Batch'"));
 
         var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator(), new ValidationGenerator());
 
@@ -158,13 +161,17 @@ public sealed class ValidationUncheckedTests
         Assert.Equal("APILITE032", Assert.Single(outcome.Diagnostics).Id);
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable NotImplemented = new(
+        "the type names the interface and does not implement it",
+        "CS0535 'Body' does not implement interface member 'INamed.Name'");
+
     [Fact(DisplayName = "an interface rule on a type that does not yet implement the member is APILITE032")]
     public void A_missing_implementation_is_reported()
     {
         var outcome = Generate("""
             public interface INamed { [Required] string? Name { get; } }
             public sealed class Body : INamed { }
-            """);
+            """, NotImplemented);
 
         Assert.Equal("APILITE032", Assert.Single(outcome.Diagnostics).Id);
     }

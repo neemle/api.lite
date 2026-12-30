@@ -47,8 +47,8 @@ public sealed class PipelineValueGuardTests
 
         var driver = PipelineFixture.Driver(generator(), PipelineFixture.StoodDown).RunGenerators(compilation);
         var cold = PipelineFixture.Read(driver, step);
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }")));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }"))));
         var edited = PipelineFixture.Read(driver, step);
 
         Assert.True(

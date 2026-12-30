@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
@@ -11,7 +12,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PeerAnalyzeDeadlineTests
 {
-    private static readonly CSharpCompilation Empty = CSharpCompilation.Create("Empty");
+    private static readonly CSharpCompilation Empty = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
+        "Empty", options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
 
     [Fact(DisplayName = "the deadline of an analysis is a backstop of minutes, not a minute")]
     public void The_backstop_is_far_above_what_a_loaded_host_needs() =>

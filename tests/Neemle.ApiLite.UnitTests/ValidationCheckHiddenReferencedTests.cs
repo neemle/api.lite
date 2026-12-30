@@ -19,11 +19,9 @@ public sealed class ValidationCheckHiddenReferencedTests
             + (grant ? $"[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"{name}\")]\n" : "")
             + "namespace Lib;\n" + library,
             GeneratorCompileHarness.PlatformReferences(), uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(lib.Emit(stream).Success);
         var compilation = GeneratorCompileHarness.Compile(
             name, "using System;\nusing Neemle.ApiLite.Validation;\nnamespace Probe;\n" + source,
-            [.. GeneratorCompileHarness.PlatformReferences(), MetadataReference.CreateFromImage(stream.ToArray())],
+            [.. GeneratorCompileHarness.PlatformReferences(), GeneratorCompileHarness.ImageReference(lib)],
             uniqueName: false);
         var run = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
         Assert.All(run.Diagnostics, d => Assert.Equal("APILITE044", d.Id));

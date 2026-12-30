@@ -88,8 +88,7 @@ public sealed class ValidationRestListBodyTests
             }),
             new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
         AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         return assembly;
     }
 

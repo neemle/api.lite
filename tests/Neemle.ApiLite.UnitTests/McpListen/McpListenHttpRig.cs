@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -16,7 +17,7 @@ internal sealed class McpListenHttpRig : IAsyncDisposable
     {
         this.host = host;
         Time = time;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = McpListenRig.Detector };
+        client = host.Client(McpListenRig.Detector);
     }
 
     internal ManualTimeProvider Time { get; }
@@ -61,8 +62,7 @@ internal sealed class McpListenHttpRig : IAsyncDisposable
         };
         if (modern)
         {
-            request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-            request.Headers.Add("Mcp-Method", "subscriptions/listen");
+            request.Headers.AddModern("subscriptions/listen");
         }
 
         if (accept is not null) request.Headers.Add("Accept", accept);

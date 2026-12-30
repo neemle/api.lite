@@ -55,19 +55,23 @@ public sealed class SchemaComparerAndProseTests
 
         public MetadataReference Reference()
         {
-            using var stream = new MemoryStream();
-            Assert.True(compilation.Emit(stream).Success);
-            return MetadataReference.CreateFromImage(stream.ToArray());
+            return GeneratorCompileHarness.ImageReference(compilation);
         }
     }
 
     private static string Meta(string key, string value) =>
         $"[assembly: System.Reflection.AssemblyMetadata(\"{key}\", \"{value}\")]\n";
 
+    private static readonly GeneratorCompileHarness.Uncompilable Unresolved = new(
+        "one entry names an attribute that does not resolve",
+        "CS0246 The type or namespace name 'Missing' could not be found",
+        "CS0246 The type or namespace name 'MissingAttribute' could not be found");
+
     private static Compilation Consumer(string own, params CSharpCompilationHolder[] references) =>
         GeneratorCompileHarness.Compile(
             "Consumer_" + Guid.NewGuid().ToString("N"), own + "public class K { }",
-            [.. GeneratorCompileHarness.PlatformReferences(), .. references.Select(r => r.Reference())]);
+            [.. GeneratorCompileHarness.PlatformReferences(), .. references.Select(r => r.Reference())],
+            doesNotCompile: own.Contains("[assembly: Missing(", StringComparison.Ordinal) ? Unresolved : null);
 
     [Fact(DisplayName = "the prose an assembly states for itself wins over every referenced one")]
     public void Own_prose_wins() =>
@@ -103,6 +107,7 @@ public sealed class SchemaComparerAndProseTests
     public void An_attribute_with_one_argument_states_nothing()
     {
         const string Polyfill = """
+            [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.McpMapProse")]
             namespace System.Reflection
             {
                 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
@@ -111,7 +116,6 @@ public sealed class SchemaComparerAndProseTests
                     public AssemblyMetadataAttribute(string only) { }
                 }
             }
-            [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.McpMapProse")]
 
             """;
 

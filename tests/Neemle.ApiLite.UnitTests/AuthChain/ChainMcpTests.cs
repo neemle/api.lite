@@ -149,8 +149,7 @@ public sealed class ChainMcpTests
             ModernMeta.Complete("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}"),
             c =>
             {
-                c.Request.Headers["MCP-Protocol-Version"] = Modern;
-                c.Request.Headers["Mcp-Method"] = "server/discover";
+                c.Request.Headers.SetModern("server/discover", Modern);
             });
 
         Assert.Equal(status, reply.Status);

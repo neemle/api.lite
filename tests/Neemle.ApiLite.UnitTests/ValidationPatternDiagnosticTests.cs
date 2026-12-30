@@ -23,12 +23,13 @@ public sealed class ValidationPatternDiagnosticTests
 
     private const RegexOptions Engine = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
 
-    private static GeneratorCompileHarness.Outcome Generate(string declarations)
+    private static GeneratorCompileHarness.Outcome Generate(
+        string declarations, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationPatternDiagnostic_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Usings + declarations, path: SourcePath)],
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(), doesNotCompile: doesNotCompile);
         return GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
     }
 
@@ -109,6 +110,12 @@ public sealed class ValidationPatternDiagnosticTests
     [InlineData("null!")]
     public void An_empty_pattern(string argument) => AssertRefused(argument, "pattern is empty");
 
+    private static readonly GeneratorCompileHarness.Uncompilable Unbound = new(
+        "every row writes [Pattern] so that the compiler refuses it",
+        "CS0103 The name 'Missing' does not exist",
+        "CS1503 Argument 1: cannot convert from 'string[]' to 'string'",
+        "CS7036 There is no argument given that corresponds to the required parameter 'regex' of 'PatternAttribute.");
+
     [Theory(DisplayName = "[SEC][UC-028] an attribute that does not compile writes no rule and does not stop the "
         + "generator")]
     [InlineData("[Pattern]")]
@@ -116,7 +123,7 @@ public sealed class ValidationPatternDiagnosticTests
     [InlineData("[Pattern(Missing)]")]
     public void An_attribute_that_does_not_compile(string attribute)
     {
-        var run = Generate($"public sealed class Body {{ {attribute} public string? V {{ get; set; }} }}");
+        var run = Generate($"public sealed class Body {{ {attribute} public string? V {{ get; set; }} }}", Unbound);
 
         Assert.Equal(Id, Assert.Single(run.Diagnostics).Id);
         Assert.Equal("", run.Text(Validators));

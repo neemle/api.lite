@@ -51,7 +51,7 @@ public sealed class SkipResourceGatesTests
         const string members = """
             [Authorize] [Get("a/{orgId}")] public Task A() => Task.CompletedTask;
             [Authorize] [Get("b/{orgId}/{projectId}")] public Task B() => Task.CompletedTask;
-            [Get("c/{orgId}")] public Task C() => Task.CompletedTask;
+            [Get("c/{orgId}")] public Task D() => Task.CompletedTask;
             """;
         ApiGenerator.Controller Read(string attributes)
         {

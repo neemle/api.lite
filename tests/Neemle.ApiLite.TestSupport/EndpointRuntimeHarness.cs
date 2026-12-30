@@ -32,12 +32,14 @@ internal static class EndpointRuntimeHarness
     internal static MetadataReference[] References() => GeneratorCompileHarness.PlatformReferences();
 
     internal static Built Build(
-        string assemblyName, string source, BuildProperties? properties = null, string declarations = "")
+        string assemblyName, string source, BuildProperties? properties = null, string declarations = "",
+        GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         SyntaxTree[] trees = [CSharpSyntaxTree.ParseText(source), CSharpSyntaxTree.ParseText(declarations)];
         var compilation = CSharpCompilation.Create(
             assemblyName + "_" + Guid.NewGuid().ToString("N"), trees, References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        GeneratorCompileHarness.MustCompile(compilation, doesNotCompile);
 
         var driver = GeneratorCompileHarness.NewDriver(properties ?? BuildProperties.None, new ApiGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);

@@ -41,10 +41,7 @@ public sealed class McpToolReferencedActionTests
 
     private static MetadataReference AsMetadata(Compilation compilation)
     {
-        using var stream = new MemoryStream();
-        var emit = compilation.Emit(stream);
-        Assert.True(emit.Success, string.Join(" | ", emit.Diagnostics.Select(d => d.ToString())));
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static void NoErrors(Compilation compilation) =>

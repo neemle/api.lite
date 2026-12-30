@@ -72,7 +72,7 @@ public sealed class AbsoluteScopeRouteGateTests
             }
             """;
 
-        var compilation = CSharpCompilation.Create(
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             "AbsoluteRouteProbe_" + Guid.NewGuid().ToString("N"),
             [CSharpSyntaxTree.ParseText(
                 source.Replace(
@@ -81,7 +81,7 @@ public sealed class AbsoluteScopeRouteGateTests
                 new CSharpParseOptions(LanguageVersion.Latest))],
             GeneratorCompileHarness.LoadedAssemblyReferences(),
             new CSharpCompilationOptions(
-                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
         GeneratorCompileHarness.NewDriver(new ApiGenerator())
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);

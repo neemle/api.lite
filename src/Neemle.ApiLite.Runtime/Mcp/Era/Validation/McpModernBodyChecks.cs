@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using static Neemle.ApiLite.McpRequestParams;
 
 namespace Neemle.ApiLite;
 
@@ -33,11 +34,6 @@ internal static class McpModernBodyChecks
             ? null
             : ClientCapabilitiesMetaKey;
     }
-
-    private static JsonElement? Member(JsonElement? parent, string name) =>
-        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child)
-            ? child
-            : null;
 
     private static IResult Refuse(string id, int code, string message) =>
         McpEraResult.Json(StatusCodes.Status400BadRequest, McpWire.RpcError(id, code, message));

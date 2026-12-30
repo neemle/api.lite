@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -29,7 +30,7 @@ internal sealed class CancellationRig : IAsyncDisposable
         new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
-                $$$"""{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{} }}""",
+                McpCallBody.WithId("5", tool),
                 Encoding.UTF8, "application/json"),
         });
 

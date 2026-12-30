@@ -349,7 +349,7 @@ public sealed class UncheckedBodyMatrixTests
         var run = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
 
         Assert.Empty(Errors(run.Output));
-        var assembly = Load(library, Image(run.Output));
+        var assembly = Load(library, GeneratorCompileHarness.Image(run.Output));
         var reports = run.Diagnostics.ToLookup(d => d.Location.GetLineSpan().Path);
         var failures = cells.SelectMany((cell, n) => Judge(
             origin, cell, [.. reports[$"/cells/{n}.cs"]], Refuses(assembly, $"C{n}", rule))).ToList();
@@ -385,15 +385,8 @@ public sealed class UncheckedBodyMatrixTests
         if (origin == Origin.Friend)
             trees.Add(GeneratorCompileHarness.Parse(
                 $"[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"{HostName}\")]"));
-        return Image(GeneratorCompileHarness.Compile(LibraryName, trees, GeneratorCompileHarness.ShippedReferences()));
-    }
-
-    private static byte[] Image(Compilation compilation)
-    {
-        using var stream = new MemoryStream();
-        var emitted = compilation.Emit(stream);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        return stream.ToArray();
+        return GeneratorCompileHarness.Image(
+            GeneratorCompileHarness.Compile(LibraryName, trees, GeneratorCompileHarness.ShippedReferences()));
     }
 
     private static IEnumerable<string> Errors(Compilation compilation) => compilation.GetDiagnostics()

@@ -34,9 +34,7 @@ public sealed class ValidationCheckAccessAdviceTests
         var library = GeneratorCompileHarness.Compile(
             "AdviceLib_" + Guid.NewGuid().ToString("N"), source, GeneratorCompileHarness.PlatformReferences(),
             uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(library);
     }
 
     private static Dictionary<string, string> Consume(string library, string extra = "")

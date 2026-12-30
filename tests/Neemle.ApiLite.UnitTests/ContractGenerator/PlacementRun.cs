@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -214,11 +215,7 @@ internal static class PlacementRun
             var registration = Assert.Single(
                 ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name);
             using var provider = Services(userId);
-            using var request = JsonDocument.Parse(
-                $$$"""
-                {"jsonrpc":"2.0","id":2,"method":"tools/call",
-                "params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-                """);
+            using var request = JsonDocument.Parse(McpCallBody.Of(tool, arguments));
             var wire = await registration.Create(provider).AnswerAsync(
                 "tools/call", request.RootElement.Clone(), "2", new McpCaller(userId), provider,
                 new ApiLiteOptions());

@@ -26,12 +26,7 @@ string methodValue)
 {
 Reset();
 
-using var provider = new ServiceCollection()
-.AddLogging()
-.AddSingleton<IAuthorizer, Authorizer>()
-.AddSingleton<DeclaredAudit>()
-.AddSingleton<DeclaredAccess>()
-.AddSingleton<IAdmissionStage, Stage>()
+using var provider = AddDeclared(new ServiceCollection().AddLogging())
 .BuildServiceProvider();
 
 var host = DeclaredFixture.Registration.Create(provider);

@@ -20,9 +20,7 @@ public sealed class AuthOpenApiLibraryBodyTests
         var compilation = GeneratorCompileHarness.Compile(
             "ShopLib", AuthOpenApiRuntime.Usings + Library, GeneratorCompileHarness.PlatformReferences(),
             nullable: false, uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(compilation.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static string[] Refusals(string body)

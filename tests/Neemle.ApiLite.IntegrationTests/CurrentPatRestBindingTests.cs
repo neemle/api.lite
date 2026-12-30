@@ -141,11 +141,13 @@ public sealed class CurrentPatRestBindingTests
         return text;
     }
 
-    private static CSharpCompilation Compile(string source) => CSharpCompilation.Create(
-        "CurrentPatRestProbe",
-        [CSharpSyntaxTree.ParseText(source)],
-        References,
-        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    private static CSharpCompilation Compile(string source) => GeneratorCompileHarness.Compiles(
+        CSharpCompilation.Create(
+            "CurrentPatRestProbe",
+            [CSharpSyntaxTree.ParseText(source)],
+            References,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
 
     private static readonly MetadataReference[] References = EndpointRuntimeHarness.References();
 }

@@ -11,6 +11,10 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class SeenMembersRobustnessAttackTests
 {
+    private static readonly GeneratorCompileHarness.Uncompilable NoSuchMember = new(
+        "the second row adds a member of a missing type",
+        "CS0246 The type or namespace name 'MissingType' could not be found");
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -49,7 +53,7 @@ public sealed class SeenMembersRobustnessAttackTests
         var compilation = GeneratorCompileHarness.Compile(
             "ArrayConditionAttack",
             source,
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(), doesNotCompile: withErrors ? NoSuchMember : null);
 
         Assert.Equal(withErrors, compilation.GetDiagnostics()
             .Any(d => d.Severity == DiagnosticSeverity.Error));

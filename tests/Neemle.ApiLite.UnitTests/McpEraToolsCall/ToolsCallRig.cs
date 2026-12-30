@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -20,7 +21,7 @@ internal sealed class ToolsCallRig : IAsyncDisposable
     {
         this.host = host;
         Parses = parses;
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = Detector };
+        client = host.Client(Detector);
     }
 
     // The request body parses of the last request (the seam McpEraParseOnce uses).
@@ -64,13 +65,12 @@ internal sealed class ToolsCallRig : IAsyncDisposable
         + text + "\"}}}";
 
     internal static string Call(int id, string tool, string arguments = "{}") =>
-        $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}""";
+        McpCallBody.WithId($"{id}", tool, arguments);
 
     internal static HttpRequestMessage ModernRequest(string body, string tool, string? user = null)
     {
         var request = Legacy(ModernMeta.Complete(body), user);
-        request.Headers.Add("MCP-Protocol-Version", ModernVersion);
-        request.Headers.Add("Mcp-Method", "tools/call");
+        request.Headers.AddModern("tools/call", ModernVersion);
         request.Headers.Add("Mcp-Name", tool);
         return request;
     }

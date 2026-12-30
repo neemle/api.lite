@@ -476,23 +476,14 @@ public sealed class HiddenBaseRuleTests
         var compilation = GeneratorCompileHarness.Compile(
             LibraryName, Usings.Replace("namespace Wire;", visible + "namespace Wire;") + library,
             GeneratorCompileHarness.PlatformReferences(), uniqueName: false);
-        return Image(compilation);
-    }
-
-    private static byte[] Image(Compilation compilation)
-    {
-        using var stream = new MemoryStream();
-        var emitted = compilation.Emit(stream);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine,
-            emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        return stream.ToArray();
+        return GeneratorCompileHarness.Image(compilation);
     }
 
     private static async Task<(List<Diagnostic> Reports, int Status, string Text)> Send(
         Shape shape, bool referenced, string mode, bool friend = true)
     {
         var (reports, output, image) = Generate(shape, referenced, mode, friend);
-        var assembly = Load(image, Image(output));
+        var assembly = Load(image, GeneratorCompileHarness.Image(output));
         var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         var endpoint = EndpointRuntimeHarness.EndpointFor(assembly, "/api/v1/p/one", services, 1);
         var answer = await EndpointRuntimeHarness.InvokeAsync(

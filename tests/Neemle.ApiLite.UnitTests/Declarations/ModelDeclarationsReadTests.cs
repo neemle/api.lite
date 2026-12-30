@@ -127,8 +127,8 @@ public sealed class ModelDeclarationsReadTests
         var first = PipelineFixture.Read(driver, DeclarationProvider.Step);
         driver = driver.RunGenerators(compilation);
         var again = PipelineFixture.Read(driver, DeclarationProvider.Step);
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }")));
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Other { public sealed class Unrelated { } }"))));
         var edited = PipelineFixture.Read(driver, DeclarationProvider.Step);
 
         Assert.Equal(IncrementalStepRunReason.New, Assert.Single(first).Reason);

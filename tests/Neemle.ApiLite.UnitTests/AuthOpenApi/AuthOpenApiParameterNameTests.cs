@@ -22,8 +22,7 @@ public sealed class AuthOpenApiParameterNameTests
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(name, source, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
     }
 
     private static string[] Documents(string[] assemblies)

@@ -47,10 +47,7 @@ public sealed class UncheckedBodyValidationTests
     private static MetadataReference Contracts()
     {
         var compilation = GeneratorCompileHarness.Compile("UncheckedContracts", ContractsSource, References());
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     private static INamedTypeSymbol Symbol(string metadataName, MetadataReference? extra = null)
@@ -302,10 +299,7 @@ public sealed class UncheckedBodyValidationTests
     private static MetadataReference Unusable()
     {
         var compilation = GeneratorCompileHarness.Compile("UncheckedUnusable", UnusableRules, References());
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
+        return GeneratorCompileHarness.ImageReference(compilation);
     }
 
     [Theory(DisplayName = "[SEC] a referenced body whose only rule the validator cannot use reports APILITE030 once")]
@@ -378,11 +372,7 @@ public sealed class UncheckedBodyValidationTests
 
         var contracts = GeneratorCompileHarness.Compile(
             "InheritedContracts", source, References());
-        using var image = new MemoryStream();
-        var emitted = contracts.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-
-        var reference = MetadataReference.CreateFromImage(image.ToArray());
+        var reference = GeneratorCompileHarness.ImageReference(contracts);
         Assert.Single(Reports(Generate("Contracts.CreateRequest", extra: reference)));
     }
 
@@ -426,9 +416,6 @@ public sealed class UncheckedBodyValidationTests
     private static GeneratorCompileHarness.Outcome Inheriting(string declarations)
     {
         var library = GeneratorCompileHarness.Compile("InheritedLibrary", LibrarySource, References());
-        using var image = new MemoryStream();
-        var emitted = library.Emit(image);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         var source = $$"""
             using System.Threading.Tasks;
             using Library;
@@ -447,7 +434,7 @@ public sealed class UncheckedBodyValidationTests
         var compilation = GeneratorCompileHarness.Compile(
             "InheritingHost",
             [GeneratorCompileHarness.Parse(source, null, SourcePath)],
-            [.. References(), MetadataReference.CreateFromImage(image.ToArray())]);
+            [.. References(), GeneratorCompileHarness.ImageReference(library)]);
         return GeneratorCompileHarness.Run(compilation, new ApiGenerator(), new ValidationGenerator());
     }
 

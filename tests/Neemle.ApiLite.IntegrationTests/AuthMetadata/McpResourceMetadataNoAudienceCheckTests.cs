@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -9,8 +10,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Integration")]
 public sealed class McpResourceMetadataNoAudienceCheckTests
 {
-    private const string Call =
-        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"guarded","arguments":{}}}""";
+    private static readonly string Call = McpCallBody.WithId("1", "guarded");
 
     [Theory(DisplayName = "[SEC][UC-033] [APIL-139 AC16f] a principal whose audience is another resource runs a "
         + "guarded tool, on a provider marked AsResourceServer() and on an unmarked one")]

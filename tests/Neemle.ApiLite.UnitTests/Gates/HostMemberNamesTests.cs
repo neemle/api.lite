@@ -98,6 +98,12 @@ public sealed class HostMemberNamesTests
         "Auth/Providers/ProviderName.cs",
     ];
 
+    private static readonly GeneratorCompileHarness.Uncompilable NewerLanguage = new(
+        "the generator's sources are built by the SDK's compiler, and the older Roslyn that reads them here refuses two "
+        + "things in them",
+        "CS0306 The type 'ReadOnlySpan<char>' may not be used as a type argument",
+        "CS1061 'WireIgnore' does not contain a definition for 'Add'");
+
     private static readonly Lazy<CSharpCompilation> Generator = new(Compiled);
 
     [Fact(DisplayName = "[APIL-219] AC4 no emitter but the builder names a gate, permission or audit member of a "
@@ -150,7 +156,8 @@ public sealed class HostMemberNamesTests
     {
         var probe = Probe(member);
 
-        var seen = Names(Generator.Value.AddSyntaxTrees(probe), probe).Select(n => $"{n.Name} {n.Use}");
+        var seen = Names(GeneratorCompileHarness.Compiles(
+            Generator.Value.AddSyntaxTrees(probe), NewerLanguage), probe).Select(n => $"{n.Name} {n.Use}");
 
         Assert.Equal(read, string.Join(" ", seen));
     }
@@ -177,7 +184,8 @@ public sealed class HostMemberNamesTests
     {
         var probe = Probe(member);
 
-        var seen = FromValues(Generator.Value.AddSyntaxTrees(probe), probe);
+        var seen = FromValues(
+            GeneratorCompileHarness.Compiles(Generator.Value.AddSyntaxTrees(probe), NewerLanguage), probe);
 
         Assert.Equal(names, string.Join(" ", seen));
     }
@@ -298,12 +306,12 @@ public sealed class HostMemberNamesTests
             .Where(file => !Built(file));
         var linked = Linked.Select(file =>
             LibraryTree.Path(["src", "Neemle.ApiLite.Runtime", .. file.Split('/')]));
-        return CSharpCompilation.Create(
+        return GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
             "GeneratorNames",
             own.Concat(linked).Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), Parsing, file)),
             GeneratorCompileHarness.PlatformReferences(
                 path => Path.GetFileName(path) == "Neemle.ApiLite.Generator.dll"),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)), NewerLanguage);
     }
 
     private static bool Built(string file) =>

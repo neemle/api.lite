@@ -209,10 +209,7 @@ public sealed class SeenMembersGeneratorTests
     public void The_manifest_step_is_incremental()
     {
         var compilation = Compile(Shapes + Controller);
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new ISourceGenerator[] { new SeenMembersGenerator().AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new SeenMembersGenerator(), BuildProperties.None);
 
         driver = driver.RunGenerators(compilation);
         Assert.All(Reasons(driver), r => Assert.Equal(IncrementalStepRunReason.New, r));
@@ -220,8 +217,8 @@ public sealed class SeenMembersGeneratorTests
         driver = driver.RunGenerators(compilation);
         Assert.All(Reasons(driver), r => Assert.Equal(IncrementalStepRunReason.Cached, r));
 
-        var edited = compilation.AddSyntaxTrees(
-            GeneratorCompileHarness.Parse("namespace Wire { public sealed class Unrelated { public int U; } }"));
+        var edited = GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
+            GeneratorCompileHarness.Parse("namespace Wire { public sealed class Unrelated { public int U; } }")));
         driver = driver.RunGenerators(edited);
         Assert.All(Reasons(driver), r => Assert.Equal(IncrementalStepRunReason.Unchanged, r));
         Assert.Single(driver.GetRunResult().Results.Single().GeneratedSources);

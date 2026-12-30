@@ -95,10 +95,11 @@ internal static class UseCaseInventory
             .Order(StringComparer.Ordinal)
             .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file))
             .ToArray();
-        var compilation = CSharpCompilation.Create(
-            "UseCaseInventory",
+        var compilation = GeneratorCompileHarness.Compiles(CSharpCompilation.Create(
+            Path.GetFileName(project),
             [.. trees, CSharpSyntaxTree.ParseText(ProjectUsings, options)],
-            GeneratorCompileHarness.PlatformReferencesWith([typeof(FactAttribute).Assembly.Location]));
+            GeneratorCompileHarness.PlatformReferencesWith([typeof(FactAttribute).Assembly.Location]),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         return [.. trees.SelectMany(tree => Written(tree, compilation.GetSemanticModel(tree)))];
     }
 

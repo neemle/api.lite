@@ -27,11 +27,7 @@ public sealed class ControllerReadIncrementalityTests
             """,
             GeneratorCompileHarness.ShippedReferences());
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new ApiGenerator().AsSourceGenerator() },
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None, true));
+        GeneratorDriver driver = PipelineFixture.Driver(new ApiGenerator(), BuildProperties.None);
 
         driver = driver.RunGenerators(compilation);
         Assert.Null(driver.GetRunResult().Results.Single().Exception);
@@ -41,9 +37,9 @@ public sealed class ControllerReadIncrementalityTests
         Assert.All(Reasons(driver),
             r => Assert.Equal(IncrementalStepRunReason.Cached, r));
 
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(
+        driver = driver.RunGenerators(GeneratorCompileHarness.Compiles(compilation.AddSyntaxTrees(
             GeneratorCompileHarness.Parse(
-                "namespace Other { public sealed class Unrelated { } }")));
+                "namespace Other { public sealed class Unrelated { } }"))));
 
         Assert.All(Reasons(driver), r => Assert.True(
             r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged,

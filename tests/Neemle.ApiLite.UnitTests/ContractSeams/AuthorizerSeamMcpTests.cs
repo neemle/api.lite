@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.McpSecurityFixtures;
 using static Neemle.ApiLite.Tests.McpSecurityHarness;
 using static Neemle.ApiLite.Tests.SeamAuthorizers;
@@ -31,8 +32,7 @@ public sealed class AuthorizerSeamMcpTests
             .AddSingleton<DeclaredAccess>()
             .AddSingleton<DeclaredAudit>()
             .BuildServiceProvider();
-        using var request = System.Text.Json.JsonDocument.Parse(
-            """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"seam.perm","arguments":{}}}""");
+        using var request = System.Text.Json.JsonDocument.Parse(McpCallBody.Of("seam.perm"));
         var wire = Seam.Value.Registration.Create(provider)
             .AnswerAsync("tools/call", request.RootElement.Clone(), "2", new McpCaller(Caller), provider,
                 new ApiLiteOptions())

@@ -7,10 +7,10 @@ namespace Neemle.ApiLite.Tests;
 public class ApiGeneratorRouteParamExprTests
 {
     private static string Bound(string name, string? type, bool required = true) =>
-        System.Text.RegularExpressions.Regex.Replace(
+        GeneratorCompileHarness.Unspaced(
             Cs.Document().Class("C").Method(Cs.Void, "M").Static().Async()
                 .Body(RouteBinding.Bind(name, type, required).ToArray()).End().End().Render()
-                .Split("{", 3)[2], @"\s+", "");
+                .Split("{", 3)[2]);
 
     private static string[] Steps(string name) =>
     [

@@ -63,6 +63,12 @@ public sealed class DemoFormTests
         Assert.DoesNotContain(AdmissionGuard, wrapper, StringComparison.Ordinal);
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable RemovedAttribute = new(
+        "the sources carry [McpTenancy], which the runtime no longer declares",
+        "CS0246 The type or namespace name 'McpTenancyAttribute' could not be found",
+        "CS0246 The type or namespace name 'McpTenancy' could not be found",
+        "CS0103 The name 'McpTenancyClass' does not exist");
+
     [Fact(DisplayName = "[APIL-199] with the five [McpTenancy] lines put back the demo generates the goldens: no "
         + "generator reads the attribute")]
     public void The_five_tenancy_lines_change_nothing()
@@ -72,7 +78,7 @@ public sealed class DemoFormTests
                 "    [McpTool(", TenancyLine + "    [McpTool(", StringComparison.Ordinal)))
             .ToArray();
 
-        var generated = DemoBuild.Generated(DemoBuild.Generate(sources));
+        var generated = DemoBuild.Generated(DemoBuild.Generate(sources, RemovedAttribute));
 
         Assert.Equal(McpToolsGolden, DemoBuild.Hash(generated["ApiLite.McpTools.g.cs"]));
         foreach (var row in Unchanged)
@@ -83,9 +89,7 @@ public sealed class DemoFormTests
     public void No_source_declares_an_access()
     {
         var named = new[] { "demo", Path.Combine("tests", "PackConsumer") }
-            .SelectMany(top => Directory.EnumerateFiles(
-                Path.Combine(LibraryTree.Root, top), "*.cs", SearchOption.AllDirectories))
-            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .SelectMany(top => LibraryTree.SourceFiles(Path.Combine(LibraryTree.Root, top)))
             .Where(f => new[] { "McpTenancy", "TenantFree", "McpAccess" }.Any(
                 word => File.ReadAllText(f).Contains(word, StringComparison.Ordinal)))
             .Select(f => Path.GetRelativePath(LibraryTree.Root, f))

@@ -135,6 +135,11 @@ public sealed class ValidationInterfaceTests
 
     private const string Named = "public interface INamed { [Required] string? Name { get; set; } }\n";
 
+    private static readonly GeneratorCompileHarness.Uncompilable Unimplemented = new(
+        "two rows name the interface on a type that does not implement it",
+        "CS0535 'Base' does not implement interface member 'INamed.Name'",
+        "CS8854 'Base' does not implement interface member 'INamed.Name.set'");
+
     [Theory(DisplayName = "[UC-025] an unread interface rule is reported where the layout first leaves it unread, and "
                           + "nowhere else")]
     [InlineData("public class Base : INamed { public string? Name { get; set; } } public class Heir : Base { }",
@@ -166,7 +171,7 @@ public sealed class ValidationInterfaceTests
     [InlineData("public class Base : INamed { } public class Heir : Base { }", "Base")]
     public void An_unread_interface_rule_is_reported_once_where_it_first_is(string declarations, string where)
     {
-        var outcome = Generate(Named + declarations);
+        var outcome = Generate(Named + declarations, Unimplemented);
 
         Assert.All(outcome.Diagnostics, d => Assert.Equal("APILITE032", d.Id));
         Assert.Equal(where.Split(','), outcome.Diagnostics.Select(d => At(outcome, d)).Order(StringComparer.Ordinal));
@@ -182,15 +187,13 @@ public sealed class ValidationInterfaceTests
         var references = GeneratorCompileHarness.PlatformReferences();
         var built = GeneratorCompileHarness.Compile(
             "InterfaceLibrary", "using Neemle.ApiLite.Validation;\nnamespace Lib;\n" + Named + library, references);
-        using var image = new MemoryStream();
-        Assert.True(built.Emit(image).Success);
         var closed = library.Contains("Root<T>", Ordinal) ? "Root<int>" : "Root";
         var compilation = GeneratorCompileHarness.Compile(
             "InterfaceHost",
             [GeneratorCompileHarness.Parse(
                 $"using Lib;\nnamespace Probe;\npublic class First : {closed} {{ }}\n"
                 + "public class Second : First { }\npublic class Other : First { }", path: "/proj/Host.cs")],
-            [.. references, MetadataReference.CreateFromImage(image.ToArray())]);
+            [.. references, GeneratorCompileHarness.ImageReference(built)]);
 
         var outcome = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
 

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.McpDocuments;
 
 namespace Neemle.ApiLite.Tests;
@@ -9,8 +10,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpDeclaredTextTests
 {
-    private const string Call =
-        """{"jsonrpc":"2.0","id":"é","method":"tools/call","params":{"name":"count.it","arguments":{}}}""";
+    private static readonly string Call = McpCallBody.WithId("\"é\"", "count.it");
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] the MCP endpoint reads its body in the declared charset on both eras")]
     [InlineData("iso-8859-1", false)]

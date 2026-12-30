@@ -65,8 +65,7 @@ internal static class PortedDeclaredFixtures
     {
         var run = RunAll(source, name);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var assembly = GeneratedFixture.Load(run);
         var registration = Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name);
         return new McpSecurityHarness.Built(
             assembly, registration, run.Text("ApiLite.McpTools.g.cs"), "", [.. run.Diagnostics]);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using static Neemle.ApiLite.McpRequestParams;
 
 namespace Neemle.ApiLite;
 
@@ -13,9 +14,4 @@ internal static class McpProgressToken
             : null;
 
     private static string? Bounded(string raw) => raw.Length <= MaxLength ? raw : null;
-
-    private static JsonElement? Member(JsonElement? parent, string name) =>
-        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child)
-            ? child
-            : null;
 }

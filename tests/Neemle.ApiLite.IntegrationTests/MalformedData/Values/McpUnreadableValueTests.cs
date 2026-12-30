@@ -88,12 +88,7 @@ public sealed class McpUnreadableValueTests
             [McpToolHost]
             public partial class FixtureHost : McpHost
             {
-                protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
-
-                protected override Task<string>? Dispatch(
-                    string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
-                    System.Text.Json.JsonElement arguments) =>
-                    GeneratedTool(name, services, caller, id, userId, arguments);
+        """ + McpHostSource.DerivedHost + """
             }
         }
         """;
@@ -107,7 +102,7 @@ public sealed class McpUnreadableValueTests
         return GeneratorCompileHarness.EmitAndLoad(run).GetType("Unread.FixtureHost")!;
     });
 
-    private static int Times => (int)Host.Value.Assembly.GetType("Unread.Ran")!.GetField("Times")!.GetValue(null)!;
+    private static int Times => Host.Value.Assembly.RunCount("Unread.Ran", "Times");
 
     private sealed record Answer(bool Refused, string Text, bool Ran, string? Kind);
 
