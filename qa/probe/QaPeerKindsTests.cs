@@ -71,8 +71,8 @@ public sealed class QaPeerKindsTests
             var model = compilation.GetSemanticModel(tree);
             var attribute = model.GetDeclaredSymbol(method.ParameterList.Parameters[0])!.GetAttributes().Single();
             var written = method.DescendantNodes().OfType<AttributeSyntax>().Single().ArgumentList!.Arguments;
-            var ctor = string.Join(",", attribute.ConstructorArguments.Select(Say));
-            var named = string.Join(",", attribute.NamedArguments.Select(x => x.Key + "=" + Say(x.Value)));
+            var ctor = string.Join(",", attribute.ConstructorArguments.Select(Shape));
+            var named = string.Join(",", attribute.NamedArguments.Select(x => x.Key + "=" + Shape(x.Value)));
             var syntax = string.Join(",", written.Select(x =>
                 (model.GetConstantValue(x.Expression).HasValue ? "const:" : "not-const:")
                 + model.GetTypeInfo(x.Expression).Type?.TypeKind));
@@ -80,8 +80,8 @@ public sealed class QaPeerKindsTests
         }
     }
 
-    private static string Say(TypedConstant value) => value.Kind == TypedConstantKind.Array
-        ? "Array(" + (value.IsNull ? "null" : string.Join(";", value.Values.Select(Say))) + ")"
+    private static string Shape(TypedConstant value) => value.Kind == TypedConstantKind.Array
+        ? "Array(" + (value.IsNull ? "null" : string.Join(";", value.Values.Select(Shape))) + ")"
         : value.Kind + ":" + (value.Value ?? "null")
             + (value.Value is ITypeSymbol type ? "(" + type.TypeKind + ")" : "");
 
