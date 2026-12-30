@@ -113,7 +113,46 @@ public sealed class QaTwinTests
         }
         """;
 
+    private static string Rest(string types) => Wrap(types + """
+
+        [ApiController] public sealed class Things
+        {
+            [Post("x")] public Task<Outcome<Row>> Put(Put put) => throw new NotImplementedException();
+        }
+        """);
+
     private static IEnumerable<Case> Cases()
+    {
+        const string Shades = "public enum Color { Red = PeerTexts.N, Green, Blue = 10 } ";
+        yield return new("rest-initializer",
+            Rest("public sealed class Put { public string Name { get; set; } = PeerTexts.A; }"), Texts);
+        yield return new("rest-ctor-assigns", Rest(
+            "public sealed class Put { public Put() { Name = PeerTexts.A; } public string Name { get; set; } }"), Texts);
+        yield return new("rest-enum-body", Rest(Shades + "public sealed record Put(Color C);"), Texts);
+        yield return new("rest-enum-string-style", Rest(Shades + "public sealed record Put(Color C);"), Texts,
+            "JsonLiteEnumStyle=String");
+        yield return new("rest-enum-converter", Rest(
+            "[JsonConverter(typeof(JsonStringEnumConverter<Color>))] " + Shades
+            + "public sealed record Put(Color C);"), Texts);
+        yield return new("rest-enum-response", Wrap(Shades + "public sealed record Resp(Color C); "
+            + "[ApiController] public sealed class Things { [Get(\"g\")] public Task<Outcome<Resp>> Read() "
+            + "=> throw new NotImplementedException(); }"), Texts, "JsonLiteEnumStyle=String");
+        foreach (var (id, declared) in new[] { ("refusal2-reached", "gone"), ("refusal2-unreached", "nothing") })
+            yield return new(id, Only(
+                Tool + ", PublishedRefusals = new[] { \"" + declared + "\" })", "Guid id",
+                "=> Task.FromResult(Outcome<Row>.NotFound(PeerTexts.Gone));"), Texts);
+        yield return new("paren2-converter", Rest(
+            "[JsonConverter((typeof(JsonStringEnumConverter)))] public enum Color { Red } "
+            + "public sealed record Put(Color C);"));
+        yield return new("paren2-cast-typeof", Only(
+            "McpTool(\"t.run\", Description = \"d\", Mask = \"m\", View = ((Type)(typeof(RowView))))", "Guid id",
+            Throws));
+        yield return new("peer-converter-unused-member", Put(
+                Money + "public sealed class Ledger { [JsonConverter(typeof(PeerConverter))] "
+                + "public Money? Total { get; set; } } public sealed record Put(string Tag);"), Converter);
+    }
+
+    private static IEnumerable<Case> First()
     {
         // The places DEV listed as read and not tested.
         yield return new("kinds", McpGoldenSource.Text.Replace(
@@ -135,7 +174,7 @@ public sealed class QaTwinTests
             "public sealed class Put { public Put() { Name = PeerTexts.A; } public string Name { get; set; } }"), Texts);
         foreach (var (id, declared) in new[] { ("refusal-reached", "gone"), ("refusal-unreached", "nothing") })
             yield return new(id, Only(
-                Tool + ", PublishedRefusals = new[] { \"" + declared + "\" }", "Guid id",
+                Tool + ", PublishedRefusals = new[] { \"" + declared + "\" })", "Guid id",
                 "=> Task.FromResult(Outcome<Row>.NotFound(PeerTexts.Gone));"), Texts);
         foreach (var (id, stated) in new[] { ("schemaconst-agrees", "a"), ("schemaconst-disagrees", "x") })
             yield return new(id, Put(
@@ -272,7 +311,7 @@ public sealed class QaTwinTests
             StringComparison.Ordinal) + "}\n");
     }
 
-    private sealed record Built(string Errors, string Compile, string Warnings, string Body);
+    private sealed record Built(string Errors, string Compile, string Warnings, string Body, string[] Why);
 
     [Fact]
     public void Say()
@@ -313,7 +352,10 @@ public sealed class QaTwinTests
 
     private static void Tell(string id, string side, Built built) =>
         Console.WriteLine($"QATWIN {id} {side}: errors=[{built.Errors}] compile=[{built.Compile}] "
-            + $"warn=[{built.Warnings}] chars={built.Body.Length}");
+            + $"warn=[{built.Warnings}] chars={built.Body.Length}" + string.Concat(built.Why.Select(x => "\nQATWIN " + id
+            + " " + side + " why| " + x)));
+
+    private static string Short(string text) => text.Length > 200 ? text.Substring(0, 200) : text;
 
     private static Built Build(Case item, bool peer)
     {
@@ -337,6 +379,7 @@ public sealed class QaTwinTests
         var driver = GeneratorCompileHarness.NewDriver(new BuildProperties(values), [.. generators])
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
         var errors = new List<string>();
+        var why = new List<string>();
         var warnings = new List<string>();
         var body = new StringBuilder();
         foreach (var run in driver.GetRunResult().Results)
@@ -346,17 +389,24 @@ public sealed class QaTwinTests
                 errors.Add("THROW:" + name + ":" + failure.GetType().Name);
             if (!run.Diagnostics.IsDefault)
                 foreach (var told in run.Diagnostics)
+                {
                     (told.Severity == DiagnosticSeverity.Error ? errors : warnings).Add(told.Id);
+                    if (told.Severity == DiagnosticSeverity.Error && why.Count < 3)
+                        why.Add(told.Id + " " + Short(told.GetMessage()));
+                }
             if (run.GeneratedSources.IsDefault || name is "Peer" or "SeenMembersGenerator") continue;
             foreach (var source in run.GeneratedSources.OrderBy(x => x.HintName, StringComparer.Ordinal))
                 body.Append("-- ").Append(source.HintName).Append('\n').Append(source.SourceText).Append('\n');
         }
 
-        var broken = output.GetDiagnostics().Where(x => x.Severity == DiagnosticSeverity.Error).Select(x => x.Id);
+        var failed = output.GetDiagnostics().Where(x => x.Severity == DiagnosticSeverity.Error).ToArray();
+        why.AddRange(failed.Take(2).Select(x => x.Id + " " + Short(x.GetMessage())));
+        var broken = failed.Select(x => x.Id);
         return new Built(
             string.Join(",", errors.Order(StringComparer.Ordinal)),
             string.Join(",", broken.Distinct().Order(StringComparer.Ordinal)),
             string.Join(",", warnings.Order(StringComparer.Ordinal)),
-            Regex.Replace(body.ToString().Replace("\r", "", StringComparison.Ordinal), "[0-9a-fA-F]{32,}", "G"));
+            Regex.Replace(body.ToString().Replace("\r", "", StringComparison.Ordinal), "[0-9a-fA-F]{32,}", "G"),
+            [.. why]);
     }
 }
