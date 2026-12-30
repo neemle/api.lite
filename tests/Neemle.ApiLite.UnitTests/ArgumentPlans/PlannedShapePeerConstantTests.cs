@@ -49,7 +49,11 @@ public sealed class PlannedShapePeerConstantTests
         + "its manifest nor APILITE031")]
     public void The_manifest_is_written_and_the_peer_member_reported()
     {
-        var compilation = GeneratorCompileHarness.Compile("PeerConstant", Source, McpGoldenReferences.All());
+        var compilation = GeneratorCompileHarness.Compile(
+            "PeerConstant", Source, McpGoldenReferences.All(),
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "PeerTexts is written by the peer generator the run adds",
+                "CS0103 The name 'PeerTexts' does not exist"));
 
         var outcome = GeneratorCompileHarness.Run(
             compilation, new SeenMembersGenerator(), new PeerTestDoubles.TextGenerator(Peer));

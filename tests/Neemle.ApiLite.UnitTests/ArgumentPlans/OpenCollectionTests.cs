@@ -9,6 +9,9 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class OpenCollectionTests
 {
+    private static readonly GeneratorCompileHarness.Uncompilable NoElementType = new(
+        "the collection is written without its element type", "CS7003 Unexpected use of an unbound generic name");
+
     private const string Source = """
         #nullable enable
         using System;
@@ -40,7 +43,7 @@ public sealed class OpenCollectionTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "OpenCollection", Source.Replace("/*types*/", types).Replace("/*parameters*/", parameters),
-            McpGoldenReferences.All());
+            McpGoldenReferences.All(), NoElementType);
 
         var outcome = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new SeenMembersGenerator());
 
