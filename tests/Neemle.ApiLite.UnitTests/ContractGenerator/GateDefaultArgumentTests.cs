@@ -107,6 +107,11 @@ public sealed class GateDefaultArgumentTests
             ],
             Dropped(gate));
 
+    private static readonly GeneratorCompileHarness.Uncompilable WrongArgument = new(
+        "the rows pass a gate argument of the wrong type",
+        "CS1503 Argument 1: cannot convert from 'string' to 'int'",
+        "CS1503 Argument 1: cannot convert from 'double' to 'string'");
+
     [Theory(DisplayName = "[APIL-199] an argument the compiler refuses does not stop the generator")]
     [InlineData("[Levelled(\"x\")]")]
     [InlineData("[Second(1.5)]")]
@@ -114,7 +119,7 @@ public sealed class GateDefaultArgumentTests
     {
         var source = Source(Attributes + Tool(gate), Extra);
         var compilation = GeneratorCompileHarness.Compile(
-            "Gates", [GeneratorCompileHarness.Parse(source)], References);
+            "Gates", [GeneratorCompileHarness.Parse(source)], References, doesNotCompile: WrongArgument);
 
         var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator(), new ApiGenerator());
 

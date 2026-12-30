@@ -26,8 +26,15 @@ public sealed class ParameterRolesQueryTests
         }
         """;
 
+    private static readonly GeneratorCompileHarness.Uncompilable StrayAttributes = new(
+        "two parameters carry an attribute that does not resolve and one that may not stand there",
+        "CS0246 The type or namespace name 'Missing' could not be found",
+        "CS0246 The type or namespace name 'MissingAttribute' could not be found",
+        "CS0592 Attribute 'Obsolete' is not valid");
+
     private static readonly Lazy<IMethodSymbol> Method = new(() =>
-        GeneratorCompileHarness.Compile("QueryTypes", Source, GeneratorCompileHarness.PlatformReferences())
+        GeneratorCompileHarness.Compile(
+                "QueryTypes", Source, GeneratorCompileHarness.PlatformReferences(), doesNotCompile: StrayAttributes)
             .GetTypeByMetadataName("Q.C")!.GetMembers("M").OfType<IMethodSymbol>().Single());
 
     private static IParameterSymbol Parameter(string name) => Method.Value.Parameters.Single(p => p.Name == name);

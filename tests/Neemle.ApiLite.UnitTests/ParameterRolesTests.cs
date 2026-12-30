@@ -43,7 +43,10 @@ public sealed class ParameterRolesTests
     private static (Compilation Compilation, INamedTypeSymbol Things) Compile()
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "ParameterRoles", Source, GeneratorCompileHarness.LoadedAssemblyReferences());
+            "ParameterRoles", Source, GeneratorCompileHarness.LoadedAssemblyReferences(),
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "parameter refused is a Clearable<string>, which the runtime's constraint refuses",
+                "CS0453 The type 'string' must be a non-nullable value type"));
         return (compilation, compilation.GetTypeByMetadataName("Probe.Things")!);
     }
 

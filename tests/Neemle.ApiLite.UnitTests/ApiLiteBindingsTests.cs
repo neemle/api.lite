@@ -166,7 +166,7 @@ public class ApiLiteBindingsTests
         string source, IIncrementalGenerator generator, string hint, Dictionary<string, string>? options = null)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "Bnd", source, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);
+            "Bnd", source, GeneratorCompileHarness.WebReferences(), uniqueName: false);
         var driver = CSharpGeneratorDriver.Create(
             new[] { generator.AsSourceGenerator() }, null, null, new Provider(new Options(options ?? new())));
         var ran = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);

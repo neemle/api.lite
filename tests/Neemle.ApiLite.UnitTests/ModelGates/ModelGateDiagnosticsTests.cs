@@ -101,7 +101,7 @@ public sealed class ModelGateDiagnosticsTests
     {
         var gates = Messages(Member(Hook + "[ProjectEdit][OrgAdmin][OrgMember]", "x"), "APILITE020");
         var children = Messages(Member(Hook + "[ProjectEdit][ProjectNamed(\"n\")]", "x"), "APILITE004");
-        var actions = string.Join("\n", new[] { "a", "b", "c" }.Select(r =>
+        var actions = string.Join("\n", new[] { "a", "b", "d" }.Select(r =>
             "[Authorize][OrgAdmin][Get(\"" + r + "\")] public Task " + r.ToUpperInvariant() + "() => null!;"));
 
         Assert.Single(gates);

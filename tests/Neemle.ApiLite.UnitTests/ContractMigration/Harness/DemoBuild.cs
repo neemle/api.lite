@@ -65,7 +65,8 @@ internal static class DemoBuild
     }
 
     // The generators over the given demo sources: a compile that is never loaded, for the rows that change a source.
-    internal static GeneratorCompileHarness.Outcome Generate(IEnumerable<(string Path, string Text)> sources)
+    internal static GeneratorCompileHarness.Outcome Generate(
+        IEnumerable<(string Path, string Text)> sources, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.JsonLite.Runtime.dll" }
@@ -73,7 +74,7 @@ internal static class DemoBuild
         var trees = sources.Select(s => GeneratorCompileHarness.Parse(s.Text, null, s.Path))
             .Append(GeneratorCompileHarness.Parse(ImplicitUsings, null, "ImplicitUsings.g.cs"));
         return GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(AssemblyName, trees, references),
+            GeneratorCompileHarness.Compile(AssemblyName, trees, references, doesNotCompile: doesNotCompile),
             new ApiGenerator(), new JsonCodecGenerator(), new McpToolGenerator(), new OpenApiGenerator(),
             new RegistrationGenerator(), new ValidationGenerator(), new SeenMembersGenerator());
     }

@@ -36,12 +36,13 @@ public sealed class ValidationOneOfTests
 
     private static readonly string[] Pair = ["A", "B"];
 
-    private static GeneratorCompileHarness.Outcome Generate(string declarations)
+    private static GeneratorCompileHarness.Outcome Generate(
+        string declarations, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationOneOf_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Usings + Vocabularies + declarations, path: SourcePath)],
-            GeneratorCompileHarness.PlatformReferences());
+            GeneratorCompileHarness.PlatformReferences(), doesNotCompile: doesNotCompile);
         return GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
     }
 
@@ -184,6 +185,10 @@ public sealed class ValidationOneOfTests
         Assert.Equal(["a", "", "c"], Held(Assert.Single(Sets(assembly))));
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable NotASet = new(
+        "one row writes a number where a value or a type stands",
+        "CS1503 Argument 1: cannot convert from 'int' to 'string'");
+
     [Theory(DisplayName = "[SEC][UC-025] a set with no value and a vocabulary ValuesFrom refuses is one Error, "
                           + "and no check is written")]
     [InlineData("OneOf", "a set that holds at least one value")]
@@ -206,7 +211,7 @@ public sealed class ValidationOneOfTests
                 [{{attribute}}] public string? V { get; set; }
                 [OneOf("a", "b", "c")] public string? W { get; set; }
             }
-            """);
+            """, NotASet);
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("APILITE042", diagnostic.Id);

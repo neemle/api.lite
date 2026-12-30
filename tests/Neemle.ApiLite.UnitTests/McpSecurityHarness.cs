@@ -405,14 +405,16 @@ internal static class McpSecurityHarness
         Diagnostic[] Diagnostics);
 
     // Runs the generators over a fixture. loaded: also emit and load it, and register its MCP host.
-    internal static Built Compile(string source, bool loaded = false)
+    internal static Built Compile(
+        string source, bool loaded = false, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                 .Select(f => Path.Combine(AppContext.BaseDirectory, f)));
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
-                "Sec" + Guid.NewGuid().ToString("N"), source, references, uniqueName: false),
+                "Sec" + Guid.NewGuid().ToString("N"), source, references, uniqueName: false,
+                doesNotCompile: doesNotCompile),
             new McpToolGenerator(), new RegistrationGenerator());
         var tools = run.Text("ApiLite.McpTools.g.cs");
         var registrationText = run.Text(RegistrationGenerator.McpHint);

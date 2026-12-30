@@ -64,6 +64,13 @@ public sealed class PeerAddedMemberManifestTests
         Assert.Single(Reports(Manual(shadeFirst, Attributes, body)));
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable Malformed = new(
+        "some rows write a manifest entry the compiler refuses",
+        "CS0616 'Missing' is not an attribute class",
+        "CS1503 Argument 2: cannot convert from 'int' to 'string?'",
+        "CS7036 There is no argument given that corresponds to the required parameter 'value' of "
+        + "'AssemblyMetadataAttribute.");
+
     [Theory(DisplayName = "a malformed manifest entry never throws: it is skipped, the entries around it still count")]
     [InlineData("""[assembly: AssemblyMetadata("Neemle.ApiLite.SeenMembers.v1:Wire.Body", null)]""", 1)]
     [InlineData("""[assembly: AssemblyMetadata(null, "Id")]""", 1)]
@@ -84,7 +91,7 @@ public sealed class PeerAddedMemberManifestTests
         // that repeat a key with another value make the manifest malformed (silent), rows that repeat it with the same
         // value change nothing, and a row that adds nothing but junk leaves the one report standing.
         var valid = Entry("Wire.Body", "Id") + Entry("#ignore", "");
-        var output = Manual(valid + stray + "\n", Attributes, Plain);
+        var output = Manual(Malformed, valid + stray + "\n", Attributes, Plain);
 
         Assert.Equal(reports, Reports(output).Length);
     }
@@ -116,6 +123,10 @@ public sealed class PeerAddedMemberManifestTests
         Assert.Empty(Reports(Manual(entries, fake, Plain)));
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable Hostile = new(
+        "a member carries an attribute that does not resolve",
+        "CS0616 'Missing' is not an attribute class");
+
     [Fact(DisplayName = "an array-valued Condition and an attribute that does not resolve crash nothing")]
     public void Hostile_attributes_on_a_member_do_not_crash_the_diff()
     {
@@ -134,7 +145,7 @@ public sealed class PeerAddedMemberManifestTests
             """;
         var manifest = Entry("Wire.Body", "Id")
             + Entry("#ignore", "Wire.FoldAttribute,Wire.MissingAttribute,,Not.A.Type, ");
-        var output = Manual(manifest, body);
+        var output = Manual(Hostile, manifest, body);
 
         var report = Assert.Single(Reports(output));
         Assert.Contains("Wire.Body has public properties Broken, Folded", report.GetMessage());

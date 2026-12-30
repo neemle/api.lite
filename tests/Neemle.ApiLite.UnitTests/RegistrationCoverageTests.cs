@@ -34,6 +34,7 @@ public sealed class RegistrationCoverageTests
                 [RequirePermission("p")] [AuditPermissionDenial("entity", "read")] [Get("six/{tenantId}")]
                 public Task Six(Guid tenantId) => Task.CompletedTask;
             }
+        }
         """;
 
     private static string Text(string source, string hint, string? name = null, params string[] properties)
@@ -160,7 +161,9 @@ public sealed class RegistrationCoverageTests
             GeneratorCompileHarness.PlatformReferences());
         var compilation = GeneratorCompileHarness.Compile(
             "Twice", "using Neemle.ApiLite;\n" + Tools + "\n[McpToolHost] public partial class Host : McpHost;",
-            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(twin)]);
+            [.. GeneratorCompileHarness.ShippedReferences(), GeneratorCompileHarness.ImageReference(twin)],
+            doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                "the tool marker is declared twice", "CS0433 The type 'McpToolAttribute' exists in both"));
         Assert.Null(compilation.GetTypeByMetadataName("Neemle.ApiLite.McpToolAttribute"));
 
         var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());

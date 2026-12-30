@@ -63,6 +63,12 @@ public sealed class DemoFormTests
         Assert.DoesNotContain(AdmissionGuard, wrapper, StringComparison.Ordinal);
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable RemovedAttribute = new(
+        "the sources carry [McpTenancy], which the runtime no longer declares",
+        "CS0246 The type or namespace name 'McpTenancyAttribute' could not be found",
+        "CS0246 The type or namespace name 'McpTenancy' could not be found",
+        "CS0103 The name 'McpTenancyClass' does not exist");
+
     [Fact(DisplayName = "[APIL-199] with the five [McpTenancy] lines put back the demo generates the goldens: no "
         + "generator reads the attribute")]
     public void The_five_tenancy_lines_change_nothing()
@@ -72,7 +78,7 @@ public sealed class DemoFormTests
                 "    [McpTool(", TenancyLine + "    [McpTool(", StringComparison.Ordinal)))
             .ToArray();
 
-        var generated = DemoBuild.Generated(DemoBuild.Generate(sources));
+        var generated = DemoBuild.Generated(DemoBuild.Generate(sources, RemovedAttribute));
 
         Assert.Equal(McpToolsGolden, DemoBuild.Hash(generated["ApiLite.McpTools.g.cs"]));
         foreach (var row in Unchanged)

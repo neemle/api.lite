@@ -52,8 +52,13 @@ public sealed class ValidationRuleModelTests
         public class Bare : Third { public override string Value { get; set; } = ""; }
         """;
 
+    private static readonly GeneratorCompileHarness.Uncompilable BrokenLength = new(
+        "property Broken writes a length the compiler cannot bind",
+        "CS1503 Argument 1: cannot convert from 'string' to 'int'");
+
     private static CSharpCompilation Compile() =>
-        GeneratorCompileHarness.Compile("ValidationRuleModel", Source, GeneratorCompileHarness.ShippedReferences());
+        GeneratorCompileHarness.Compile(
+            "ValidationRuleModel", Source, GeneratorCompileHarness.ShippedReferences(), doesNotCompile: BrokenLength);
 
     private static INamedTypeSymbol Type(Compilation compilation, string name) =>
         compilation.GetTypeByMetadataName("Probe." + name)!;
@@ -297,7 +302,8 @@ public sealed class ValidationRuleModelTests
     {
         var before = GeneratorCompileHarness.Parse(Source, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
-            "ValidationRuleIncremental", [before], GeneratorCompileHarness.ShippedReferences());
+            "ValidationRuleIncremental", [before], GeneratorCompileHarness.ShippedReferences(),
+            doesNotCompile: BrokenLength);
         var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source + "\npublic sealed class Idle { }\n", path: "Model.cs");
 
@@ -314,7 +320,8 @@ public sealed class ValidationRuleModelTests
     {
         var before = GeneratorCompileHarness.Parse(Source, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
-            "ValidationRuleIncrementalControl", [before], GeneratorCompileHarness.ShippedReferences());
+            "ValidationRuleIncrementalControl", [before], GeneratorCompileHarness.ShippedReferences(),
+            doesNotCompile: BrokenLength);
         var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source.Replace("MinLength(7)", "MinLength(8)"), path: "Model.cs");
 

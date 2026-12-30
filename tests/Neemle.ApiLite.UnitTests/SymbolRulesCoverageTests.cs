@@ -77,7 +77,11 @@ public sealed class SymbolRulesCoverageTests
         var cache = new SeenMembersCache();
         var resolved = Type("Resolved").GetAttributes().Single();
         var unresolved = GeneratorCompileHarness.Compile(
-                "Unresolved", "[Missing] public class U { }", GeneratorCompileHarness.PlatformReferences())
+                "Unresolved", "[Missing] public class U { }", GeneratorCompileHarness.PlatformReferences(),
+                doesNotCompile: new GeneratorCompileHarness.Uncompilable(
+                    "the class carries an attribute that does not resolve",
+                    "CS0246 The type or namespace name 'Missing' could not be found",
+                    "CS0246 The type or namespace name 'MissingAttribute' could not be found"))
             .GetTypeByMetadataName("U")!.GetAttributes().Single();
 
         Assert.Equal("System.ObsoleteAttribute", cache.NameOf(resolved));

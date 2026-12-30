@@ -25,6 +25,11 @@ public sealed class PortedAccessClassificationTests
     internal static ModelMcpRun.Built Compile(string attributes, string parameters, string before = "") =>
         ModelMcpRun.Compile(ModelMcpHosts.Source(before + Tool(attributes, parameters)));
 
+    private static readonly GeneratorCompileHarness.Uncompilable NoAccessClass = new(
+        "two rows write [McpAccess] without a class it can bind",
+        "CS7036 There is no argument given that corresponds to the required parameter 'access' of 'McpAccessAttribute.",
+        "CS1503 Argument 1: cannot convert from '<null>' to 'Neemle.ApiLite.McpAccessClass'");
+
     [Theory(DisplayName = "[APIL-198] a refused declaration is reported once, by id, as an error naming the tool, "
         + "with the reason of the declared form, and the tool is not emitted")]
     [InlineData("APILITE023",
@@ -68,7 +73,7 @@ public sealed class PortedAccessClassificationTests
     public void A_refused_declaration_is_reported_once_names_the_tool_and_emits_nothing(
         string id, string attributes, string parameters, string reason)
     {
-        var built = Compile(attributes, parameters);
+        var built = ModelMcpRun.Compile(ModelMcpHosts.Source(Tool(attributes, parameters)), NoAccessClass);
 
         var reported = Assert.Single(built.Diagnostics, d => d.Id == id);
         Assert.Equal(DiagnosticSeverity.Error, reported.Severity);

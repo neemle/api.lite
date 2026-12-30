@@ -18,22 +18,27 @@ public sealed class McpToolTolerantArmTests
         public static string Echo(
         """;
 
-    private static (string Text, Diagnostic[] Diagnostics) Tolerant(string source)
+    private static (string Text, Diagnostic[] Diagnostics) Tolerant(
+        string source, GeneratorCompileHarness.Uncompilable? doesNotCompile = null)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "McpTolerant", source, GeneratorCompileHarness.FrameworkReferences());
+            "McpTolerant", source, GeneratorCompileHarness.FrameworkReferences(), doesNotCompile: doesNotCompile);
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         return (GeneratorCompileHarness.Flat(run.Text("ApiLite.McpTools.g.cs")),
             [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))]);
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable ReturnsNoOutcome = new(
+        "the method returns a nameof, a call with no method behind it",
+        "CS0029 Cannot implicitly convert type 'string' to 'Neemle.ApiLite.Outcome<MatrixFixture.Thing>'");
+
     [Fact(DisplayName = "a returned expression that is a call with no method behind it stands the refusal check down")]
     public void A_returned_call_with_no_method_is_not_followed()
     {
         var (_, diagnostics) = Tolerant(NoModel(Source(
             Named(("PublishedRefusals", "new[] { \"anything\" }")), body: "{ return nameof(id); }",
-            asynchronous: "async ")));
+            asynchronous: "async ")), ReturnsNoOutcome);
 
         Assert.Empty(diagnostics);
     }

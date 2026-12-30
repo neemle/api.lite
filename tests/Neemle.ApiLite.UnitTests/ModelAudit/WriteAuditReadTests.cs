@@ -232,7 +232,9 @@ public sealed class WriteAuditReadTests
     public void A_second_declaration_is_refused_by_the_compiler()
     {
         var compilation = DeclarationFixture.Compile(
-            Declare("WriteSink", "Good") + Declare("WriteSink", "Inherited"), DeclarationFixture.Host + "\n" + Types);
+            Declare("WriteSink", "Good") + Declare("WriteSink", "Inherited"), DeclarationFixture.Host + "\n" + Types,
+            new GeneratorCompileHarness.Uncompilable(
+                "the row declares the attribute twice", "CS0579 Duplicate 'ApiLiteWriteAudit' attribute"));
 
         var error = Assert.Single(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("CS0579", error.Id);

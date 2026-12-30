@@ -77,12 +77,16 @@ public sealed class EventDeclarationStartTests
         Assert.Empty(Registered(services).Types);
     }
 
+    private static readonly GeneratorCompileHarness.Uncompilable NotAClass = new(
+        "the rows put [McpEvent] where only a class may carry it",
+        "CS0592 Attribute 'McpEvent' is not valid on this declaration type");
+
     [Theory(DisplayName = "[UC-045] [APIL-114 AC6] a method, a struct or an interface takes no [McpEvent]")]
     [InlineData("public class C { [McpEvent(\"a\")] public void M() { } }")]
     [InlineData("[McpEvent(\"a\")] public record struct S(int N);")]
     [InlineData("[McpEvent(\"a\")] public interface I { }")]
     public void Only_a_class_declares_an_event_type(string declarations) =>
-        Assert.Contains(Run(declarations).Output.GetDiagnostics(), d => d.Id == "CS0592");
+        Assert.Contains(Run(declarations, NotAClass).Output.GetDiagnostics(), d => d.Id == "CS0592");
 
     [Fact(DisplayName = "[UC-045] [APIL-114 AC1] an omitted delivery is the host's set and a stated one is kept")]
     public void The_delivery()

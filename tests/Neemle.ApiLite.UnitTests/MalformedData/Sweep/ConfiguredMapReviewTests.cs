@@ -139,7 +139,7 @@ public sealed class ConfiguredMapReviewTests
 
     private static string Endpoints(string mode) =>
         GeneratorCompileHarness.Flat(GeneratorCompileHarness.Run(
-                GeneratorCompileHarness.Compile("Marked", Source, GeneratorCompileHarness.ShippedReferences()),
+                GeneratorCompileHarness.Compile("Marked", Source, GeneratorCompileHarness.WebReferences()),
                 new BuildProperties(new Dictionary<string, string> { ["build_property.ApiLiteJson"] = mode }),
                 new ApiGenerator())
             .Text("ApiLite.Endpoints.g.cs"));

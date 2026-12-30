@@ -42,7 +42,7 @@ internal static class ValidationNestedFixture
     internal static Built Build(string declarations)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "Nested_" + Guid.NewGuid().ToString("N"), Usings + declarations,
+            "Nested_" + Guid.NewGuid().ToString("N"), "#pragma warning disable SYSLIB5003\n" + Usings + declarations,
             GeneratorCompileHarness.PlatformReferences());
         return new Built(compilation, GeneratorCompileHarness.Run(compilation, new ValidationGenerator()));
     }
