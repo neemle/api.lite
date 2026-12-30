@@ -24,9 +24,14 @@ public sealed partial class McpToolGenerator
     }
 
     private IEnumerable<ArgumentPlan.Entry> Planned(IParameterSymbol p, string? token, Compilation c) =>
-        Whole(p, token) is { } one ? [one] : Body(p, (INamedTypeSymbol)p.Type, c);
+        Whole(p, token) is { } one ? [Documented(one, p)] : Body(p, (INamedTypeSymbol)p.Type, c);
 
-    // The one entry a parameter is, or null for a body, whose members are taken one by one.
+    // [ApiParam] is read for the plan alone: its constants may come from another generator, and a reader of shapes
+    // (BodyGraph) has to name them without that generator's output.
+    private static ArgumentPlan.Entry Documented(ArgumentPlan.Entry one, IParameterSymbol p) =>
+        one.Sent ? one with { Doc = ApiParams.Read(p) } : one;
+
+    // The one entry a parameter is, without its [ApiParam], or null for a body, whose members are taken one by one.
     private ArgumentPlan.Entry? Whole(IParameterSymbol p, string? token)
     {
         if (ParameterRoles.Doubled(p)) return Refused(p, BothCallers(p));
@@ -69,7 +74,6 @@ public sealed partial class McpToolGenerator
         {
             Required = ReadRequires(p.Type),
             Nullable = ValidTargets.IsAnnotated(p.Type),
-            Doc = ApiParams.Read(p),
         };
 
     // The members of a body shape, in its constructor's order; the first one that cannot be taken is the last.
