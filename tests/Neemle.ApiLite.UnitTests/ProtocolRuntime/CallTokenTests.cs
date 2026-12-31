@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Http;
+using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
+[Trait("Layer", "Unit")]
 public sealed class CallTokenTests
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);

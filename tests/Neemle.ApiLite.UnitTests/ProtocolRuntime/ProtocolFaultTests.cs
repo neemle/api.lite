@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
+[Trait("Layer", "Unit")]
 public sealed class ProtocolFaultTests : IDisposable
 {
     private const string Secret = "connection string of the application";

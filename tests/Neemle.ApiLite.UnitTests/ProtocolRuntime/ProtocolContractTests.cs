@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Primitives;
+using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
+[Trait("Layer", "Unit")]
 public sealed class ProtocolContractTests
 {
     private static readonly Type[] TextsAndBytes =
