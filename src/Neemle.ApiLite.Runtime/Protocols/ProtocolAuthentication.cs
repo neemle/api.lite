@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Primitives;
 
 namespace Neemle.ApiLite;
 
@@ -9,6 +10,8 @@ namespace Neemle.ApiLite;
 //
 // A refusal is returned as the CallResult the protocol writes in its own frame, with REST's text; the challenge header
 // is already on the response, set as REST's 401 writer sets it. A protocol that gets a refusal calls no operation.
+// As on REST, a provider that reads the request body leaves it where the next reader needs it: a protocol that reads
+// the body after CheckAsync buffers it before the call and reads it from its start.
 //
 // gRPC names the operation in the path and calls RequireAsync or StoreAsync before it reads the body. SOAP may have to
 // check before it knows the operation: CheckAsync, then RequireAsync or StoreAsync once it knows it. A provider is
@@ -24,15 +27,27 @@ internal sealed class ProtocolAuthentication(AuthSurface surface, ApiLiteAuthOpt
     internal async Task<CallResult?> CheckAsync(HttpContext ctx, IReadOnlyList<string?> lists)
     {
         ProviderWalk.KeepAnswers(ctx);
-        ChainOutcome? first = null;
+        // A provider may write the challenge header itself. Each list is walked from the header as it was, so that a
+        // refusal carries what the first list's walk left and an accepted check leaves nothing.
+        var headers = ctx.Response.Headers;
+        var found = headers.WWWAuthenticate;
+        (ChainOutcome Outcome, StringValues Header)? first = null;
         foreach (var list in lists.Distinct(StringComparer.Ordinal))
         {
-            if (await step.RefusalAsync(ctx, list) is not { } refusal) return null;
-            first ??= refusal;
+            headers.WWWAuthenticate = found;
+            var refusal = await step.RefusalAsync(ctx, list);
+            if (refusal is null)
+            {
+                headers.WWWAuthenticate = found;
+                return null;
+            }
+
+            first ??= (refusal, headers.WWWAuthenticate);
         }
 
-        // A refusal only, never a principal: the request ends here, and it is stored as REST stores one.
-        ChainStash.Write(ctx, first ?? ChainOutcome.Failed);
+        // A refusal only, never a principal: the request ends here.
+        headers.WWWAuthenticate = first?.Header ?? found;
+        step.Refuse(ctx, first?.Outcome ?? ChainOutcome.Failed);
         return Refusal(ctx);
     }
 
