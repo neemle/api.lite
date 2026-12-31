@@ -1405,6 +1405,25 @@ def windows_delta():
     compare("win-bom", "BOM, UTF-16 and Cyrillic: M against P", runs["M"], runs["P"])
 
 
+def ansi():
+    # A legacy source file in the Windows-1251 code page, no byte order mark: comments and a description in Cyrillic.
+    text = "// коментар у старій кодировці\n" + CYRILLIC
+    text = text.replace("Назва", "Name").replace("«лапки»", "лапки").replace("—", "-")
+
+    def make(name, version=HEAD):
+        folder = host(name, {"Host.cs": "x", "Supplied.cs": constant(3)}, version=version)
+        with open(os.path.join(folder, "Host.cs"), "wb") as handle:
+            handle.write(text.encode("cp1251"))
+        return folder
+
+    base, head = make("ansi-base", BASE), make("ansi-head")
+    runs = {"base M": build(base, "M"), "base P": build(base, "P"), "head O": build(head, "O"),
+            "head P": build(head, "P")}
+    for label, run in runs.items():
+        describe("ansi", label, run)
+    compare("ansi", "Windows-1251 source: base P against head P", runs["base P"], runs["head P"])
+
+
 GROUPS = {
     "peers": [sites, encoding, optimization, version, cancelled, console, once, never, broken, dependencies, dependencies_listed],
     "real": [mvvm, vogen, strongly, mapperly, mediator, refit, enums, memorypack, autoconstructor, options, linq],
@@ -1417,6 +1436,7 @@ GROUPS = {
     "delta": [sites, encoding, broken, never, bom, identity, stj_aot, no_bincore, mvvm, mapperly, mediator,
               refit, enums, memorypack, autoconstructor, options, linq],
     "windelta": [windows_delta],
+    "ansi": [ansi],
     "final": [sites, encoding, optimization, attribute_only, console_shared, signing, never, broken, identity, stj_aot],
 }
 
