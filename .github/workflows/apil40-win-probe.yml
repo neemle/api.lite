@@ -1,0 +1,78 @@
+# Throwaway (APIL-40): proofs for QA's Windows and Visual Studio findings. Never merged.
+name: apil40-win-probe
+
+on:
+  push:
+    branches:
+      - apil40-win-probe
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image
+        run: docker build --quiet -t apil40-probe docker/test
+      - name: Pack
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" apil40-probe bash -c
+          'bash docker/test/stage.sh prepare integration
+          && dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: feed
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  windows:
+    name: windows
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: feed
+          path: feed
+      - name: Pre-compile on Windows
+        env:
+          FEED: feed
+          PYTHONIOENCODING: utf-8
+        run: python -I .github/apil40_win_check.py
+
+  linux:
+    name: new tests and package checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image
+        run: docker build --quiet -t apil40-probe docker/test
+      - name: New unit tests
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" apil40-probe
+          dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+          --filter "FullyQualifiedName~PeerEncodingTests|FullyQualifiedName~PreCompileCommandLineTests"
+          --logger "console;verbosity=detailed"
+      - name: Package checks
+        if: always()
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" apil40-probe bash -c
+          'bash docker/test/stage.sh prepare integration
+          && dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+          && dotnet run --project scripts/PackCheck -- package artifacts'
