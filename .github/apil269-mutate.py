@@ -5,8 +5,7 @@ SHAPE = "src/Neemle.ApiLite.Generator/RequestShape.cs"
 
 MUTANTS = {
     "nullable-object-body-flattened": [
-        (SHAPE, "{ Form: WireShape.Form.Object, Nullable: false, ThreeState: WireShape.ThreeState.None })",
-         "{ Form: WireShape.Form.Object, ThreeState: WireShape.ThreeState.None })"),
+        (SHAPE, "&& !body.Nullable && body.ThreeState", "&& body.ThreeState"),
     ],
     "clash-not-reported": [
         (SHAPE, ".Where(named => named.Count() > 1)", ".Where(named => named.Count() > int.MaxValue)"),
