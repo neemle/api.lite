@@ -1,5 +1,7 @@
+using System.IO.Pipelines;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
 
@@ -186,6 +188,47 @@ public sealed class ProtocolCheckTests
 
         Assert.Equal(HeaderWriter.Written, rest.Response.Headers.WWWAuthenticate.ToString());
         Assert.Equal(HeaderWriter.Written, context.Response.Headers.WWWAuthenticate.ToString());
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-272 AC2] a service with no list to walk is refused and no provider is asked")]
+    public async Task No_list_accepts_no_one()
+    {
+        var a = new HeaderProvider("a");
+        var (host, check) = Grpc(a);
+        var context = host.Context(Present("a"));
+
+        Assert.NotNull(await check.CheckAsync(context, []));
+
+        Assert.Equal(ChainVerdict.Failed, ChainStash.Read(context)!.Verdict);
+        Assert.Equal(0, a.Calls);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-272 AC2] a refusal stands for the rest of the request, and a host's own "
+        + "authenticator is not asked after it")]
+    public async Task A_refusal_stands()
+    {
+        var authenticator = new CountingAuthenticator("user-7");
+        var rejecting = new FakeAuthenticationProvider("a", FakeAuthStep.Failed());
+        var host = ProtocolAuthHost.Start(o => o.Auth.Use(rejecting), authenticator);
+        var check = host.On(AuthSurface.Grpc);
+        var context = host.Context();
+
+        Assert.NotNull(await check.CheckAsync(context, ["a"]));
+        Assert.NotNull(await check.CheckAsync(context, ["a"]));
+        Assert.NotNull(await check.RequireAsync(context, "a"));
+
+        Assert.Null(context.RequestServices.GetRequiredService<IAuthenticator>().Authenticate(context));
+        Assert.Equal((1, 0), (rejecting.Calls, authenticator.Count));
+    }
+
+    [Fact(DisplayName = "[APIL-272] a body that cannot be rewound is left as it is")]
+    public async Task A_body_that_cannot_seek_is_left()
+    {
+        var (host, check) = Grpc(new HeaderProvider("a"));
+        var context = host.Context(Present("a"));
+        context.Request.Body = new Pipe().Reader.AsStream();
+
+        Assert.Null(await check.RequireAsync(context, "a"));
     }
 
     private static Action<HttpContext> Present(string? credential) => context =>
