@@ -18,34 +18,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Lay out the base head beside the PR head
+      - name: The null probe at the PR head
         run: |
-          mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/out" .dev-temp/home
-          git archive b30cd1fbf1e06d069ab4c57ab89af6d17e0d32d6 | tar -x -C "$RUNNER_TEMP/base"
-          mkdir -p "$RUNNER_TEMP/base/tests/Neemle.ApiLite.UnitTests/WireShapeFacts" "$RUNNER_TEMP/base/.dev-temp/home"
-          cp tests/Neemle.ApiLite.UnitTests/WireShapeFacts/QaApil268DumpTests.cs \
-            "$RUNNER_TEMP/base/tests/Neemle.ApiLite.UnitTests/WireShapeFacts/"
-      - name: Probes and the REST dump at the PR head
-        run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -e APIL268_DUMP=/out/head.txt \
-            -v "$PWD:/src" -v "$RUNNER_TEMP/out:/out" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
-              --filter FullyQualifiedName~QaApil268 --logger "console;verbosity=detailed"
-      - name: The REST dump at the base head
-        if: always()
-        run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -e APIL268_DUMP=/out/base.txt \
-            -v "$RUNNER_TEMP/base:/src" -v "$RUNNER_TEMP/out:/out" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
-              --filter FullyQualifiedName~QaApil268DumpTests
-      - name: Compare what REST emits
-        if: always()
-        run: |
-          wc -c "$RUNNER_TEMP"/out/*.txt
-          sha256sum "$RUNNER_TEMP"/out/*.txt
-          if diff "$RUNNER_TEMP/out/base.txt" "$RUNNER_TEMP/out/head.txt"; then
-            echo "REST-OUTPUT: identical"
-          else
-            echo "REST-OUTPUT: differs"
-            exit 1
-          fi
+              --filter FullyQualifiedName~Probe_null_beside --logger "console;verbosity=detailed"

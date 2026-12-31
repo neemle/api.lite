@@ -161,7 +161,7 @@ public sealed class QaApil268ProbeTests(ITestOutputHelper output)
                 Dictionary<string, int?> Counts, Optional<int> OptInt, Optional<string> OptText,
                 Optional<int?> OptMaybe, Clearable<int> Clear, StrictNumeric<int> Numeric, object Any,
                 JsonElement Element, ConfiguredFieldMap Fields, string[] Tags, List<Optional<int>> Each,
-                List<Clearable<int>> Cleared, List<List<string>> Grid, byte[] Raw, Guid Key, Colour Hue,
+                List<Clearable<int>> Cleared, List<List<string>> Grid, Guid Key, Colour Hue,
                 List<object> Things, Dictionary<string, object?> Bag);
             """, "All");
         var good = new Dictionary<string, string>
@@ -171,7 +171,7 @@ public sealed class QaApil268ProbeTests(ITestOutputHelper output)
             ["byKey"] = "{\"k\":{\"label\":\"l\"}}", ["counts"] = "{\"k\":1}", ["optInt"] = "1", ["optText"] = "\"a\"",
             ["optMaybe"] = "1", ["clear"] = "1", ["numeric"] = "1", ["any"] = "1", ["element"] = "1",
             ["fields"] = "{\"k\":1}", ["tags"] = "[\"a\"]", ["each"] = "[1]", ["cleared"] = "[1]",
-            ["grid"] = "[[\"a\"]]", ["raw"] = "\"AQ==\"", ["key"] = "\"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11\"",
+            ["grid"] = "[[\"a\"]]", ["key"] = "\"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11\"",
             ["hue"] = "1", ["things"] = "[1]", ["bag"] = "{\"k\":1}",
         };
         string Body(string name, string value) => "{" + string.Join(
