@@ -16,6 +16,10 @@ internal sealed record ApiLiteBindings
     // the key (it never stands itself down), however its options file came by it.
     internal const string StandDownKey = "ApiLitePreCompile";
 
+    // Set by the pre-compile runner for its own run, never by a build property: its endpoint file is source to the
+    // compiler, so the request delegate generator reads it there.
+    internal const string TypedHandlersKey = "ApiLiteRunnerTypedHandlers";
+
     internal static readonly ApiLiteBindings Default = new();
 
     public string ApiHelpers { get; init; } = "Neemle.ApiLite.ApiHelpers";
@@ -41,6 +45,11 @@ internal sealed record ApiLiteBindings
     public string ValidationErrors { get; init; } = "first";
     public bool PreCompile { get; init; }
 
+    // Under ApiLiteJson=stj in the runner's run: each endpoint handler is written as a RequestDelegate. The request
+    // delegate generator cannot see the members the System.Text.Json generator adds to the context a handler names, so
+    // it would take the lambda for a Delegate and intercept a call that binds as a RequestDelegate (CS9144).
+    public bool TypedHandlers { get; init; }
+
     // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
     // JsonLiteIgnoreAttributes, then WireIgnore); under the temporary stj path, whose codec is System.Text.Json's and
     // reads no configured name, the three defaults, read declaration by declaration (WireIgnore.PerDeclaration).
@@ -58,45 +67,49 @@ internal sealed record ApiLiteBindings
 
     internal static ApiLiteBindings From(AnalyzerConfigOptions options)
     {
-        string Read(string key, string fallback)
-        {
-            if (!options.TryGetValue(OptionPrefix + key, out var raw)) return fallback;
-            var value = raw.Trim();
-            return value.Length == 0 ? fallback : value;
-        }
-
-        string Optional(string key, string fallback)
-        {
-            var value = Read(key, fallback);
-            return value == Off ? "" : value;
-        }
-
         var preCompile = options.TryGetValue("build_property." + StandDownKey, out var flag)
             && flag.Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
-
-        var json = Read(nameof(Json), Default.Json);
-
-        return new ApiLiteBindings
+        var json = Read(options, nameof(Json), Default.Json);
+        return Names(options) with
         {
             PreCompile = preCompile,
-            ApiHelpers = Read(nameof(ApiHelpers), Default.ApiHelpers),
-            AdmissionStage = Read(nameof(AdmissionStage), Default.AdmissionStage),
-            Outcome = Read(nameof(Outcome), Default.Outcome),
-            McpWire = Read(nameof(McpWire), Default.McpWire),
-            McpArgs = Read(nameof(McpArgs), Default.McpArgs),
-            McpArgumentValidation = Read(nameof(McpArgumentValidation), Default.McpArgumentValidation),
-            Clearable = Read(nameof(Clearable), Default.Clearable),
-            StrictNumeric = Read(nameof(StrictNumeric), Default.StrictNumeric),
-            ResolvableKinds = Read(nameof(ResolvableKinds), Default.ResolvableKinds),
-            McpToolSpec = Read(nameof(McpToolSpec), Default.McpToolSpec),
-            McpToolArgumentSpec = Read(nameof(McpToolArgumentSpec), Default.McpToolArgumentSpec),
-            OutcomeErrorKind = Read(nameof(OutcomeErrorKind), Default.OutcomeErrorKind),
-            ActorEnter = Optional(nameof(ActorEnter), Default.ActorEnter),
-            UniqueViolationCatch = Optional(nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
+            TypedHandlers = json == JsonStj && options.TryGetValue("build_property." + TypedHandlersKey, out _),
             Json = json,
-            PublishValidation = Read(nameof(PublishValidation), Default.PublishValidation),
-            ValidationErrors = Read(nameof(ValidationErrors), Default.ValidationErrors),
+            PublishValidation = Read(options, nameof(PublishValidation), Default.PublishValidation),
+            ValidationErrors = Read(options, nameof(ValidationErrors), Default.ValidationErrors),
             IgnoreNames = IgnoreOf(json, options),
         };
+    }
+
+    // The names the generated code is bound to.
+    private static ApiLiteBindings Names(AnalyzerConfigOptions options) => new()
+    {
+        ApiHelpers = Read(options, nameof(ApiHelpers), Default.ApiHelpers),
+        AdmissionStage = Read(options, nameof(AdmissionStage), Default.AdmissionStage),
+        Outcome = Read(options, nameof(Outcome), Default.Outcome),
+        McpWire = Read(options, nameof(McpWire), Default.McpWire),
+        McpArgs = Read(options, nameof(McpArgs), Default.McpArgs),
+        McpArgumentValidation = Read(options, nameof(McpArgumentValidation), Default.McpArgumentValidation),
+        Clearable = Read(options, nameof(Clearable), Default.Clearable),
+        StrictNumeric = Read(options, nameof(StrictNumeric), Default.StrictNumeric),
+        ResolvableKinds = Read(options, nameof(ResolvableKinds), Default.ResolvableKinds),
+        McpToolSpec = Read(options, nameof(McpToolSpec), Default.McpToolSpec),
+        McpToolArgumentSpec = Read(options, nameof(McpToolArgumentSpec), Default.McpToolArgumentSpec),
+        OutcomeErrorKind = Read(options, nameof(OutcomeErrorKind), Default.OutcomeErrorKind),
+        ActorEnter = Optional(options, nameof(ActorEnter), Default.ActorEnter),
+        UniqueViolationCatch = Optional(options, nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
+    };
+
+    private static string Read(AnalyzerConfigOptions options, string key, string fallback)
+    {
+        if (!options.TryGetValue(OptionPrefix + key, out var raw)) return fallback;
+        var value = raw.Trim();
+        return value.Length == 0 ? fallback : value;
+    }
+
+    private static string Optional(AnalyzerConfigOptions options, string key, string fallback)
+    {
+        var value = Read(options, key, fallback);
+        return value == Off ? "" : value;
     }
 }

@@ -435,6 +435,12 @@ project fails the build as well. `<ApiLiteAllowGeneratorFailure>true</ApiLiteAll
 warning. Fix the failing generator, or remove it, rather than setting it. The pre-compile runner needs no property: it
 fails on a failing generator (`PRECOMPILE001`).
 
+The runner also runs the project's other generators ([pre-compile mode](precompile.md#other-generators)) and reports
+three warnings of its own about them: `PRECOMPILE010` (a generator of an analyzer assembly cannot be loaded, or needs a
+newer compiler), `PRECOMPILE011` (a generator threw) and `PRECOMPILE012` (the other generators' output and ApiLite's do
+not settle). The build goes on. Where warnings are errors they fail it; fix the generator, or set
+`ApiLitePreCompileReadPeers=false`.
+
 ## APILITE019: permissions that need no model
 
 In a host that declares at least one model, a permission named in `[RequirePermission]` is asked about a model: its

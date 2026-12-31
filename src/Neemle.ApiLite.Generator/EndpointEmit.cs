@@ -58,9 +58,12 @@ internal static class EndpointEmit
         s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
         var handler = Cs.AsyncLambda(Cs.Body(s.ToArray()), Cs.LambdaParameter("ctx", Cs.Type("HttpContext")));
-        var mapped = Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), handler);
+        var mapped = Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), Handler(b, handler));
         return Cs.Statement(a.Schemes is { } schemes ? Restricted(mapped, schemes) : mapped);
     }
+
+    private static CsExpression Handler(ApiLiteBindings b, CsExpression lambda) =>
+        b.TypedHandlers ? New(Global("Microsoft.AspNetCore.Http.RequestDelegate"), lambda) : lambda;
 
     // The action's restriction is endpoint metadata: the provider step reads it before it picks a principal.
     private static CsExpression Restricted(CsExpression mapped, string schemes) =>

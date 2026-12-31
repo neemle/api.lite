@@ -53,6 +53,7 @@ internal static class Matrix
         PeerConsumers.Materialized(ctx);
         PeerConsumers.UncheckedPragma(ctx);
         ValidationConsumers.Validation(ctx);
+        PeerReadArms.Run(ctx);
 
         StandDownConsumers.RuntimeOnlyWithPreCompile(ctx, e);
         StandDownConsumers.RunnerProbes(ctx);

@@ -777,9 +777,11 @@ sources they build are in `tests/PackConsumer`.
   `CONSUMER_I_EDITORCONFIG` (a `#pragma` or an `.editorconfig` severity of `none` does not leave the build clean). A
   peer that cannot be built or restored fails the run with `CONSUMER_I_PEER`: it is never skipped, and the arms of
   consumer J, which need the same peer, then do not run.
-- **Consumer J, the same peer under the other build modes.** With `ApiLitePreCompile=true`: `CONSUMER_J_COUNT` (not
-  exactly one APILITE031 per type at its source declaration, or another diagnostic), `CONSUMER_J_EQUAL` (the runner's
-  files and the default-mode files differ in name or text, or the compiler wrote a file) and `CONSUMER_J_RUNNER` (the
+- **Consumer J, the same peer under the other build modes.** With `ApiLitePreCompile=true` and
+  `ApiLitePreCompileReadPeers=false`: `CONSUMER_J_COUNT` (not exactly one APILITE031 per type at its source
+  declaration, or another diagnostic) and `CONSUMER_J_EQUAL` (the runner's files and the default-mode files differ in
+  name or text, or the compiler wrote a file). Reading peers: `CONSUMER_J_READ` (an ApiLite diagnostic, a file the
+  compiler wrote, or runner files that differ from those of the source twin). And `CONSUMER_J_RUNNER` (the
   runner prints other diagnostics than it does with no peer; the oracle is a json.lite build property the runner
   refuses, so an empty list on either side fails too). With `ApiLiteRuntimeOnly=true`, and with the package
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
@@ -791,6 +793,20 @@ sources they build are in `tests/PackConsumer`.
   runner's files and the compiler's differ), `CONSUMER_V_LIST` and `CONSUMER_V_PUBLISH` (the property did not reach the
   generators) and `CONSUMER_V_PEER`: a second peer generator adds a validation attribute to an existing member and a new
   property, the build must report the property alone and the program must accept a value the added rules would refuse.
+
+- **Consumer PR, other generators under pre-compile.** Stand-in peer generators built by the check, and the packed
+  package with `ApiLitePreCompile=true`. The oracle of a value is the twin: the same project with the peer's text in
+  source. Codes: `CONSUMER_PR_PEER` (a stand-in peer did not build), `CONSUMER_PR_VALUES` (the values and the added
+  member of a peer do not give the twin's files or diagnostics), `CONSUMER_PR_P6` (a disagreeing schema constant is not
+  `APILITE013` once), `CONSUMER_PR_NEWER` (a peer built against a newer compiler than the package's is not read),
+  `CONSUMER_PR_BINCORE` (such a peer is not read where MSBuild's compiler folder has no `bincore`),
+  `CONSUMER_PR_INPUTS` (a value from an additional file, a build property and file metadata is not read),
+  `CONSUMER_PR_SETTINGS` (a peer does not read the optimization level, overflow check or platform of the build),
+  `CONSUMER_PR_COMPILE` (a peer's file is compiled or written), `CONSUMER_PR_INCREMENTAL` (an unchanged build rewrites,
+  a changed input does not reach the output, or two clean builds differ), `CONSUMER_PR_UNCHANGED` (reading on and off
+  differ for hosts with the framework's generators, the demo, demo-phone or unused peer types), `CONSUMER_PR_FAILING`
+  (a peer that cannot load and one that throws are not one warning each), `CONSUMER_PR_STJ_AOT` (stj with `PublishAot`)
+  and `CONSUMER_PR_OFF` (reading off does not give the output without the peer, or names the SDK's compiler).
 
 The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
 is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is
