@@ -154,6 +154,9 @@ client_deadline_seconds=120
 # every container it creates. A client has no way out to use one and no need of it; an empty value given here wins.
 client_no_proxy=(--env HTTP_PROXY= --env http_proxy= --env HTTPS_PROXY= --env https_proxy= --env FTP_PROXY=
   --env ftp_proxy= --env NO_PROXY= --env no_proxy= --env ALL_PROXY= --env all_proxy=)
+# The clients' network: internal (no route out), and no address of the Docker host on it, IPv4 or IPv6.
+client_network_options=(--internal -o com.docker.network.bridge.gateway_mode_ipv4=isolated
+  -o com.docker.network.bridge.gateway_mode_ipv6=isolated)
 
 client_container_name() { printf 'apilite-client-%s-%s' "$(target_ident)" "$1"; }
 client_image_name() { printf 'apilite-client-%s:%s' "$1" "$(target_ident)"; }
@@ -164,12 +167,12 @@ client_network_name() { printf 'apilite-clients-%s' "$(target_ident)"; }
 # its output or its removal; exits 1 when something was wrong. A broken run is never said to have passed.
 client_judge='
 function bad(text) { print "stock-client " client ": " text; failed = 1 }
-# what follows the first count words of the line, without the blanks around it
+# what follows the first count words of the line, without the spaces and tabs around it
 function after(count,    rest) {
   rest = $0
   sub(/^[ \t]+/, "", rest)
   while (count-- > 0) sub(/^[^ \t]+[ \t]*/, "", rest)
-  sub(/[ \t\r]+$/, "", rest)
+  sub(/[ \t]+$/, "", rest)
   return rest
 }
 function list(id, why) {
@@ -191,6 +194,8 @@ function check_status() {
   else if (status == "1" && !failures) bad("the client exited 1 with no failed case")
   else if (status == "0" && failures) bad("the client exited 0 with a failed case")
 }
+# CRLF line ends are read as LF, in the pass list and in the output.
+{ sub(/\r$/, "") }
 FILENAME == ARGV[1] {
   if (NF == 0 || $1 ~ /^#/) next
   if ($1 == "expect-fail") {
@@ -259,6 +264,27 @@ remove_prod_and_clients() {
   remove_stock_clients
   remove_prod_container
   docker network rm "$(client_network_name)" > /dev/null 2>&1 || true
+}
+
+# create_client_network <name>: makes the clients' network and checks that the Docker host has no address on it. Gateway
+# mode "isolated" needs Docker Engine 28.0: 25 and 26 take the option, ignore it and leave the host reachable (27
+# refuses it), so what was made is checked, not the option.
+create_client_network() {
+  local addresses
+  docker network create "${client_network_options[@]}" "$1" > /dev/null || return 1
+  addresses="$(docker network inspect --format '{{json .IPAM.Config}}' "$1")" || return 1
+  case "$addresses" in
+    *'"Gateway":"'[0-9a-fA-F:]*)
+      echo "run.sh: the Docker host has an address on the stock clients' network ($addresses): Docker Engine 28.0" \
+        "or newer is needed, so no client runs" >&2
+      return 1
+      ;;
+    '['*) ;;
+    *)
+      echo "run.sh: cannot read the addresses of the stock clients' network: '$addresses'" >&2
+      return 1
+      ;;
+  esac
 }
 
 build_stock_client() {
@@ -331,7 +357,7 @@ run_stock_clients() {
   # What a run that was killed left behind.
   remove_stock_clients
   docker network rm "$network" > /dev/null 2>&1 || true
-  docker network create --internal "$network" > /dev/null
+  create_client_network "$network"
   docker network connect --alias "$client_alias" "$network" "$target_container"
   for name in $stock_clients; do
     run_stock_client "$name" || failed=1
