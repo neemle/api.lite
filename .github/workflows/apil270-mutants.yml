@@ -1,0 +1,37 @@
+name: apil270-mutants
+
+on:
+  push:
+    branches:
+      - apil270-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  mutant:
+    name: ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant: [route-reads-the-request, sink-ignored, repeat-not-refused]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: python3 -I .github/apil270-mutate.py ${{ matrix.mutant }}
+      - name: Build the mutant
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Run the source and sink tests, expected red
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "FullyQualifiedName~RestArgumentSource"
