@@ -1212,6 +1212,75 @@ public sealed class Rows
             compare("deps-listed", "private dependencies listed as analyzers: P against twin", twin, run)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Realistic checks: popular generators, base against head
+
+def against_base(probe, files, packages):
+    base_folder = host(probe + "-base", files, version=BASE, packages=packages)
+    head_folder = host(probe + "-head", files, packages=packages)
+    runs = {"base M": build(base_folder, "M"), "base P": build(base_folder, "P"),
+            "head O": build(head_folder, "O"), "head P": build(head_folder, "P")}
+    for label, run in runs.items():
+        describe(probe, label, run)
+    compare(probe, "base P against head P", runs["base P"], runs["head P"], show=6)
+    return runs
+
+
+def thinktecture():
+    packages = [("Thinktecture.Runtime.Extensions.Json", "10.6.0")]
+    types = """using Thinktecture;
+""" + HEADER + """[ComplexValueObject]
+public partial class Boundary
+{
+    public decimal Lower { get; }
+    public decimal Upper { get; }
+}
+
+public sealed record Span(string Name, Boundary Limits);
+
+"""
+    runs = against_base("thinktecture-response", {"Host.cs": types + """[ApiController("spans")]
+public sealed class Rows
+{
+    [Get("find")] public Task<Outcome<Span>> Find(int id) => throw new NotImplementedException();
+}
+"""}, packages)
+    for name, text in runs["base P"]["files"].items():
+        if name.endswith("JsonCodecs.g.cs"):
+            for line in text.splitlines():
+                if "Lower" in line or "Upper" in line:
+                    say("    base P codec: " + line.strip()[:160])
+    against_base("thinktecture-request", {"Host.cs": types + """[ApiController("spans")]
+public sealed class Rows
+{
+    [Post("add")] public Task<Outcome<int>> Add(Span body) => throw new NotImplementedException();
+}
+"""}, packages)
+
+
+def id_parameter():
+    against_base("stronglytypedid-parameter", {"Host.cs": """using StronglyTypedIds;
+""" + HEADER + """[StronglyTypedId]
+public readonly partial struct TicketId;
+
+[ApiController("tickets")]
+public sealed class Tickets
+{
+    [Get("{id}")] public Task<Outcome<int>> Find(TicketId id) => throw new NotImplementedException();
+}
+"""}, [("StronglyTypedId", "1.0.0-beta08")])
+    against_base("vogen-parameter", {"Host.cs": """using Vogen;
+""" + HEADER + """[ValueObject<int>]
+public readonly partial struct CustomerId;
+
+[ApiController("customers")]
+public sealed class Customers
+{
+    [Get("{id}")] public Task<Outcome<int>> Find(CustomerId id) => throw new NotImplementedException();
+}
+"""}, [("Vogen", "8.0.7")])
+
+
 GROUPS = {
     "peers": [sites, encoding, optimization, version, cancelled, console, once, never, broken, dependencies, dependencies_listed],
     "real": [mvvm, vogen, strongly, mapperly, mediator, refit, enums, memorypack, autoconstructor, options, linq],
@@ -1220,6 +1289,7 @@ GROUPS = {
     "windows": [windows],
     "followup": [signing, interceptors, attribute_only, vogen_codec, console_shared],
     "windows2": [windows_base, windows_slash],
+    "realistic": [thinktecture, id_parameter],
     "final": [sites, encoding, optimization, attribute_only, console_shared, signing, never, broken, identity, stj_aot],
 }
 

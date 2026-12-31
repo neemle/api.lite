@@ -36,10 +36,10 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$QA_BASE_SHA"
           dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o "$RUNNER_TEMP/feeds/head" -m:1 -p:ApiLiteVersion=0.1.0-qahead.1
           dotnet pack "$RUNNER_TEMP/base/src/Neemle.ApiLite/Neemle.ApiLite.csproj" -c Release -o "$RUNNER_TEMP/feeds/base" -m:1 -p:ApiLiteVersion=0.1.0-qabase.1
-      - name: Decisive probes on the newest head
+      - name: Realistic checks on the newest head
         continue-on-error: true
         run: |
           git log -3 --format='%h %s'
           git diff --stat HEAD origin/apilite-apil40-peer-values -- src docs scripts tests
           export QA_WORK="$RUNNER_TEMP/qa-final" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py final
+          python3 -I qa-probes/probe.py realistic
