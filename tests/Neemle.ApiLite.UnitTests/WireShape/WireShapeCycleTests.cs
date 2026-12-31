@@ -15,6 +15,10 @@ public sealed class WireShapeCycleTests
         public sealed record Grow<T>(Grow<List<T>>? Next);
         public sealed record Two<TFirst, TSecond>(int Size);
         public sealed record Split<T>(Split<Two<T, T>>? Next);
+        public interface INode : IEnumerable<INode> { }
+        public sealed record Tree(INode Root);
+        public interface IBag : IReadOnlyDictionary<string, IBag> { }
+        public sealed record Sack(IBag Root);
         public sealed class Outer<T>
         {
             public sealed class Inner { public Outer<Two<T, T>>.Inner? Next { get; set; } }
@@ -29,6 +33,8 @@ public sealed class WireShapeCycleTests
         [Post("grow")] public Task<IResult> Grown(Grow<int> grow) => null!;
         [Post("split")] public Task<IResult> Doubled(Split<int> split) => null!;
         [Post("outer")] public Task<IResult> Contained(Outer<int>.Inner inner) => null!;
+        [Post("tree")] public Task<IResult> Enumerated(Tree tree) => null!;
+        [Post("sack")] public Task<IResult> Mapped(Sack sack) => null!;
         """;
 
     [Theory(DisplayName = "[APIL-222] AC3 a type that contains itself, directly or through another, is described once "
@@ -56,6 +62,20 @@ public sealed class WireShapeCycleTests
         var reason = Assert.Single(shape.Reasons);
         Assert.StartsWith(path, reason, StringComparison.Ordinal);
         Assert.Contains(why, reason, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[APIL-222] AC3 a list or a map that holds itself counts toward the depth and ends with a "
+        + "reason")]
+    [InlineData("Enumerated", "tree.root", "[]")]
+    [InlineData("Mapped", "sack.root", "{}")]
+    public void A_collection_of_itself_ends_the_walk(string action, string member, string step)
+    {
+        var shape = WireShapeFixture.Read(WireShapeFixture.Compile(Types, Actions), action);
+
+        Assert.Equal(
+            member + string.Concat(Enumerable.Repeat(step, OpenApiBodySchema.MaxDepth - 1))
+            + ": types are nested more than 64 deep",
+            Assert.Single(shape.Reasons));
     }
 
     [Fact(DisplayName = "[APIL-222] AC3 more types than the OpenAPI document describes end with a reason")]

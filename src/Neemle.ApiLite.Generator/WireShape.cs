@@ -130,12 +130,14 @@ internal sealed record WireShape(
                 return new Value(Form.Scalar, OpenApiBodySchema.Identity(target));
             // A type of the application is expanded into its members, whatever collection it also is.
             if (OpenApiBodySchema.Referable(target) is { } named) return Reference(named, path, depth);
+            // A list or a map is a level of its own, as in the OpenAPI document: an interface can collect itself.
+            if (depth >= OpenApiBodySchema.MaxDepth) return TooDeep(path);
             if (OpenApiBodySchema.DictionaryContract(target) is { } entries)
                 return entries.TypeArguments[0].SpecialType == SpecialType.System_String
-                    ? new Value(Form.Map, Element: Of(entries.TypeArguments[1], null, path + "{}", depth))
+                    ? new Value(Form.Map, Element: Of(entries.TypeArguments[1], null, path + "{}", depth + 1))
                     : Refuse(path, "the keys of a dictionary must be strings");
             return OpenApiBodySchema.Item(target) is { } item
-                ? new Value(Form.List, Element: Of(item, null, path + "[]", depth))
+                ? new Value(Form.List, Element: Of(item, null, path + "[]", depth + 1))
                 : Refuse(path, "'" + target.ToDisplayString() + "' has no JSON shape REST reads");
         }
 
@@ -145,8 +147,7 @@ internal sealed record WireShape(
             var id = OpenApiBodySchema.Identity(type);
             if (!found.Contains(id))
             {
-                if (depth >= OpenApiBodySchema.MaxDepth)
-                    return Refuse(path, "types are nested more than " + OpenApiBodySchema.MaxDepth + " deep");
+                if (depth >= OpenApiBodySchema.MaxDepth) return TooDeep(path);
                 if (found.Count >= OpenApiBodySchema.MaxTypes)
                     return Refuse(path, "more than " + OpenApiBodySchema.MaxTypes + " types are reached");
                 found.Add(id);
@@ -155,6 +156,9 @@ internal sealed record WireShape(
 
             return new Value(Form.Object, id);
         }
+
+        private Value TooDeep(string path) =>
+            Refuse(path, "types are nested more than " + OpenApiBodySchema.MaxDepth + " deep");
 
         private Value Refuse(string path, string why)
         {
