@@ -12,21 +12,21 @@ internal sealed class CallToken : IDisposable
 
     private readonly HttpContext context;
     private readonly CancellationToken aborted;
-    private readonly CancellationTokenSource deadline;
+    private readonly CancellationTokenSource? deadline;
     private readonly CancellationTokenSource linked;
 
     internal CallToken(HttpContext context, TimeSpan? timeout, TimeProvider time)
     {
         this.context = context;
         aborted = context.RequestAborted;
-        deadline = timeout is { } bound && bound <= LongestTimer ? new CancellationTokenSource(bound, time) : new();
-        linked = CancellationTokenSource.CreateLinkedTokenSource(aborted, deadline.Token);
+        deadline = timeout is { } bound && bound <= LongestTimer ? new CancellationTokenSource(bound, time) : null;
+        linked = CancellationTokenSource.CreateLinkedTokenSource(aborted, deadline?.Token ?? CancellationToken.None);
         context.RequestAborted = linked.Token;
     }
 
     internal CancellationToken Token => linked.Token;
 
-    internal bool DeadlinePassed => deadline.IsCancellationRequested;
+    internal bool DeadlinePassed => deadline?.IsCancellationRequested == true;
 
     internal bool CallerLeft => aborted.IsCancellationRequested;
 
@@ -34,6 +34,6 @@ internal sealed class CallToken : IDisposable
     {
         context.RequestAborted = aborted;
         linked.Dispose();
-        deadline.Dispose();
+        deadline?.Dispose();
     }
 }

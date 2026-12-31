@@ -11,7 +11,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ProtocolOptionsTests
 {
-    private const int ServerDefault = 30_000_000;
+    private const long ServerDefault = 30_000_000;
 
     [Fact(DisplayName = "[APIL-235 AC2] the gRPC and SOAP defaults are those of the SPEC-023 E table")]
     public void The_defaults_are_those_of_the_table()
@@ -71,12 +71,12 @@ public sealed class ProtocolOptionsTests
     }
 
     [Theory(DisplayName = "[APIL-235 AC2] an unset message limit follows the server's request body limit")]
-    [InlineData(0L, 0)]
-    [InlineData(1234L, 1234)]
-    [InlineData(64_000_000L, 64_000_000)]
-    [InlineData(long.MaxValue, int.MaxValue)]
+    [InlineData(0L, 0L)]
+    [InlineData(1234L, 1234L)]
+    [InlineData(64_000_000L, 64_000_000L)]
+    [InlineData(long.MaxValue, long.MaxValue)]
     [InlineData(null, ServerDefault)]
-    public void An_unset_limit_follows_the_server(long? stated, int expected)
+    public void An_unset_limit_follows_the_server(long? stated, long expected)
     {
         var context = Stating(stated);
 

@@ -14,7 +14,7 @@ public sealed class ProtocolContractTests
     [InlineData(typeof(CallResult))]
     public void A_contract_holds_bytes_and_texts_only(Type contract)
     {
-        var held = contract.GetProperties().Select(p => p.PropertyType)
+        var held = Members(contract)
             .Concat(contract.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType))
             .SelectMany(Leaves)
             .ToArray();
@@ -27,13 +27,17 @@ public sealed class ProtocolContractTests
     [Fact(DisplayName = "[APIL-235 AC1] a request holds every text sent for a parameter and the body as bytes")]
     public void A_request_holds_what_was_sent()
     {
-        var values = new Dictionary<string, StringValues> { ["id"] = "7", ["tag"] = new string[] { "a", "b" } };
+        var values = new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["id"] = "7", ["tag"] = new string[] { "a", "b" },
+        };
         byte[] body = [(byte)'{', (byte)'}'];
 
         var request = new OperationRequest(values, body);
         var bare = new OperationRequest(values, null);
 
         Assert.Same(values, request.Values);
+        Assert.Equal(["a", "b"], request.Values["TAG"].ToArray());
         Assert.Same(body, request.Body);
         Assert.Null(bare.Body);
     }
@@ -74,6 +78,9 @@ public sealed class ProtocolContractTests
         var container = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
         if (container == typeof(IReadOnlyDictionary<,>) || container == typeof(IReadOnlyList<>))
             return type.GetGenericArguments().SelectMany(Leaves);
-        return type == typeof(ValidationError) ? type.GetProperties().SelectMany(p => Leaves(p.PropertyType)) : [type];
+        return type == typeof(ValidationError) ? Members(type).SelectMany(Leaves) : [type];
     }
+
+    private static IEnumerable<Type> Members(Type type) => type.GetProperties().Select(p => p.PropertyType)
+        .Concat(type.GetFields().Select(f => f.FieldType));
 }

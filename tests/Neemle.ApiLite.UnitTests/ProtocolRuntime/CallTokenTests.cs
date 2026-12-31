@@ -91,11 +91,16 @@ public sealed class CallTokenTests
         var context = new DefaultHttpContext { RequestAborted = abort.Token };
         var time = new ManualTimeProvider();
         var call = new CallToken(context, Deadline, time);
+        var token = call.Token;
 
         call.Dispose();
+        var armed = time.Armed;
         time.Advance(Deadline);
+        var restored = context.RequestAborted;
+        abort.Cancel();
 
-        Assert.Equal(abort.Token, context.RequestAborted);
-        Assert.False(context.RequestAborted.IsCancellationRequested);
+        Assert.Equal(abort.Token, restored);
+        Assert.Equal(0, armed);
+        Assert.False(token.IsCancellationRequested);
     }
 }
