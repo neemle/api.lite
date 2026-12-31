@@ -32,4 +32,27 @@ internal static class PeerReadSettings
         Expect(ctx.Failures, "PR a peer reads the compiler's settings", Build(read, ctx.Cache), true);
         SameFiles(ctx.Failures, "CONSUMER_PR_SETTINGS", twin, read);
     }
+
+    // The SDK builds deterministically unless the project says otherwise; 31 then, 41 when a peer is told it does not.
+    const string DeterminismReader = """
+        context.RegisterSourceOutput(context.CompilationProvider, static (spc, compilation) =>
+        {
+            var max = compilation.Options.Deterministic ? 31 : 41;
+            spc.AddSource("Peer.g.cs",
+                "namespace Supplied { public static class Texts { public const int N = " + max + "; } }");
+        });
+        """;
+
+    internal static void Determinism(ConsumerContext ctx)
+    {
+        var source = PeerReadSources.Generator(DeterminismReader);
+        if (Peer(ctx, "Determinism", source, ctx.Roslyn) is not { } peer) return;
+        const string on = "<ApiLitePreCompile>true</ApiLitePreCompile>";
+        var twin = Project(ctx, "pr-determinism-twin", on, "",
+            ("Host.cs", PeerReadSources.LimitHost), ("Supplied.cs", PeerReadSources.Constant(31)));
+        var read = Project(ctx, "pr-determinism", on, Analyzer(peer), ("Host.cs", PeerReadSources.LimitHost));
+        Expect(ctx.Failures, "PR the twin of a deterministic build", Build(twin, ctx.Cache), true);
+        Expect(ctx.Failures, "PR a peer in a deterministic build", Build(read, ctx.Cache), true);
+        SameFiles(ctx.Failures, "CONSUMER_PR_SETTINGS", twin, read);
+    }
 }
