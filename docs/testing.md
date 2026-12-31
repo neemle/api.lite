@@ -270,10 +270,10 @@ With one or more folders, `run.sh` (`run_stock_clients` in `docker/test/prod-tar
 
 1. Checks every folder first: a name of lower-case letters, digits and dashes, a `Dockerfile` and a `pass.txt`.
 2. Creates an `--internal` network in gateway mode `isolated` (IPv4 and IPv6), so that there is no route out and the
-   Docker host has no address on it, checks what Docker made, and connects the demo to it under the name `demo`. A client
-   is on that network only and gets no mount and no capability. The stage sets `SERVER_HOST=demo` for it and sets the
-   proxy variables empty, because the Docker client would otherwise add the proxy of its own configuration, credentials
-   included; the client's image and Docker add their own variables, such as `PATH`.
+   Docker host has no address on it, checks what Docker made, and connects the demo to it under the name `demo`. A
+   client is on that network only and gets no mount and no capability. The stage sets `SERVER_HOST=demo` for it and sets
+   the proxy variables empty, because the Docker client would otherwise add the proxy of its own configuration,
+   credentials included; the client's image and Docker add their own variables, such as `PATH`.
 
    With a client folder the stage needs **Docker Engine 28.0 or newer**, the first with gateway mode `isolated`: 25 and
    26 accept the option and ignore it, which leaves the host reachable, and 27 refuses it. On an engine that leaves the
