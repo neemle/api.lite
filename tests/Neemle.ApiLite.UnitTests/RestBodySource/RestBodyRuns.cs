@@ -175,7 +175,7 @@ internal sealed class RestBodyRuns
         return Cs.Document().Class("Built_" + action.Name).Public().Static()
             .Method(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type("object")), "Run")
             .Public().Static().Async()
-            .Parameter(Cs.Type("byte[]"), "sent")
+            .Parameter(EndpointEmit.GlobalType("byte[]"), "sent")
             .Body(statements.ToArray()).End().End().Render();
     }
 
