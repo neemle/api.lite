@@ -33,6 +33,12 @@ internal static class EndpointEmit
     internal static readonly CsExpression Ctx = Cs.Id("ctx");
     private static readonly CsExpression Uid = Cs.Id("__uid");
 
+    // REST's own arguments: the request's route and query values, the caller the authenticator named, no token, and a
+    // refusal answered as 400.
+    internal static ArgumentSource Rest => new(
+        RouteValue, Ctx.Member("Request").Member("Query"), Uid, NotNull(CsEmit.Default()),
+        text => Respond(Text(Error(text), 400)));
+
     internal static string Render(string asmToken, ApiLiteBindings b, IEnumerable<EndpointAction> actions)
     {
         var body = actions.Select(a => Map(b, a)).ToList();
@@ -86,7 +92,7 @@ internal static class EndpointEmit
     {
         yield return Cs.Var("__uid", Service("Neemle.ApiLite.IAuthenticator").Member("Authenticate").Call(Ctx));
         yield return Refuse(CsEmit.IsNull(Uid), Global(b.ApiHelpers).Member("Unauthorized").Call());
-        if (CurrentUserEmit.Takes(b, a)) yield return CurrentUserEmit.Refusal(Uid);
+        if (CurrentUserEmit.Takes(b, a)) yield return CurrentUserEmit.Refusal(Rest);
         if (b.ActorEnter.Length > 0)
             yield return new CsStatement(StatementKind.UsingDeclaration)
             {
@@ -98,9 +104,10 @@ internal static class EndpointEmit
     {
         if (!a.Authorize || a.Hook is not { } hook) yield break;
         if (a.DenialAudit?.EntityIdParameter is { } entityId)
-            foreach (var statement in RouteBinding.Audit(entityId)) yield return statement;
+            foreach (var statement in RouteBinding.Audit(entityId, Rest)) yield return statement;
         var own = hook.Own;
-        foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType)) yield return statement;
+        foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType, Rest))
+            yield return statement;
         foreach (var statement in GateQuestions.Gate(hook, Source, Refusal(b))) yield return statement;
     }
 
@@ -187,42 +194,48 @@ internal static class EndpointEmit
 
     internal static CsStatement Route(string name, CsExpression value) => Cs.Var(name, value);
 
-    internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
+    internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required) =>
+        Query(name, queryType, required, Rest);
+
+    internal static IEnumerable<CsStatement> Query(
+        string name, string queryType, bool required, ArgumentSource source)
     {
         var number = queryType is "double" or "float" or "decimal";
         if (number)
             yield return SuppliedOnce(
-                QueryValues(name), required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
-        foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
-        if (!number && queryType != "multi") yield return SuppliedOnce(QueryValues(name), ApiParams.Repeated(name));
+                QueryValues(source, name),
+                required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType), source);
+        foreach (var statement in QueryRead(name, queryType, required, source)) yield return statement;
+        if (!number && queryType != "multi")
+            yield return SuppliedOnce(QueryValues(source, name), ApiParams.Repeated(name), source);
     }
 
-    private static CsStatement SuppliedOnce(CsExpression values, string message) => Refuse(
-        Cs.Binary(CsOperator.GreaterThan, values.Member("Count"), Cs.Literal(1)), Text(Error(message), 400));
+    private static CsStatement SuppliedOnce(CsExpression values, string message, ArgumentSource source) => Refuse(
+        Cs.Binary(CsOperator.GreaterThan, values.Member("Count"), Cs.Literal(1)), message, source);
 
-    private static CsExpression QueryCollection => Ctx.Member("Request").Member("Query");
-
-    private static CsExpression QueryValues(string paramName) => Index(QueryCollection, Cs.Literal(paramName));
+    private static CsExpression QueryValues(ArgumentSource source, string paramName) =>
+        Index(source.Query, Cs.Literal(paramName));
 
     private static string QueryInvalidError(string paramName, string queryType) =>
         $"query parameter '{paramName}' must be a valid {queryType}";
 
-    private static IEnumerable<CsStatement> QueryRead(string name, string queryType, bool required)
+    private static IEnumerable<CsStatement> QueryRead(
+        string name, string queryType, bool required, ArgumentSource source)
     {
         if (queryType is not ("string" or "multi"))
             yield return AsSent(
-                QueryText(name),
-                required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
+                QueryText(source, name),
+                required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType), source);
         if (!required)
         {
-            yield return Cs.Var(name, QueryValue(name, queryType));
+            yield return Cs.Var(name, QueryValue(name, queryType, source));
             if (queryType is not ("string" or "multi"))
-                yield return Unparsed(name, QueryText(name), QueryInvalidError(name, queryType));
+                yield return Unparsed(name, QueryText(source, name), QueryInvalidError(name, queryType), source);
             yield break;
         }
         var held = "__q_" + name;
-        yield return Cs.Var(held, QueryValue(name, queryType));
-        yield return Refuse(CsEmit.IsNull(Cs.Id(held)), Text(Error(QueryRequiredError(name, queryType)), 400));
+        yield return Cs.Var(held, QueryValue(name, queryType, source));
+        yield return Refuse(CsEmit.IsNull(Cs.Id(held)), QueryRequiredError(name, queryType), source);
         yield return Cs.Var(name, queryType == "string" ? Cs.Id(held) : Cs.Id(held).Member("Value"));
     }
 
@@ -241,18 +254,23 @@ internal static class EndpointEmit
         throw new System.InvalidOperationException("not one pragma directive: " + text);
     }
 
-    internal static IEnumerable<CsStatement> Checks(string name, string kind, string? queryType, bool required, ApiParamDoc? doc)
+    internal static IEnumerable<CsStatement> Checks(
+        string name, string kind, string? queryType, bool required, ApiParamDoc? doc) =>
+        Checks(name, kind, queryType, required, doc, Rest);
+
+    internal static IEnumerable<CsStatement> Checks(
+        string name, string kind, string? queryType, bool required, ApiParamDoc? doc, ArgumentSource source)
     {
         if (doc is null || !doc.HasConstraint) yield break;
 
         var value = Cs.Id(name);
         var isMulti = kind == "query" && queryType == "multi";
         if (doc.Single && isMulti)
-            yield return SuppliedOnce(value, ApiParams.Repeated(name));
+            yield return SuppliedOnce(value, ApiParams.Repeated(name), source);
 
         var subject = "__cv_" + name;
         var refusals = Conditions(Cs.Id(subject), name, queryType, doc)
-            .Select(c => Refuse(c.Condition, Text(Error(c.Message), 400)))
+            .Select(c => Refuse(c.Condition, c.Message, source))
             .ToList();
         if (refusals.Count == 0) yield break;
 
@@ -339,19 +357,24 @@ internal static class EndpointEmit
         };
     }
 
-    internal static CsExpression QueryValue(string paramName, string queryType)
+    internal static CsExpression QueryValue(string paramName, string queryType) =>
+        QueryValue(paramName, queryType, Rest);
+
+    internal static CsExpression QueryValue(string paramName, string queryType, ArgumentSource source)
     {
         var key = Cs.Literal(paramName);
-        var raw = QueryText(paramName);
+        var raw = QueryText(source, paramName);
         var v = "__qv_" + paramName;
 
         return queryType switch
         {
             "multi" => Global("System.Linq.Enumerable").Member("ToList").Call(
                 Global("System.Linq.Enumerable").Member("Select").Call(
-                    QueryValues(paramName),
+                    QueryValues(source, paramName),
                     Cs.Lambda(Cs.Binary(CsOperator.Coalesce, Cs.Id("__qs"), Cs.Literal("")), Cs.LambdaParameter("__qs")) with { IsStatic = true })),
-            "string" => Conditional(QueryCollection.Member("TryGetValue").Call(key, OutVar(v)), Cs.Id(v).Member("ToString").Call(), Cs.Literal(null)),
+            "string" => Conditional(
+                source.Query.Member("TryGetValue").Call(key, OutVar(v)), Cs.Id(v).Member("ToString").Call(),
+                Cs.Literal(null)),
             _ => Parsed(queryType, v, raw),
         };
     }
@@ -361,16 +384,17 @@ internal static class EndpointEmit
             ? $"query parameter '{paramName}' is required"
             : $"query parameter '{paramName}' is required and must be a valid {queryType}";
 
-    private static CsExpression QueryText(string paramName) => QueryValues(paramName).Member("ToString").Call();
+    private static CsExpression QueryText(ArgumentSource source, string paramName) =>
+        QueryValues(source, paramName).Member("ToString").Call();
 
     // A route or query value read as anything but text is judged as sent: a padded one is refused before it is parsed.
-    internal static CsStatement AsSent(CsExpression raw, string refusal) => Refuse(
-        Global("Neemle.ApiLite.ApiParamChecks").Member("IsPadded").Call(raw), Text(Error(refusal), 400));
+    internal static CsStatement AsSent(CsExpression raw, string refusal, ArgumentSource source) => Refuse(
+        Global("Neemle.ApiLite.ApiParamChecks").Member("IsPadded").Call(raw), refusal, source);
 
-    internal static CsStatement Unparsed(string local, CsExpression raw, string refusal)
+    internal static CsStatement Unparsed(string local, CsExpression raw, string refusal, ArgumentSource source)
     {
         var sent = Cs.Unary(CsOperator.Not, Global("System.String").Member("IsNullOrEmpty").Call(raw));
-        return Refuse(Cs.Binary(CsOperator.AndAlso, CsEmit.IsNull(Cs.Id(local)), sent), Text(Error(refusal), 400));
+        return Refuse(Cs.Binary(CsOperator.AndAlso, CsEmit.IsNull(Cs.Id(local)), sent), refusal, source);
     }
 
     private static CsExpression TryParse(
@@ -418,6 +442,9 @@ internal static class EndpointEmit
 
     internal static CsStatement Refuse(CsExpression condition, CsExpression result) =>
         Cs.If(condition, Cs.Body(Respond(result)));
+
+    internal static CsStatement Refuse(CsExpression condition, string text, ArgumentSource source) =>
+        Cs.If(condition, Cs.Body(source.Refuse(text)));
 
     internal static CsStatement Assign(CsExpression target, CsExpression value) =>
         Cs.Statement(Cs.Assign(target, value));

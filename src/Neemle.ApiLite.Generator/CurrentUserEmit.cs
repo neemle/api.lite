@@ -13,9 +13,9 @@ internal static class CurrentUserEmit
     internal static bool Takes(ApiLiteBindings b, EndpointAction a) =>
         b.ActorEnter.Length > 0 || a.CallArgs.Contains(Id) || a.Hook is { } hook && HookTakes(a, hook);
 
-    internal static CsStatement Refusal(CsExpression subject) => EndpointEmit.Refuse(
-        Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", Local, subject)),
-        EndpointEmit.Text(EndpointEmit.Error(ValidationResponse.CurrentUserNotGuid), 400));
+    internal static CsStatement Refusal(ArgumentSource source) => EndpointEmit.Refuse(
+        Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", Local, source.User)),
+        ValidationResponse.CurrentUserNotGuid, source);
 
     private static bool HookTakes(EndpointAction a, ModelHookPlan hook) =>
         hook.Question is not null
