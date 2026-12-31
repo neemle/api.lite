@@ -95,14 +95,15 @@ public sealed class RestArgumentSourceTests
             [Get("many")] public Task<IResult> Many(IReadOnlyList<string> v) => Show.As(v);
 
             [Get("rule/route/{v}")]
-            public Task<IResult> RuleRoute([ApiParam(MinLength = 2, MaxLength = 4)] string v) => Show.As(v);
-            [Get("rule/format")] public Task<IResult> RuleFormat([ApiParam(Format = "uuid")] string v) => Show.As(v);
+            public Task<IResult> RuleRoute([ApiParam("v", MinLength = 2, MaxLength = 4)] string v) => Show.As(v);
+            [Get("rule/format")]
+            public Task<IResult> RuleFormat([ApiParam("v", Format = "uuid")] string v) => Show.As(v);
             [Get("rule/set")]
-            public Task<IResult> RuleSet([ApiParam(Values = new[] { "a", "b" })] string? v) => Show.As(v);
+            public Task<IResult> RuleSet([ApiParam("v", Values = new[] { "a", "b" })] string? v) => Show.As(v);
             [Get("rule/range")]
-            public Task<IResult> RuleRange([ApiParam(Minimum = 1, Maximum = 9)] int v) => Show.As(v);
+            public Task<IResult> RuleRange([ApiParam("v", Minimum = 1, Maximum = 9)] int v) => Show.As(v);
             [Get("rule/many")]
-            public Task<IResult> RuleMany([ApiParam(Single = true, MaxLength = 3)] IReadOnlyList<string> v) =>
+            public Task<IResult> RuleMany([ApiParam("v", Single = true, MaxLength = 3)] IReadOnlyList<string> v) =>
                 Show.As(v);
 
             [Get("user/guid")] public Task<IResult> UserGuid([CurrentUser] Guid user) => Show.As(user);
@@ -113,12 +114,14 @@ public sealed class RestArgumentSourceTests
 
     private const string Id = "11111111-1111-1111-1111-111111111111";
 
+    private const string Other = "22222222-2222-2222-2222-222222222222";
+
     private const string NotGuid = "the current user's identifier is not a GUID";
 
     // What the builder is given here: none of it reads a request, and a refusal returns its text.
     private static ArgumentSource Source(CsExpression pat) => new(
         token => Cs.Id("route").Member("Text").Call(Cs.Literal(token)),
-        Cs.Id("query"), Cs.Id("caller"), pat,
+        _ => Cs.Id("caller"), Cs.Id("query"), Cs.Id("caller"), pat,
         text => [Cs.Return(Cs.Literal(text))]);
 
     private static ArgumentSource AsRest => Source(EndpointEmit.NotNull(CsEmit.Default()));
@@ -139,7 +142,8 @@ public sealed class RestArgumentSourceTests
 
     private static ApiGenerator.Action ActionOf(string name) => Read.Value.Actions.Single(a => a.Name == name);
 
-    private static string Method(ApiGenerator.Action action, ArgumentSource source)
+    // With a plan, the parameter is one the plan's model gate hooks.
+    private static string Method(ApiGenerator.Action action, ArgumentSource source, ModelHookPlan? plan)
     {
         var statements = new List<CsStatement>();
         if (action.Params.Any(p => p.Kind == "current" && p.TypeFull == "System.Guid"))
@@ -147,7 +151,8 @@ public sealed class RestArgumentSourceTests
         var arguments = new List<CsExpression>();
         foreach (var parameter in action.Params)
         {
-            var bound = ArgumentBinding.Of(parameter, null, source);
+            var hooked = plan is null ? parameter : parameter with { ModelToken = plan.Own.Token };
+            var bound = ArgumentBinding.Of(hooked, plan, source);
             statements.AddRange(bound.Statements);
             arguments.Add(bound.Argument);
         }
@@ -158,28 +163,34 @@ public sealed class RestArgumentSourceTests
         };
         statements.Add(Cs.Return(controller.Member(action.Name).Call(arguments.ToArray()).Await()));
 
-        return Cs.Document().Class("Built").Public().Static()
-            .Method(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type("object")), "Run")
-            .Public().Static().Async()
-            .Parameter(Cs.Type("global::Fx.Sent"), "route")
-            .Parameter(Cs.Type("global::Fx.Sent"), "query")
-            .Parameter(Cs.Type("string"), "caller")
-            .Parameter(Cs.Type("global::Fx.Token"), "held")
-            .Body(statements.ToArray()).End()
-            .End().Render();
+        return Rendered(
+            statements, ("global::Fx.Sent", "route"), ("global::Fx.Sent", "query"), ("string", "caller"),
+            ("global::Fx.Token", "held"));
     }
 
-    private static Assembly Compile(string name, ArgumentSource source)
+    private static string Rendered(List<CsStatement> statements, params (string Type, string Name)[] parameters)
+    {
+        var method = Cs.Document().Class("Built").Public().Static()
+            .Method(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type("object")), "Run")
+            .Public().Static().Async();
+        foreach (var (type, name) in parameters) method = method.Parameter(Cs.Type(type), name);
+        return method.Body(statements.ToArray()).End().End().Render();
+    }
+
+    private static Assembly Emitted(string name, string method)
     {
         var compilation = Declared.Value
             .WithAssemblyName("Built_" + name + "_" + Guid.NewGuid().ToString("N"))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(Method(ActionOf(name), source)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(method));
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
         Assert.True(emit.Success, string.Join(" | ", emit.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString())));
         return Assembly.Load(stream.ToArray());
     }
+
+    private static Assembly Compile(string name, ArgumentSource source, ModelHookPlan? plan = null) =>
+        Emitted(name, Method(ActionOf(name), source, plan));
 
     // A row's values: none when the name was not sent, and one value for each '&' of the row's text.
     private static string[]? Values(string? sent) => sent?.Split('&');
@@ -374,20 +385,46 @@ public sealed class RestArgumentSourceTests
         (200, "agent"),
         await OverValues(Compile("Pat", Source(Cs.Id("held"))), "Pat", null, Id, "agent"));
 
-    [Fact(DisplayName = "[APIL-270] AC1 the model id and the denial audit's id a gate reads from the route come from "
+    [Theory(DisplayName = "[APIL-270] AC1 the model id and the denial audit's id a gate reads from the route come from "
         + "the source and are refused through its sink")]
-    public void A_gate_id_is_read_from_the_source()
+    [InlineData(Id, Other, Id + "," + Other)]
+    [InlineData("x", Other, "route parameter 'tenantId' must be a valid guid")]
+    [InlineData(Id, "x", "route parameter 'scopeId' must be a valid guid")]
+    public async Task A_gate_id_is_read_from_the_source(string tenant, string scope, string answered)
     {
         var statements = RouteBinding.Id("__tenantId", "tenantId", "System.Guid", AsRest)
-            .Concat(RouteBinding.Audit("scopeId", AsRest));
+            .Concat(RouteBinding.Audit("scopeId", AsRest))
+            .ToList();
+        statements.Add(Cs.Return(EndpointEmit.GlobalTypeReference("System.String").Member("Join")
+            .Call(Cs.Literal(","), Cs.Id("__tenantId"), Cs.Id(EndpointEmit.AuditLocal("scopeId")))));
+        var built = Emitted("Gate", Rendered(statements, ("global::Fx.Sent", "route")));
+        var sent = built.GetType("Fx.Sent")!;
+        var route = Activator.CreateInstance(sent)!;
+        sent.GetMethod("Add")!.Invoke(route, ["tenantId", new[] { tenant }]);
+        sent.GetMethod("Add")!.Invoke(route, ["scopeId", new[] { scope }]);
 
-        var text = GeneratorCompileHarness.Flat(Cs.Document().Class("T").Method(Cs.Void, "M").Static()
-            .Body(statements.ToArray()).End().End().Render());
+        var run = built.GetType("Built")!.GetMethod("Run")!;
 
-        Assert.Contains("route.Text(\"tenantId\")", text);
-        Assert.Contains("route.Text(\"scopeId\")", text);
-        Assert.Contains("return \"route parameter 'tenantId' must be a valid guid\";", text);
-        Assert.Contains("return \"route parameter 'scopeId' must be a valid guid\";", text);
-        Assert.DoesNotContain("ctx", text);
+        Assert.Equal(answered, await (Task<object>)run.Invoke(null, [route])!);
+    }
+
+    [Fact(DisplayName = "[APIL-270] AC1 a route token a model gate hooks takes what the source says the gate holds")]
+    public async Task A_hooked_route_token_takes_what_the_gate_holds()
+    {
+        var model = new ModelDeclaration(
+            "v", "System.Guid", "Fx.Access", null, new ModelMethods(null, null, null, null));
+        var plan = new ModelHookPlan([model], null, null, "Fx.Facts", null);
+
+        var built = Compile("RouteString", AsRest, plan);
+
+        Assert.Equal((200, "gated"), await OverValues(built, "RouteString", "sent", "gated"));
+    }
+
+    [Fact(DisplayName = "[APIL-270] the builder refuses a parameter of a kind it does not bind")]
+    public void A_kind_the_builder_does_not_bind_is_refused()
+    {
+        var body = ActionOf("RouteString").Params[0] with { Kind = "body" };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ArgumentBinding.Of(body, null, AsRest));
     }
 }

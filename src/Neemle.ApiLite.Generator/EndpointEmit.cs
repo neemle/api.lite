@@ -35,8 +35,8 @@ internal static class EndpointEmit
 
     // REST's own arguments: the request's route and query values, the caller the authenticator named, no token, and a
     // refusal answered as 400.
-    internal static ArgumentSource Rest => new(
-        RouteValue, Ctx.Member("Request").Member("Query"), Uid, NotNull(CsEmit.Default()),
+    internal static ArgumentSource Rest { get; } = new(
+        RouteValue, HookId, Ctx.Member("Request").Member("Query"), Uid, NotNull(CsEmit.Default()),
         text => Respond(Text(Error(text), 400)));
 
     internal static string Render(string asmToken, ApiLiteBindings b, IEnumerable<EndpointAction> actions)
