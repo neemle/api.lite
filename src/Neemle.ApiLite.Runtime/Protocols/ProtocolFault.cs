@@ -11,7 +11,7 @@ internal static class ProtocolFault
 {
     internal const string Text = "Internal error";
 
-    private const string Category = "Neemle.ApiLite.Protocols";
+    internal const string Category = "Neemle.ApiLite.Protocols";
 
     internal static async Task<CallResult> GuardAsync(HttpContext context, Func<Task<CallResult>> call)
     {
