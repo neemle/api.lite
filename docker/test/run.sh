@@ -233,6 +233,35 @@ shell_test() {
     | compose run --rm -T tests bash docker/test/stage.sh log unit "shell-$name"
 }
 
+# unit_shell_tests: the shell tests of stage unit, every file of tests/shell, one after the other.
+unit_shell_tests() {
+  shell_test apil13-result-boundary 1000:1000
+  shell_test apil13-root-refusal 0:0
+  shell_test apil13-boundary-round-two 1000:1000
+  shell_test apil13-stage-boundary 1000:1000
+  shell_test apil21-test-image-tag 1000:1000
+  shell_test apil21-sdk-info 1000:1000
+  shell_test apil21-sdk-log-link 1000:1000
+  shell_test apil21-tag-collision 1000:1000
+  shell_test apil21-path-refusals 1000:1000
+  shell_test apil21-run-sequence 1000:1000
+  shell_test apil17-demo-image-policy 1000:1000
+  shell_test apil18-prod-stages 1000:1000
+  shell_test apil187-sbom-verify 1000:1000
+  shell_test apil189-sast-gates 1000:1000
+  shell_test apil189-dast-gates 1000:1000
+  shell_test apil189-leak-gates 1000:1000
+  shell_test apil227-misplaced-linking 1000:1000
+  shell_test apil227-expect-delay 1000:1000
+  shell_test apil227-linking-argument 1000:1000
+  shell_test apil228-publish-warnings 1000:1000
+  shell_test apil228-audit-substring 1000:1000
+  shell_test stock-clients 1000:1000
+  shell_test stock-clients-review-speed 1000:1000
+  shell_test stock-clients-review-speed-r2 1000:1000
+  shell_test stock-clients-review-security-r3 1000:1000
+}
+
 run_stage() {
   local stage="$1"
   current="stage $stage"
@@ -241,35 +270,7 @@ run_stage() {
   in_container prepare "$stage"
   # Before the shell tests, so even a run that fails early says which SDK it ran on.
   in_container sdk "$stage"
-  case "$stage" in
-    unit)
-      shell_test apil13-result-boundary 1000:1000
-      shell_test apil13-root-refusal 0:0
-      shell_test apil13-boundary-round-two 1000:1000
-      shell_test apil13-stage-boundary 1000:1000
-      shell_test apil21-test-image-tag 1000:1000
-      shell_test apil21-sdk-info 1000:1000
-      shell_test apil21-sdk-log-link 1000:1000
-      shell_test apil21-tag-collision 1000:1000
-      shell_test apil21-path-refusals 1000:1000
-      shell_test apil21-run-sequence 1000:1000
-      shell_test apil17-demo-image-policy 1000:1000
-      shell_test apil18-prod-stages 1000:1000
-      shell_test apil187-sbom-verify 1000:1000
-      shell_test apil189-sast-gates 1000:1000
-      shell_test apil189-dast-gates 1000:1000
-      shell_test apil189-leak-gates 1000:1000
-      shell_test apil227-misplaced-linking 1000:1000
-      shell_test apil227-expect-delay 1000:1000
-      shell_test apil227-linking-argument 1000:1000
-      shell_test apil228-publish-warnings 1000:1000
-      shell_test apil228-audit-substring 1000:1000
-      shell_test stock-clients 1000:1000
-      shell_test stock-clients-review-speed 1000:1000
-      shell_test stock-clients-review-speed-r2 1000:1000
-      shell_test stock-clients-review-security-r3 1000:1000
-      ;;
-  esac
+  if [ "$stage" = unit ]; then unit_shell_tests; fi
   in_container run "$stage"
   echo "=== stage $stage: PASS"
   current=""

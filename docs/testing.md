@@ -269,10 +269,15 @@ output. The repository holds no client yet: with no folder the stage makes no ex
 With one or more folders, `run.sh` (`run_stock_clients` in `docker/test/prod-target.sh`):
 
 1. Checks every folder first: a name of lower-case letters, digits and dashes, a `Dockerfile` and a `pass.txt`.
-2. Creates an `--internal` network and connects the demo to it under the name `demo`. A client is on that network only,
-   so it has no route out, and it gets no mount, no capability and one variable with a value, `SERVER_HOST=demo`. The
-   proxy variables are set empty, because the Docker client would otherwise add the proxy of its own configuration,
-   credentials included.
+2. Creates an `--internal` network in gateway mode `isolated` (IPv4 and IPv6), so that there is no route out and the
+   Docker host has no address on it, checks what Docker made, and connects the demo to it under the name `demo`. A client
+   is on that network only and gets no mount and no capability. The stage sets `SERVER_HOST=demo` for it and sets the
+   proxy variables empty, because the Docker client would otherwise add the proxy of its own configuration, credentials
+   included; the client's image and Docker add their own variables, such as `PATH`.
+
+   With a client folder the stage needs **Docker Engine 28.0 or newer**, the first with gateway mode `isolated`: 25 and
+   26 accept the option and ignore it, which leaves the host reachable, and 27 refuses it. On an engine that leaves the
+   host an address the stage fails before any client runs. With no client folder there is no such requirement.
 3. Builds and runs each client in turn, waiting at most 120 s for it to end, logs its output and verdict as
    `client-<name>.log` (the image build as `build-client-<name>.log`) and removes it.
 4. Fails the stage when any client failed, after all of them ran.
@@ -766,8 +771,9 @@ container of the same image with no network and the repository mounted read-only
 - `stock-clients.sh`, as container user 1000:1000: the stock-client step of stage 6 against a fake `docker` (see
   [Stock clients](#stock-clients)): with no client folder the calls are unchanged; a planted failing client, a listed
   case that did not run, a wrong or passing expected failure, a wrong exit status, a client that does not build, start
-  or end and a broken folder each fail the stage for their own reason; a client container gets the internal network and
-  one variable with a value, is removed before the demo and is named after its worktree.
+  or end, a network with an address of the Docker host and a broken folder each fail the stage for their own reason;
+  CRLF line ends are read as LF; what a killed run left is removed first; a client container gets the internal network,
+  `SERVER_HOST` and empty proxy variables, is removed before the demo and is named after its worktree.
 - `stock-clients-review-speed.sh`, as container user 1000:1000: the time Docker takes to answer counts toward a
   client's deadline.
 - `stock-clients-review-speed-r2.sh`, as container user 1000:1000: a client whose end is read after the deadline is

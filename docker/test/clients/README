@@ -11,12 +11,14 @@ nothing else is registered. With no folder the stage runs no client.
                 <case>                          the case must pass
                 expect-fail <case> <reason>     the case must fail for exactly this reason; a pass, another reason or
                                                 no run fails the stage
-              A case name is one word. The reason is the rest of the line, without the blanks around it.
+              A case name is one word. The reason is the rest of the line, without the blanks around it. CRLF line
+              ends are read as LF, here and in what the client prints.
 
 What the client's container does:
   - It calls the demo at http://$SERVER_HOST:8080. It is on an internal network that holds the demo and nothing else:
-    no other host, no mount, no capability. The stage sets SERVER_HOST, and sets HTTP_PROXY, HTTPS_PROXY, FTP_PROXY,
-    NO_PROXY and ALL_PROXY, in both cases, to empty, so that no proxy of the host's Docker configuration reaches it.
+    no other host, not the Docker host either (the network has no address on it, which needs Docker Engine 28.0 or
+    newer), no mount, no capability. The stage sets SERVER_HOST, and sets HTTP_PROXY, HTTPS_PROXY, FTP_PROXY, NO_PROXY
+    and ALL_PROXY, in both cases, to empty, so that no proxy of the host's Docker configuration reaches it.
     At run time it takes only what the demo serves; packages and generated code are in the image.
   - It prints one line for each case, and only one, "PASS <case>" or "FAIL <case> <reason>". Other lines are its
     log. A reason must not hold anything that differs between runs (an address, a time, an id), or it cannot be listed.
