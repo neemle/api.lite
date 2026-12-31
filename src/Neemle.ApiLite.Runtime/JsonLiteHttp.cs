@@ -5,9 +5,10 @@ using Neemle.JsonLite;
 namespace Neemle.ApiLite;
 
 // JSON at the HTTP boundary, through the json.lite codec this assembly's generator registered for T. The generated
-// endpoint reads its body with ReadBodyAsync; the other members are for JSON the application exchanges over HTTP outside
-// a generated endpoint (a token or header carrying a JSON document, the body of an outbound request or of a response it
-// reads back), so that it holds the typed value and never the text. T must be a codec root (see docs/json.md).
+// endpoint reads its body with ReadBodyAsync, and ReadBody reads the same from bytes. The other members are for JSON
+// the application exchanges over HTTP outside a generated endpoint (a token or header carrying a JSON document, the
+// body of an outbound request or of a response it reads back), so that it holds the typed value and never the text.
+// T must be a codec root (see docs/json.md).
 public static class JsonLiteHttp
 {
     public const string ContentType = "application/json; charset=utf-8";
@@ -20,7 +21,22 @@ public static class JsonLiteHttp
     public static async Task<T> ReadBodyAsync<T>(HttpRequest request)
     {
         var bytes = await RequestBody.ReadDeclaredAsync(request, request.HttpContext.RequestAborted)
-            ?? throw new JsonException("The request body is not valid UTF-8.");
+            ?? throw new JsonException(NotUtf8);
+        return Decode<T>(bytes);
+    }
+
+    // The same for a request body that is already bytes: UTF-8, as a body whose content type declares no charset is
+    // read, and held to what ReadBodyAsync holds a request to. An empty array throws like an empty body.
+    public static T ReadBody<T>(byte[] utf8)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        return Decode<T>(RequestBody.Utf8Text(utf8) ?? throw new JsonException(NotUtf8));
+    }
+
+    private const string NotUtf8 = "The request body is not valid UTF-8.";
+
+    private static T Decode<T>(byte[] bytes)
+    {
         var value = JsonLiteAdapters.AsRequest(() => JsonCodec<T>.Deserialize(bytes));
         return JsonText.Fault(bytes) is { } fault ? throw new JsonException(fault) : value;
     }

@@ -23,8 +23,28 @@ public static class RequiredBody
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
         var found = await SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, 1);
-        return found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
+        return First(found);
     }
+
+    // FindAsync and FindAllAsync for a request body that is already bytes: UTF-8, as a body whose content type declares
+    // no charset is read.
+    public static string? Find(
+        byte[] utf8, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        return First(Search(RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, 1));
+    }
+
+    public static IReadOnlyList<ValidationError> FindAll(
+        byte[] utf8, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        return Search(
+            RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
+    }
+
+    private static string? First(IReadOnlyList<ValidationError> found) =>
+        found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
 
     // A field a rule of the type has already reported keeps the rule's entry: the rule says why in its own words.
     public static void AddTo(ValidationErrorSink sink, string field, string message)
@@ -56,13 +76,20 @@ public static class RequiredBody
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null) =>
         SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
 
-    // The one walk behind both: it goes no further than the entries asked for.
     private static async Task<IReadOnlyList<ValidationError>> SearchAsync(
         HttpRequest request, string shape, Spelling spelling, int maxDepth, int limit)
     {
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
-        if (RequestBody.Utf8Text(sent, charset) is not { } utf8) return [];
+        return Search(RequestBody.Utf8Text(sent, charset), shape, spelling, maxDepth, limit);
+    }
+
+    // The one walk behind all four: it goes no further than the entries asked for, and finds nothing in bytes that are
+    // no text.
+    private static IReadOnlyList<ValidationError> Search(
+        byte[]? utf8, string shape, Spelling spelling, int maxDepth, int limit)
+    {
+        if (utf8 is null) return [];
         try
         {
             using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
