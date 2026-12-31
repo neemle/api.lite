@@ -150,6 +150,10 @@ stack_facts() {
 
 client_alias=demo
 client_deadline_seconds=120
+# The Docker client adds the proxy of its own configuration (~/.docker/config.json, "proxies"), credentials included, to
+# every container it creates. A client has no way out to use one and no need of it; an empty value given here wins.
+client_no_proxy=(--env HTTP_PROXY= --env http_proxy= --env HTTPS_PROXY= --env https_proxy= --env FTP_PROXY=
+  --env ftp_proxy= --env NO_PROXY= --env no_proxy= --env ALL_PROXY= --env all_proxy=)
 
 client_container_name() { printf 'apilite-client-%s-%s' "$(target_ident)" "$1"; }
 client_image_name() { printf 'apilite-client-%s:%s' "$1" "$(target_ident)"; }
@@ -263,10 +267,11 @@ build_stock_client() {
 }
 
 # start_stock_client <name>: the client's container, on the clients' network and nothing else: no mount, no published
-# port, no capability, and one variable, the name the demo answers to.
+# port, no capability, the name the demo answers to and empty proxy variables.
 start_stock_client() {
   docker run --detach --name "$(client_container_name "$1")" --network "$(client_network_name)" --cap-drop ALL \
-    --security-opt no-new-privileges --env "SERVER_HOST=$client_alias" "$(client_image_name "$1")" > /dev/null
+    --security-opt no-new-privileges "${client_no_proxy[@]}" --env "SERVER_HOST=$client_alias" \
+    "$(client_image_name "$1")" > /dev/null
 }
 
 # client_status <container>: its exit status once it ended, or "timeout" once the deadline passed. The clock decides,

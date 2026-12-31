@@ -270,7 +270,9 @@ With one or more folders, `run.sh` (`run_stock_clients` in `docker/test/prod-tar
 
 1. Checks every folder first: a name of lower-case letters, digits and dashes, a `Dockerfile` and a `pass.txt`.
 2. Creates an `--internal` network and connects the demo to it under the name `demo`. A client is on that network only,
-   so it has no route out, and it gets no mount, no capability and one variable, `SERVER_HOST=demo`.
+   so it has no route out, and it gets no mount, no capability and one variable with a value, `SERVER_HOST=demo`. The
+   proxy variables are set empty, because the Docker client would otherwise add the proxy of its own configuration,
+   credentials included.
 3. Builds and runs each client in turn, waiting at most 120 s for it to end, logs its output and verdict as
    `client-<name>.log` (the image build as `build-client-<name>.log`) and removes it.
 4. Fails the stage when any client failed, after all of them ran.
@@ -765,9 +767,13 @@ container of the same image with no network and the repository mounted read-only
   [Stock clients](#stock-clients)): with no client folder the calls are unchanged; a planted failing client, a listed
   case that did not run, a wrong or passing expected failure, a wrong exit status, a client that does not build, start
   or end and a broken folder each fail the stage for their own reason; a client container gets the internal network and
-  one variable, is removed before the demo and is named after its worktree.
+  one variable with a value, is removed before the demo and is named after its worktree.
 - `stock-clients-review-speed.sh`, as container user 1000:1000: the time Docker takes to answer counts toward a
   client's deadline.
+- `stock-clients-review-speed-r2.sh`, as container user 1000:1000: a client whose end is read after the deadline is
+  taken as timed out.
+- `stock-clients-review-security-r3.sh`, as container user 1000:1000: a proxy of the Docker client's configuration does
+  not reach a client's container.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.

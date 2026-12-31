@@ -196,6 +196,9 @@ said "stock-client ws: passed (2 listed case(s), 0 of them expected to fail)" ||
   fail "no verdict: $(cat "$fixture/run.log")"
 container="apilite-client-$ident-ws"
 start="run --detach --name $container --network $network --cap-drop ALL --security-opt no-new-privileges"
+for proxy in HTTP_PROXY http_proxy HTTPS_PROXY https_proxy FTP_PROXY ftp_proxy NO_PROXY no_proxy ALL_PROXY all_proxy; do
+  start+=" --env $proxy="
+done
 start+=" --env SERVER_HOST=demo apilite-client-ws:$ident"
 in_order "network create --internal $network" "network connect --alias demo $network $demo" \
   "build --progress=plain -t apilite-client-ws:$ident $fixture_repo/docker/test/clients/ws" "$start" \

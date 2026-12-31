@@ -15,8 +15,9 @@ nothing else is registered. With no folder the stage runs no client.
 
 What the client's container does:
   - It calls the demo at http://$SERVER_HOST:8080. It is on an internal network that holds the demo and nothing else:
-    no other host, no mount, no capability, and the stage sets no variable but SERVER_HOST. At run time it takes only
-    what the demo serves; packages and generated code are in the image.
+    no other host, no mount, no capability. The stage sets SERVER_HOST, and sets HTTP_PROXY, HTTPS_PROXY, FTP_PROXY,
+    NO_PROXY and ALL_PROXY, in both cases, to empty, so that no proxy of the host's Docker configuration reaches it.
+    At run time it takes only what the demo serves; packages and generated code are in the image.
   - It prints one line for each case, and only one, "PASS <case>" or "FAIL <case> <reason>". Other lines are its
     log. A reason must not hold anything that differs between runs (an address, a time, an id), or it cannot be listed.
   - It exits 0 when every case passed and 1 when one failed, within 120 seconds. Any other status fails the stage.
