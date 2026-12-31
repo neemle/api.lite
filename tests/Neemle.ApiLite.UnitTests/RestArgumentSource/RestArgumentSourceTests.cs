@@ -116,12 +116,15 @@ public sealed class RestArgumentSourceTests
 
     private const string Other = "22222222-2222-2222-2222-222222222222";
 
+    private const string Held = "33333333-3333-3333-3333-333333333333";
+
     private const string NotGuid = "the current user's identifier is not a GUID";
 
     // What the builder is given here: none of it reads a request, and a refusal returns its text.
     private static ArgumentSource Source(CsExpression pat) => new(
         token => Cs.Id("route").Member("Text").Call(Cs.Literal(token)),
-        _ => Cs.Id("caller"), Cs.Id("query"), Cs.Id("caller"), pat,
+        _ => EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Literal(Held)),
+        Cs.Id("query"), Cs.Id("caller"), pat,
         text => [Cs.Return(Cs.Literal(text))]);
 
     private static ArgumentSource AsRest => Source(EndpointEmit.NotNull(CsEmit.Default()));
@@ -390,10 +393,12 @@ public sealed class RestArgumentSourceTests
     [InlineData(Id, Other, Id + "," + Other)]
     [InlineData("x", Other, "route parameter 'tenantId' must be a valid guid")]
     [InlineData(Id, "x", "route parameter 'scopeId' must be a valid guid")]
+    [InlineData("x", "x", "route parameter 'scopeId' must be a valid guid")]
     public async Task A_gate_id_is_read_from_the_source(string tenant, string scope, string answered)
     {
-        var statements = RouteBinding.Id("__tenantId", "tenantId", "System.Guid", AsRest)
-            .Concat(RouteBinding.Audit("scopeId", AsRest))
+        // In REST's order: the denial audit's id is read before the model's.
+        var statements = RouteBinding.Audit("scopeId", AsRest)
+            .Concat(RouteBinding.Id("__tenantId", "tenantId", "System.Guid", AsRest))
             .ToList();
         statements.Add(Cs.Return(EndpointEmit.GlobalTypeReference("System.String").Member("Join")
             .Call(Cs.Literal(","), Cs.Id("__tenantId"), Cs.Id(EndpointEmit.AuditLocal("scopeId")))));
@@ -415,9 +420,9 @@ public sealed class RestArgumentSourceTests
             "v", "System.Guid", "Fx.Access", null, new ModelMethods(null, null, null, null));
         var plan = new ModelHookPlan([model], null, null, "Fx.Facts", null);
 
-        var built = Compile("RouteString", AsRest, plan);
+        var built = Compile("RouteGuid", AsRest, plan);
 
-        Assert.Equal((200, "gated"), await OverValues(built, "RouteString", "sent", "gated"));
+        Assert.Equal((200, Held), await OverValues(built, "RouteGuid", Other, Id));
     }
 
     [Fact(DisplayName = "[APIL-270] the builder refuses a parameter of a kind it does not bind")]
