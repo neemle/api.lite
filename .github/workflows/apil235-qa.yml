@@ -1,0 +1,39 @@
+name: apil235-qa
+
+on:
+  push:
+    branches:
+      - apil235-qa
+
+permissions:
+  contents: read
+
+jobs:
+  probes:
+    name: QA probes on Kestrel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Probes and the item's tests
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=detailed" \
+            --filter "Qa=Apil235|FullyQualifiedName~CallTokenTests|FullyQualifiedName~ProtocolFaultTests|FullyQualifiedName~ProtocolOptionsTests|FullyQualifiedName~ProtocolContractTests|FullyQualifiedName~ServerLimitReviewTests"
+      - name: Deadline with a throwing callback (observation, alone)
+        if: always()
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -e APIL235_QA_CRASH=1 -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=detailed" --filter "Qa=Apil235Crash" || echo "QA crash probe: exit $?"
