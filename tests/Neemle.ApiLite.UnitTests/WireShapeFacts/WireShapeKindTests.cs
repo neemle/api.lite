@@ -28,9 +28,10 @@ public sealed class WireShapeKindTests
 
     private static readonly Primitive[] Rows =
     [
-        Primitive.Bool, Primitive.SByte, Primitive.Int16, Primitive.Int32, Primitive.Int64, Primitive.Byte, Primitive.UInt16, Primitive.UInt32, Primitive.UInt64,
-        Primitive.Single, Primitive.Double, Primitive.Decimal, Primitive.Char, Primitive.String, Primitive.Uri, Primitive.Guid, Primitive.DateTime,
-        Primitive.DateTimeOffset, Primitive.DateOnly, Primitive.TimeOnly, Primitive.TimeSpan, Primitive.Bytes,
+        Primitive.Bool, Primitive.SByte, Primitive.Int16, Primitive.Int32, Primitive.Int64, Primitive.Byte,
+        Primitive.UInt16, Primitive.UInt32, Primitive.UInt64, Primitive.Single, Primitive.Double, Primitive.Decimal,
+        Primitive.Char, Primitive.String, Primitive.Uri, Primitive.Guid, Primitive.DateTime, Primitive.DateTimeOffset,
+        Primitive.DateOnly, Primitive.TimeOnly, Primitive.TimeSpan, Primitive.Bytes,
     ];
 
     [Fact(DisplayName = "[APIL-268] AC1 every scalar row of the type table has its own kind, on both sides")]
