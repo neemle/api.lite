@@ -130,21 +130,30 @@ def main():
                     "-find", r"MSBuild\**\Bin\MSBuild.exe"], ".")
     msbuild = found.splitlines()[0].strip()
     print(run([msbuild, "-version", "-nologo"], ".")[1].strip(), "|", msbuild)
-    print(run(["dotnet", "--list-sdks"], ".")[1])
     peer_dll = peer()
     common = ["-p:Configuration=Release", "-v:m", "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"]
-    generated = os.path.join("obj", "Release", "net10.0", "generated", "Neemle.ApiLite.Generator")
-    properties = host("vs-properties")
-    run([msbuild, "Host.csproj", "-restore", "-t:Restore", "-nologo"], properties)
-    print(run([msbuild, "Host.csproj", "-nologo", "-p:Configuration=Release",
-               "-getProperty:RoslynTargetsPath,MSBuildSDKsPath,MicrosoftNETBuildTasksDirectoryRoot,"
-               "NETCoreSdkVersion,MSBuildRuntimeType"], properties)[1])
-    for tool, command in (("cli", ["dotnet", "build"]), ("vs", [msbuild, "Host.csproj", "-restore"])):
-        check(f"{tool}-plain", [*command, *common], host(f"{tool}-plain"), generated)
-        check(f"{tool}-peer", [*command, *common], host(f"{tool}-peer", peer_dll), generated)
-        moved = host(f"{tool}-output-path", props="<ApiLitePreCompileOutputPath>$(MSBuildProjectDirectory)/gen out"
-                     "</ApiLitePreCompileOutputPath>")
-        check(f"{tool}-output-path", [*command, *common], moved, "gen out")
+    pin = os.path.join(WORK, "global.json")
+    for sdk in ("10.0.100", None):
+        if sdk:
+            write(pin, '{"sdk":{"version":"' + sdk + '","rollForward":"latestFeature"}}')
+        elif os.path.exists(pin):
+            os.remove(pin)
+        label = "sdk10" if sdk else "latest"
+        properties = host(f"{label}-vs-properties")
+        print(label, "SDK", run(["dotnet", "--version"], properties)[1].strip())
+        run([msbuild, "Host.csproj", "-restore", "-t:Restore", "-nologo"], properties)
+        print(run([msbuild, "Host.csproj", "-nologo", "-p:Configuration=Release",
+                   "-getProperty:RoslynTargetsPath,MicrosoftNETBuildTasksDirectoryRoot,NETCoreSdkVersion"],
+                  properties)[1])
+        target = "net10.0"
+        generated = os.path.join("obj", "Release", target, "generated", "Neemle.ApiLite.Generator")
+        for tool, command in (("cli", ["dotnet", "build"]), ("vs", [msbuild, "Host.csproj", "-restore"])):
+            name = f"{label}-{tool}"
+            check(f"{name}-plain", [*command, *common], host(f"{name}-plain"), generated)
+            check(f"{name}-peer", [*command, *common], host(f"{name}-peer", peer_dll), generated)
+            moved = host(f"{name}-output-path", props="<ApiLitePreCompileOutputPath>$(MSBuildProjectDirectory)/gen out"
+                         "</ApiLitePreCompileOutputPath>")
+            check(f"{name}-output-path", [*command, *common], moved, "gen out")
     print("FAILED: " + (", ".join(FAILED) or "none"))
     sys.exit(1 if FAILED else 0)
 
