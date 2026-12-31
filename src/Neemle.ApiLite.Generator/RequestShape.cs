@@ -46,6 +46,7 @@ internal sealed record RequestShape(EquatableArray<RequestShape.Field> Fields, E
             Number = wire.Pins.FirstOrDefault(pin => pin.Name == parameter.Name)?.Number,
         };
 
+    // A body object with no members gives no field: WireShape.Bodies still says that the action has a body.
     private static IEnumerable<Field> Body(Operation.Parameter parameter, WireShape wire)
     {
         var body = wire.Bodies.Single(one => one.Name == parameter.Name);
