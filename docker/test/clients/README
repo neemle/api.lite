@@ -11,14 +11,14 @@ nothing else is registered. With no folder the stage runs no client.
                 <case>                          the case must pass
                 expect-fail <case> <reason>     the case must fail for exactly this reason; a pass, another reason or
                                                 no run fails the stage
-              A case name is one word. The reason is the rest of the line.
+              A case name is one word. The reason is the rest of the line, without the blanks around it.
 
 What the client's container does:
   - It calls the demo at http://$SERVER_HOST:8080. It is on an internal network that holds the demo and nothing else:
     no other host, no mount, no capability, and the stage sets no variable but SERVER_HOST. At run time it takes only
     what the demo serves; packages and generated code are in the image.
-  - It prints one line for each case, "PASS <case>" or "FAIL <case> <reason>". Other lines are its log. A reason
-    must not hold anything that differs between runs (an address, a time, an id), or it cannot be listed.
+  - It prints one line for each case, and only one, "PASS <case>" or "FAIL <case> <reason>". Other lines are its
+    log. A reason must not hold anything that differs between runs (an address, a time, an id), or it cannot be listed.
   - It exits 0 when every case passed and 1 when one failed, within 120 seconds. Any other status fails the stage.
 
 Packages (rule 804.1):

@@ -278,7 +278,8 @@ With one or more folders, `run.sh` (`run_stock_clients` in `docker/test/prod-tar
 A client fails when its image does not build or its container does not start, when it does not end in time or ends with
 a status other than 0 (no failed case) and 1 (a failed case), when a status and the result lines disagree, when a case
 it printed `FAIL` for is not listed as `expect-fail` with that exact reason, when an `expect-fail` case passed, when a
-listed case printed no result, and when the pass list is empty or has a line of neither form.
+listed case printed no result, when a case printed two, and when the pass list is empty or has a line of neither form.
+It fails too when Docker cannot say whether it ended, cannot give its whole output or cannot remove its container.
 
 Client containers are removed before the demo, and the network after it, also when the stage fails. The containers,
 images and network end in or carry the ident of the worktree (`apilite-client-<ident>-<name>`,
@@ -765,6 +766,8 @@ container of the same image with no network and the repository mounted read-only
   case that did not run, a wrong or passing expected failure, a wrong exit status, a client that does not build, start
   or end and a broken folder each fail the stage for their own reason; a client container gets the internal network and
   one variable, is removed before the demo and is named after its worktree.
+- `stock-clients-review-speed.sh`, as container user 1000:1000: the time Docker takes to answer counts toward a
+  client's deadline.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.

@@ -28,7 +28,9 @@ fail() {
 
 # The fake docker. Every call is one line of the record. A client container is apilite-client-<ident>-<name>, and the
 # folder of <name> in the fixture ($STOCK_REPO) holds what it prints (fake-output), its exit status (fake-status) and,
-# as empty files, that it never ends (fake-running), does not build (fake-build-fails) or start (fake-start-fails).
+# as empty files, that it never ends (fake-running), does not build (fake-build-fails) or start (fake-start-fails), or
+# that docker fails to say whether it runs (fake-inspect-fails), to give its output (fake-logs-fail) or to remove it
+# once it ran (fake-rm-fails).
 cat > "$fixture/bin/docker" << 'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$STOCK_RECORD"
@@ -38,7 +40,10 @@ case "$1" in
   info) echo '["name=seccomp,profile=builtin"]' ;;
   inspect)
     case "$*" in
-      *State.Running*) if [ -e "$folder/fake-running" ]; then echo true; else echo false; fi ;;
+      *State.Running*)
+        [ ! -e "$folder/fake-inspect-fails" ] || exit 1
+        if [ -e "$folder/fake-running" ]; then echo true; else echo false; fi
+        ;;
       *State.ExitCode*) cat "$folder/fake-status" ;;
       *Healthcheck*) printf 'CMD\n./ApiLiteDemo\n--health\n' ;;
       *ReadonlyRootfs*) echo 'readonly=true cap_drop=[ALL] security_opt=[no-new-privileges:true]' ;;
@@ -53,7 +58,12 @@ case "$1" in
     ;;
   export) cat "$STOCK_TAR" ;;
   port) echo 127.0.0.1:49153 ;;
-  logs) cat "$folder/fake-output" ;;
+  logs)
+    cat "$folder/fake-output"
+    : > "$folder/fake-ran"
+    [ ! -e "$folder/fake-logs-fail" ] || exit 1
+    ;;
+  rm) if [ -e "$folder/fake-rm-fails" ] && [ -e "$folder/fake-ran" ]; then exit 1; fi ;;
   build) [ ! -e "$last/fake-build-fails" ] || exit 1 ;;
   run)
     case "$*" in
@@ -72,8 +82,7 @@ case "$1" in
 esac
 exit 0
 FAKE
-printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture/bin/sleep"
-chmod +x "$fixture/bin/docker" "$fixture/bin/sleep"
+chmod +x "$fixture/bin/docker"
 
 # worktree <name>: a repository of its own with the scripts run.sh needs; sets $fixture_repo, $ident, $demo, $network.
 worktree() {
@@ -83,6 +92,9 @@ worktree() {
     "$fixture_repo/docker/test/"
   : > "$fixture_repo/docker-compose.yml"
   : > "$fixture_repo/docker/demo/Dockerfile"
+  # the fixture's copy waits 1 s for a client, not 120
+  sed -i 's/^client_deadline_seconds=120$/client_deadline_seconds=1/' "$fixture_repo/docker/test/prod-target.sh"
+  grep -qx 'client_deadline_seconds=1' "$fixture_repo/docker/test/prod-target.sh" || fail "the deadline is not 120 s"
   ident="$(printf '%s' "$(cd "$fixture_repo" && pwd -P)" | sha256sum | cut -c 1-12)"
   demo="apilite-curl-prod-$ident"
   network="apilite-clients-$ident"
@@ -253,6 +265,22 @@ client ws 'echo\nexpect-fail echo no\n' 'PASS echo\n' 0
 red "a case listed twice" "stock-client ws: pass.txt: lists 'echo' twice"
 client ws 'echo\n' 'PASS echo quickly\n' 0
 red "a PASS line with more than the case" "stock-client ws: not a result line: PASS echo quickly"
+client ws 'echo\n' 'PASS echo\nPASS echo\n' 0
+red "a case with two results" "stock-client ws: case 'echo' printed more than one result"
+client ws 'expect-fail big no\n' 'FAIL big no\nFAIL big no\n' 1
+red "an expected failure with two results" "stock-client ws: case 'big' printed more than one result"
+
+# --- what docker fails to say or do is not taken for a pass
+for fault in "fake-inspect-fails|docker could not say whether the client ended" \
+  "fake-logs-fail|docker could not give its whole output" \
+  "fake-rm-fails|its container could not be removed"; do
+  no_clients
+  client ws 'echo\n' 'PASS echo\n' 0
+  : > "$fixture_repo/docker/test/clients/ws/${fault%%|*}"
+  red "${fault%%|*}" "stock-client ws: ${fault#*|}"
+  removed "${fault%%|*}" ws
+done
+no_clients
 
 # --- a client that does not end, build or start; every other client still runs
 client ws 'echo\n' 'PASS echo\n' 0

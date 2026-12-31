@@ -181,6 +181,7 @@ function result_fail(id, why) {
 }
 function check_status() {
   if (status == "timeout") bad("the client did not end within its deadline")
+  else if (status == "unread") bad("docker could not say whether the client ended")
   else if (status != "0" && status != "1") bad("the client ended with status " status)
   else if (status == "1" && !failures) bad("the client exited 1 with no failed case")
   else if (status == "0" && failures) bad("the client exited 0 with a failed case")
@@ -193,6 +194,9 @@ FILENAME == ARGV[1] {
   } else if (NF > 1) bad("pass.txt: not one case name: " $0)
   else list($1, "")
   next
+}
+/^(PASS|FAIL) / {
+  if ($2 in seen) bad("case \047" $2 "\047 printed more than one result")
 }
 /^PASS / {
   if (NF != 2) bad("not a result line: " $0)
@@ -264,18 +268,33 @@ start_stock_client() {
     --security-opt no-new-privileges --env "SERVER_HOST=$client_alias" "$(client_image_name "$1")" > /dev/null
 }
 
-# client_status <container>: its exit status once it ended, or "timeout" when it still runs after the deadline.
+# client_status <container>: its exit status once it ended, or "timeout" when it still runs after the deadline (counted
+# by the clock, so the time docker takes to answer counts). Fails when docker does not say whether it runs.
 client_status() {
-  local waited=0
-  while [ "$(docker inspect --format '{{.State.Running}}' "$1")" = true ]; do
-    if [ "$waited" -ge "$client_deadline_seconds" ]; then
+  local started=$SECONDS running
+  while :; do
+    running="$(docker inspect --format '{{.State.Running}}' "$1")" || return 1
+    case "$running" in
+      false) break ;;
+      true) ;;
+      *) return 1 ;;
+    esac
+    if [ $((SECONDS - started)) -ge "$client_deadline_seconds" ]; then
       echo timeout
       return 0
     fi
     sleep 1
-    waited=$((waited + 1))
   done
   docker inspect --format '{{.State.ExitCode}}' "$1"
+}
+
+# client_output <container> <name>: what the client printed. It is then removed. Fails, saying why, when docker cannot
+# give the whole output or cannot remove the container.
+client_output() {
+  local result=0
+  docker logs "$1" 2>&1 || { echo "stock-client $2: docker could not give its whole output"; result=1; }
+  docker rm -f "$1" > /dev/null 2>&1 || { echo "stock-client $2: its container could not be removed"; result=1; }
+  return "$result"
 }
 
 # run_stock_client <name>: builds and runs the client, removes it, and logs its output with the verdict on it. It is
@@ -286,9 +305,8 @@ run_stock_client() {
   echo "--- curl-prod: stock client $name (docker/test/clients/$name)"
   build_stock_client "$name" || { echo "stock-client $name: its image did not build" >&2; return 1; }
   start_stock_client "$name" || { echo "stock-client $name: its container did not start" >&2; return 1; }
-  status="$(client_status "$container")"
-  output="$(docker logs "$container" 2>&1)"
-  docker rm -f "$container" > /dev/null 2>&1 || true
+  status="$(client_status "$container")" || status=unread
+  output="$(client_output "$container" "$name")" || result=1
   verdict="$(printf '%s\n' "$output" |
     awk -v client="$name" -v status="$status" "$client_judge" "$repo/docker/test/clients/$name/pass.txt" -)" || result=1
   printf '%s\n%s\n' "$output" "$verdict" | log_to curl-prod "client-$name" || return 1
