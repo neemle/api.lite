@@ -1,7 +1,6 @@
-# APIL-243 probe, temporary: red on purpose.
+# APIL-243 probe, temporary: green, with the answer of the demo to a missing item expected.
 openapi
 no-default-route
 no-external-address
 no-capability
-unknown-item
-never-printed
+expect-fail unknown-item the demo answered 404
