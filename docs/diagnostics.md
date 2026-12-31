@@ -706,3 +706,6 @@ the two names and refuses what no protocol can carry. The message names the meth
 - the `ApiLiteJson` build property is `stj`. A protocol stands on the json.lite path, the default.
 
 The report is made at the marker, in the project whose sources carry it, and the pre-compile runner makes the same one.
+
+In pre-compile mode a marked action that nothing refuses ends the build with `PRECOMPILE002` while the package serves no
+protocol, since the generator has no file to write for it.

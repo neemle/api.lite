@@ -65,14 +65,21 @@ public sealed class ProtocolRunnerTests : IDisposable
 
     private static readonly string Unmarked = Orders("[Get(\"one\")] public Task Read() => Task.CompletedTask;");
 
-    // A run in which the protocol generator wrote nothing, held against what the given sources declare: the state of a
-    // marked build the generator has nothing for.
-    private (int Exit, string Text) Finish(string declared, params ISourceGenerator[] generators)
+    // A run in which the protocol generator wrote nothing, reported as if it had read the given compilation: the state
+    // of a marked build the generator has nothing for, which stays reachable whatever it comes to write.
+    private (int Exit, string Text) Finish(
+        CSharpCompilation read, IReadOnlyList<SyntaxTree> sources, params ISourceGenerator[] generators)
     {
         var run = new ApiPass(Out, generators, CSharpParseOptions.Default, new Dictionary<string, string>())
             .Run(Compile(Unmarked));
         var output = new StringWriter();
-        return (RunReport.Finish(run, Compile(declared), Out, output), output.ToString());
+        return (RunReport.Finish(run with { Read = read }, sources, Out, output), output.ToString());
+    }
+
+    private (int Exit, string Text) Finish(string declared, params ISourceGenerator[] generators)
+    {
+        var read = Compile(declared);
+        return Finish(read, [.. read.SyntaxTrees], generators);
     }
 
     [Theory(DisplayName = "[APIL-236 AC5] a marked action and no file of the protocol generator is PRECOMPILE002")]
@@ -87,8 +94,40 @@ public sealed class ProtocolRunnerTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains(
             "error PRECOMPILE002: generator Neemle.ApiLite.Generator.ProtocolGenerator emitted no file although the "
-            + "sources declare a [Grpc] or [Soap] method", text);
+            + "sources declare a [Grpc] or [Soap] method; this package version writes no file for that protocol yet",
+            text);
         Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact(DisplayName = "[APIL-236 AC5] a marker bound by another generator's file, not by the sources alone, counts")]
+    public void A_marker_another_file_binds_counts()
+    {
+        SyntaxTree[] sources =
+        [
+            GeneratorCompileHarness.Parse(Markers),
+            GeneratorCompileHarness.Parse(Orders("[Rpc] [Get(\"one\")] public Task Read() => Task.CompletedTask;")),
+        ];
+        var alias = GeneratorCompileHarness.Parse("global using Rpc = Neemle.ApiLite.GrpcAttribute;");
+        var read = GeneratorCompileHarness.Compile(
+            "PeerAlias", [.. sources, alias], GeneratorCompileHarness.ShippedReferences());
+
+        var (exit, text) = Finish(read, sources, new ProtocolGenerator().AsSourceGenerator());
+
+        Assert.Equal(1, exit);
+        Assert.Contains("PRECOMPILE002: generator Neemle.ApiLite.Generator.ProtocolGenerator", text);
+    }
+
+    [Fact(DisplayName = "[APIL-236 AC5] the shipped runner fails a marked build exactly when the protocol generator "
+        + "writes no file for it")]
+    public void The_runner_fails_a_marked_build_left_without_a_file()
+    {
+        var source = Orders("[Grpc] [Soap] [Get(\"one\")] public Task Read() => Task.CompletedTask;");
+        var writes = Run(Compile(source)).Result.GeneratedTrees.Length > 0;
+
+        var (exit, text, _) = Execute(source);
+
+        Assert.Equal(!writes, text.Contains("PRECOMPILE002: generator Neemle.ApiLite.Generator.ProtocolGenerator"));
+        Assert.Equal(writes ? 0 : 1, exit);
     }
 
     [Fact(DisplayName = "[APIL-236 AC1, AC5] no marker, or a Grpc attribute that is not ApiLite's, is not "

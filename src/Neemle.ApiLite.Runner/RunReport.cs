@@ -7,28 +7,35 @@ namespace Neemle.ApiLite.Runner;
 // What the runner says and writes about the run whose output it keeps.
 internal static class RunReport
 {
-    // What the sources must declare for a generator to owe a file, and the generator.
-    static readonly (Func<Compilation, bool> Declares, string Declared, string Generator)[] Markers =
+    const string Reference = "a reference it needs is probably missing from refs.txt";
+
+    // What must be declared for a generator to owe a file, what to say when it wrote none, and the generator.
+    static readonly (Func<ApiRun, IReadOnlyList<SyntaxTree>, bool> Declares, string Declared, string Why,
+        string Generator)[] Markers =
     {
         (Written(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?ApiController(?:Attribute)?\b"), "a [ApiController] type",
-            "Neemle.ApiLite.Generator.ApiGenerator"),
+            Reference, "Neemle.ApiLite.Generator.ApiGenerator"),
         (Written(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?McpToolHost(?:Attribute)?\b"), "a [McpToolHost] type",
-            "Neemle.ApiLite.Generator.McpToolGenerator"),
-        // Asked of the symbols and not of the text: other libraries have attributes named Grpc and Soap too.
-        (ProtocolGenerator.Marks, "a [Grpc] or [Soap] method", "Neemle.ApiLite.Generator.ProtocolGenerator"),
+            Reference, "Neemle.ApiLite.Generator.McpToolGenerator"),
+        // Asked of the symbols and not of the text, since other libraries have attributes named Grpc and Soap too, and
+        // of the compilation the run read, since another generator's file may be what binds a marker.
+        ((run, _) => ProtocolGenerator.Marks(run.Read), "a [Grpc] or [Soap] method",
+            "this package version writes no file for that protocol yet, or a reference it needs is missing from "
+            + "refs.txt", "Neemle.ApiLite.Generator.ProtocolGenerator"),
     };
 
-    static Func<Compilation, bool> Written(string marker)
+    // A declaration read from the text of the sources.
+    static Func<ApiRun, IReadOnlyList<SyntaxTree>, bool> Written(string marker)
     {
         var pattern = new Regex(marker);
-        return compilation => compilation.SyntaxTrees.Any(t => pattern.IsMatch(t.GetText().ToString()));
+        return (_, sources) => sources.Any(t => pattern.IsMatch(t.GetText().ToString()));
     }
 
-    public static int Finish(ApiRun run, Compilation compilation, string outDir, TextWriter output)
+    public static int Finish(ApiRun run, IReadOnlyList<SyntaxTree> sources, string outDir, TextWriter output)
     {
         var failed = false;
         foreach (var result in run.Result.Results) failed |= Problems(result, output);
-        if (failed || Silent(run.Result, compilation, output)) return 1;
+        if (failed || Silent(run, sources, output)) return 1;
 
         OutputTree.Write(outDir, run.Files);
         output.WriteLine($"ApiLiteRunner : {run.Files.Count} generated file(s) in {outDir}");
@@ -55,15 +62,15 @@ internal static class RunReport
     }
 
     // A generator that wrote nothing although the sources declare what it is for; the first one is reported.
-    static bool Silent(GeneratorDriverRunResult result, Compilation compilation, TextWriter output)
+    static bool Silent(ApiRun run, IReadOnlyList<SyntaxTree> sources, TextWriter output)
     {
-        foreach (var (declares, declared, generator) in Markers)
+        foreach (var (declares, declared, why, generator) in Markers)
         {
-            var runs = result.Results.Where(r => r.Generator.GetGeneratorType().FullName == generator).ToList();
+            var runs = run.Result.Results.Where(r => r.Generator.GetGeneratorType().FullName == generator).ToList();
             if (runs.Count == 0 || runs.Any(r => r.GeneratedSources.Length > 0)) continue;
-            if (!declares(compilation)) continue;
+            if (!declares(run, sources)) continue;
             output.WriteLine($"ApiLiteRunner : error PRECOMPILE002: generator {generator} emitted no file although the "
-                + $"sources declare {declared}; a reference it needs is probably missing from refs.txt.");
+                + $"sources declare {declared}; {why}.");
             return true;
         }
         return false;

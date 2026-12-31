@@ -37,6 +37,6 @@ public static class Runner
         var api = new ApiPass(arguments.OutDir, generators, parse, arguments.BuildProperties);
         var peers = PeerDriver.Open(arguments.PeerList, parse, output);
         var run = peers is null ? api.Run(compilation) : PeerStability.Run(peers, compilation, api, output);
-        return RunReport.Finish(run, compilation, arguments.OutDir, output);
+        return RunReport.Finish(run, trees, arguments.OutDir, output);
     }
 }
