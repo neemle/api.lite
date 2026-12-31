@@ -156,7 +156,8 @@ client_image_name() { printf 'apilite-client-%s:%s' "$1" "$(target_ident)"; }
 client_network_name() { printf 'apilite-clients-%s' "$(target_ident)"; }
 
 # Reads the pass list, then the client's output on standard input, and prints one line for each thing that is wrong.
-# With -v client=<name> and -v status=<the client's exit status, or timeout>; exits 1 when something was wrong.
+# With -v client=<name>, -v status=<the client's exit status, timeout or unread> and -v broken=1 when docker failed on
+# its output or its removal; exits 1 when something was wrong. A broken run is never said to have passed.
 client_judge='
 function bad(text) { print "stock-client " client ": " text; failed = 1 }
 # what follows the first count words of the line, without the blanks around it
@@ -213,7 +214,7 @@ END {
   if (!total) bad("pass.txt lists no case")
   for (id in listed) if (!(id in seen)) bad("listed case \047" id "\047 did not run")
   check_status()
-  if (!failed)
+  if (!failed && broken != "1")
     print "stock-client " client ": passed (" total " listed case(s), " expected_total + 0 " of them expected to fail)"
   exit failed
 }
@@ -268,22 +269,22 @@ start_stock_client() {
     --security-opt no-new-privileges --env "SERVER_HOST=$client_alias" "$(client_image_name "$1")" > /dev/null
 }
 
-# client_status <container>: its exit status once it ended, or "timeout" when it still runs after the deadline (counted
-# by the clock, so the time docker takes to answer counts). Fails when docker does not say whether it runs.
+# client_status <container>: its exit status once it ended, or "timeout" once the deadline passed. The clock decides,
+# so the time docker takes to answer counts, and an end read after the deadline is not taken as in time. Fails when
+# docker does not say whether it runs.
 client_status() {
   local started=$SECONDS running
   while :; do
     running="$(docker inspect --format '{{.State.Running}}' "$1")" || return 1
-    case "$running" in
-      false) break ;;
-      true) ;;
-      *) return 1 ;;
-    esac
     if [ $((SECONDS - started)) -ge "$client_deadline_seconds" ]; then
       echo timeout
       return 0
     fi
-    sleep 1
+    case "$running" in
+      false) break ;;
+      true) sleep 1 ;;
+      *) return 1 ;;
+    esac
   done
   docker inspect --format '{{.State.ExitCode}}' "$1"
 }
@@ -307,8 +308,8 @@ run_stock_client() {
   start_stock_client "$name" || { echo "stock-client $name: its container did not start" >&2; return 1; }
   status="$(client_status "$container")" || status=unread
   output="$(client_output "$container" "$name")" || result=1
-  verdict="$(printf '%s\n' "$output" |
-    awk -v client="$name" -v status="$status" "$client_judge" "$repo/docker/test/clients/$name/pass.txt" -)" || result=1
+  verdict="$(printf '%s\n' "$output" | awk -v client="$name" -v status="$status" -v broken="$result" \
+    "$client_judge" "$repo/docker/test/clients/$name/pass.txt" -)" || result=1
   printf '%s\n%s\n' "$output" "$verdict" | log_to curl-prod "client-$name" || return 1
   return "$result"
 }

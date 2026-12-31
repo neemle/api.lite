@@ -92,9 +92,9 @@ worktree() {
     "$fixture_repo/docker/test/"
   : > "$fixture_repo/docker-compose.yml"
   : > "$fixture_repo/docker/demo/Dockerfile"
-  # the fixture's copy waits 1 s for a client, not 120
-  sed -i 's/^client_deadline_seconds=120$/client_deadline_seconds=1/' "$fixture_repo/docker/test/prod-target.sh"
-  grep -qx 'client_deadline_seconds=1' "$fixture_repo/docker/test/prod-target.sh" || fail "the deadline is not 120 s"
+  # the fixture's copy waits 2 s for a client, not 120
+  sed -i 's/^client_deadline_seconds=120$/client_deadline_seconds=2/' "$fixture_repo/docker/test/prod-target.sh"
+  grep -qx 'client_deadline_seconds=2' "$fixture_repo/docker/test/prod-target.sh" || fail "the deadline is not 120 s"
   ident="$(printf '%s' "$(cd "$fixture_repo" && pwd -P)" | sha256sum | cut -c 1-12)"
   demo="apilite-curl-prod-$ident"
   network="apilite-clients-$ident"
@@ -278,6 +278,7 @@ for fault in "fake-inspect-fails|docker could not say whether the client ended" 
   client ws 'echo\n' 'PASS echo\n' 0
   : > "$fixture_repo/docker/test/clients/ws/${fault%%|*}"
   red "${fault%%|*}" "stock-client ws: ${fault#*|}"
+  said "stock-client ws: passed" && fail "${fault%%|*}: the client is also said to have passed"
   removed "${fault%%|*}" ws
 done
 no_clients
