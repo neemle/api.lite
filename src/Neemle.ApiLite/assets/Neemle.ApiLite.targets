@@ -35,8 +35,9 @@
        is given @(Analyzer), @(AdditionalFiles) and @(EditorConfigFiles) (the file MSBuild generates from the build
        properties and file metadata is among them) in peers.txt, and the SDK's compiler as its first probe directory
        ($(RoslynTargetsPath)/bincore, where it exists), because a generator may be built for a compiler newer than the
-       package's. With them go Optimize, CheckForOverflowUnderflow and PlatformTarget, which a generator may read from
-       the compilation. What those generators add is read only: it is neither written nor added to @(Compile).
+       package's. With them go Optimize, CheckForOverflowUnderflow, PlatformTarget and Deterministic, which a generator
+       may read from the compilation. What those generators add is read only: it is neither written nor added to
+       @(Compile).
        ApiLitePreCompileReadPeers=false turns this off, compiler and all. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
@@ -177,7 +178,8 @@
       <_ApiLitePeerList>&quot;peers:$(_ApiLiteWorkDir)peers.txt&quot;</_ApiLitePeerList>
       <_ApiLiteBuild>&quot;Optimize=$(Optimize)&quot; &quot;PlatformTarget=$(PlatformTarget)&quot;</_ApiLiteBuild>
       <_ApiLiteChecked>&quot;CheckForOverflowUnderflow=$(CheckForOverflowUnderflow)&quot;</_ApiLiteChecked>
-      <_ApiLiteSettings>$(_ApiLiteBuild) $(_ApiLiteChecked)</_ApiLiteSettings>
+      <_ApiLiteRepeat>&quot;Deterministic=$(Deterministic)&quot;</_ApiLiteRepeat>
+      <_ApiLiteSettings>$(_ApiLiteBuild) $(_ApiLiteChecked) $(_ApiLiteRepeat)</_ApiLiteSettings>
       <_ApiLitePeerArguments>$(_ApiLitePeerList) &quot;$(_ApiLiteNs)&quot; $(_ApiLiteSettings)</_ApiLitePeerArguments>
     </PropertyGroup>
     <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot; $(_ApiLitePeerArguments)"

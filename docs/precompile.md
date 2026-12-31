@@ -69,9 +69,9 @@ A generator that runs inside the compiler sees no other generator's output. The 
 it can: it runs every generator of the project but ApiLite's own, with the parse options, additional files and
 analyzer-config options the compiler gives them (the file MSBuild generates from the build properties and the file
 metadata included). The compilation they read has the project's optimization level (`Optimize`), overflow checking
-(`CheckForOverflowUnderflow`) and platform (`PlatformTarget`), so a generator that chooses what it adds by one of them
-adds what it adds in the compiler. The ApiLite generators then read the compile items together with what those
-generators added.
+(`CheckForOverflowUnderflow`), platform (`PlatformTarget`) and determinism (`Deterministic`), so a generator that
+chooses what it adds by one of them adds what it adds in the compiler. The ApiLite generators then read the compile
+items together with what those generators added.
 A constant another generator declares, an enum member, a member of a partial type and a whole type are read as if they
 were written in source. No generator has to know about ApiLite and none is named in the package.
 
@@ -119,6 +119,11 @@ builds.
   no `$(RoslynTargetsPath)/bincore` directory, the runner keeps the package's compiler and a generator that needs a
   newer one is `PRECOMPILE010`.
 - An analyzer or additional file that a target adds after `ApiLitePreCompile` is not seen.
+- The runner builds the compilation from the settings named above and the project's output type, nullable context and
+  unsafe switch; the parse options from the language version, the symbols, the documentation switch and the interceptor
+  namespaces. Another compiler setting (strong-name signing, `StartupObject`, the module name, warning levels and
+  severities, `Features`) is not passed: a generator that chooses what it adds by one can give ApiLite a value the
+  compiler does not get.
 - A generator that does not give the same output for the same input can give ApiLite a value the compiler does not get.
 - A generator that never returns, or that ends the process (a stack overflow, `Environment.FailFast`), cannot be
   contained in the runner: set `ApiLitePreCompileReadPeers=false`.

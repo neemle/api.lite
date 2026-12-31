@@ -45,12 +45,13 @@ internal static class CompileSettings
             "annotations" => NullableContextOptions.Annotations,
             _ => NullableContextOptions.Disable,
         };
-        // Optimize, the overflow check and the platform reach the other generators, which may choose what they add by
-        // them; the target passes them while it reads those generators.
+        // Optimize, the overflow check, the platform and determinism reach the other generators, which may choose what
+        // they add by them; the target passes them while it reads those generators.
         return new CSharpCompilationOptions(
             kind, nullableContextOptions: nullable, allowUnsafe: IsTrue(o, "AllowUnsafeBlocks"),
             optimizationLevel: IsTrue(o, "Optimize") ? OptimizationLevel.Release : OptimizationLevel.Debug,
-            checkOverflow: IsTrue(o, "CheckForOverflowUnderflow"), platform: Target(o));
+            checkOverflow: IsTrue(o, "CheckForOverflowUnderflow"), platform: Target(o),
+            deterministic: IsTrue(o, "Deterministic"));
     }
 
     // PlatformTarget as the compiler takes it: a name of Platform in any case, AnyCpu when it is empty.
