@@ -1,4 +1,4 @@
-# APIL-243, throwaway, never merge: start_stock_client against a real Docker whose client configuration names a proxy.
+# APIL-243, throwaway, never merge: which Docker engines accept gateway mode isolated, and what a container reaches.
 name: apil243-proxycheck
 on:
   push:
@@ -7,34 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
-  proxy:
+  engines:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ['24', '26', '27', '28', '29']
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: The proxy variables a stock client's container gets
-        run: |
-          set -euo pipefail
-          repo="$PWD"
-          image=apilite-test:local
-          source docker/test/prod-target.sh
-          printf 'FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine\nCMD ["env"]\n' |
-            docker build -q -t "$(client_image_name probe)" -
-          config="$(mktemp -d)"
-          url=http://made-up:made-up@proxy.invalid:3128
-          printf '{"proxies":{"default":{"httpProxy":"%s","httpsProxy":"%s","ftpProxy":"%s","allProxy":"%s",' \
-            "$url" "$url" "$url" "$url" > "$config/config.json"
-          printf '"noProxy":"made-up.invalid"}}}' >> "$config/config.json"
-          export DOCKER_CONFIG="$config"
-          echo "--- a plain docker run"
-          docker run --rm "$(client_image_name probe)" | grep -i '_proxy=' | sort
-          echo "--- start_stock_client"
-          docker network create --internal "$(client_network_name)" > /dev/null
-          start_stock_client probe
-          docker wait "$(client_container_name probe)" > /dev/null
-          got="$(docker logs "$(client_container_name probe)" | grep -i '_proxy=' | sort)"
-          echo "$got"
-          [ "$(grep -c '=$' <<< "$got")" = 10 ]
-          if grep -q '=.' <<< "$got"; then exit 1; fi
+      - name: The runner's own engine
+        run: docker version --format '{{.Server.Version}}'
+      - name: Plain daemon
+        run: bash .github/apil243/engines.sh ${{ matrix.engine }}
+      - name: Daemon that gives every bridge network IPv6
+        run: >-
+          bash .github/apil243/engines.sh ${{ matrix.engine }}
+          --default-network-opt=bridge=com.docker.network.enable_ipv6=true
