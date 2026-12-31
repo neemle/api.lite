@@ -10,6 +10,8 @@
   output. Every pre-compile build takes longer. The default mode is unchanged and does not read other generators
   (docs/peer-generators.md).
 - `ApiLitePreCompile=true` with `ApiLiteJson=stj` and `PublishAot` builds (it failed with `CS9144`).
+- `ApiLitePreCompile=true` builds on Windows (it failed with `PRECOMPILE006`), with `dotnet build` and with Visual
+  Studio's MSBuild, where the runner takes the .NET SDK's compiler.
 
 ## 0.1.0-pre.12
 

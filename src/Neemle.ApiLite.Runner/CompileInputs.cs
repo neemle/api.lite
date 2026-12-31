@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Neemle.ApiLite.Runner;
 
@@ -16,7 +17,9 @@ internal static class CompileInputs
                 output.WriteLine($"ApiLiteRunner : error PRECOMPILE003: the compile item '{path}' does not exist.");
                 return null;
             }
-            var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(path), parse, path);
+            // The text keeps its encoding, as in the compiler: a generator may write its own file with it.
+            using var stream = File.OpenRead(path);
+            var tree = CSharpSyntaxTree.ParseText(SourceText.From(stream), parse, path);
             var syntaxError = tree.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
             if (syntaxError is not null)
             {

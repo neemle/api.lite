@@ -799,6 +799,7 @@ sources they build are in `tests/PackConsumer`.
   source. Codes: `CONSUMER_PR_PEER` (a stand-in peer did not build), `CONSUMER_PR_VALUES` (the values and the added
   member of a peer do not give the twin's files or diagnostics), `CONSUMER_PR_P6` (a disagreeing schema constant is not
   `APILITE013` once), `CONSUMER_PR_NEWER` (a peer built against a newer compiler than the package's is not read),
+  `CONSUMER_PR_BINCORE` (such a peer is not read where MSBuild's compiler folder has no `bincore`),
   `CONSUMER_PR_INPUTS` (a value from an additional file, a build property and file metadata is not read),
   `CONSUMER_PR_SETTINGS` (a peer does not read the optimization level, overflow check or platform of the build),
   `CONSUMER_PR_COMPILE` (a peer's file is compiled or written), `CONSUMER_PR_INCREMENTAL` (an unchanged build rewrites,
