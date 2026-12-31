@@ -20,6 +20,16 @@ public sealed class WireShapeNumberTests
             public string Name { get; }
         }
         public sealed class Older { [JsonInclude, GrpcField(5)] public int Field; }
+        public sealed class Chosen
+        {
+            [JsonConstructor] public Chosen() { }
+            public Chosen([GrpcField(12)] string name) => Name = name;
+            public string Name { get; set; } = "";
+        }
+        public sealed record Marked([GrpcField(13)] string Name)
+        {
+            [JsonConstructor] public Marked() : this("") { }
+        }
         public sealed record Line(string Label);
         """;
 
@@ -28,6 +38,8 @@ public sealed class WireShapeNumberTests
         [Post("positional")] public Task<Outcome<Positional>> Order(Positional body) => null!;
         [Post("child")] public Task<Outcome<Child>> Inherit(Child body) => null!;
         [Post("built")] public Task<Outcome<Built>> Build(Built body) => null!;
+        [Post("chosen")] public Task<Outcome<Chosen>> Choose(Chosen body) => null!;
+        [Post("marked")] public Task<Outcome<Marked>> Mark(Marked body) => null!;
         [Post("older")] public Task<Outcome<Older>> Old(Older body) => null!;
         [Post("line")] public Task<IResult> Pinned([GrpcField(2)] Line line) => null!;
         [Get("read/{id}")]
@@ -40,11 +52,13 @@ public sealed class WireShapeNumberTests
         WireFactsFixture.Single(messages, name).Members.Select(member => member.Name + "=" + member.Number);
 
     [Theory(DisplayName = "[APIL-268] AC2 a pinned number is read from the property, from what it overrides and from "
-        + "the constructor parameter that sets it, on both sides")]
+        + "the constructor parameter that declares or sets it, on both sides")]
     [InlineData("Derive", "Derived", "code=7")]
     [InlineData("Order", "Positional", "first=3 second=4 third= named= unstated=")]
     [InlineData("Inherit", "Child", "own= inherited=9")]
     [InlineData("Build", "Built", "name=11")]
+    [InlineData("Choose", "Chosen", "name=")]
+    [InlineData("Mark", "Marked", "name=13")]
     public void A_pinned_number_is_carried(string action, string type, string expected)
     {
         var shape = WireShapeFixture.Read(WireFactsFixture.Compile(Types, Actions), action);

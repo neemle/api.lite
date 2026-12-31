@@ -22,9 +22,14 @@ internal sealed partial record WireShape(
     internal enum Form { Scalar, Enum, Json, Object, List, Map, Refused }
 
     // Type names a scalar or an enum, and for an object the Id of its message; Element is the value of a list or of a
-    // map. Json is a value told as JSON text. Nullable says the declared type allows a null, and Kind is a scalar's.
-    internal sealed record Value(
-        Form Form, string Type = "", Value? Element = null, bool Nullable = false, Kind Kind = Kind.None);
+    // map. Json is a value told as JSON text. Nullable says the declared type allows a null, Kind is a scalar's, and
+    // ThreeState is the wrapper the declared type has, of an element as of a member.
+    internal sealed record Value(Form Form, string Type = "", Value? Element = null, Kind Kind = Kind.None)
+    {
+        internal bool Nullable { get; init; }
+
+        internal ThreeState ThreeState { get; init; }
+    }
 
     // Defaulted: a member left out keeps a value that is not null, as REST's required members are decided. Required and
     // Rules are what the OpenAPI document states of a request member; a result has neither. Rules are of the action
@@ -32,8 +37,6 @@ internal sealed partial record WireShape(
     internal sealed record Member(string Name, Value Value)
     {
         internal bool Defaulted { get; init; }
-
-        internal ThreeState ThreeState { get; init; }
 
         internal int? Number { get; init; }
 
@@ -107,7 +110,6 @@ internal sealed partial record WireShape(
             return new Member(name, value)
             {
                 Defaulted = RequiredMembers.Defaulted(parameter, parameter.Type),
-                ThreeState = WireShapeFacts.ThreeStateOf(parameter.Type),
                 Number = WireShapeFacts.Number(parameter),
             };
         }
@@ -147,13 +149,11 @@ internal sealed partial record WireShape(
             foreach (var (member, spelt) in written ? Written(type) : Read(type))
                 if (spelt is { } name)
                 {
-                    var declared = OpenApiBodySchema.TypeOf(member);
-                    var value = Site(declared, member, path + "." + name, depth);
+                    var value = Site(OpenApiBodySchema.TypeOf(member), member, path + "." + name, depth);
                     var fact = new Member(name, value)
                     {
                         Defaulted = required.HasDefault(type, member),
-                        ThreeState = WireShapeFacts.ThreeStateOf(declared),
-                        Number = WireShapeFacts.NumberOf(type, member),
+                        Number = WireShapeFacts.NumberOf(type, member, compilation.Assembly, wire.SystemTextJson),
                     };
                     members.Add(written ? fact : Stated(type, id, member, fact, enforced));
                 }
@@ -195,7 +195,11 @@ internal sealed partial record WireShape(
                     + "with a growing argument becomes, has no end to describe");
             var (read, target) = rest.Opening(declared);
             var nullable = RequiredMembers.AllowsNull(declared) || RequiredMembers.AllowsNull(read);
-            return Formed(read, target, member, path, depth) with { Nullable = nullable };
+            return Formed(read, target, member, path, depth) with
+            {
+                Nullable = nullable,
+                ThreeState = WireShapeFacts.ThreeStateOf(declared),
+            };
         }
 
         private Value Formed(ITypeSymbol read, ITypeSymbol target, ISymbol? member, string path, int depth)

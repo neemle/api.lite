@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -34,6 +35,7 @@ public sealed class WireShapeRuleTests
         [Post("lines")] public Task<IResult> Lines(List<Line> body) => null!;
         [Post("plain")] public Task<IResult> Under(Plain body) => null!;
         [Post("array")] public Task<IResult> Arrayed(Line[] body) => null!;
+        [Post("many")] public Task<IResult> Many(List<Draft> body) => null!;
         """;
 
     private static readonly (string, string) Publishing = ("ApiLitePublishValidation", "true");
@@ -125,13 +127,7 @@ public sealed class WireShapeRuleTests
     {
         var only = Actions.Split('\n').Single(line => line.Contains(" " + action + "(", StringComparison.Ordinal));
         var compilation = WireFactsFixture.Compile(Types, only, platform: true);
-        var properties = new BuildProperties(
-            new Dictionary<string, string> { ["build_property.ApiLitePublishValidation"] = publish });
-        var run = GeneratorCompileHarness.Run(compilation, properties, new OpenApiGenerator());
-        var constant = (string)GeneratorCompileHarness.EmitAndLoad(run).GetTypes()
-            .Single(type => type.Name.EndsWith("OpenApi", StringComparison.Ordinal))
-            .GetField("Schemas")!.GetRawConstantValue()!;
-        using var schemas = JsonDocument.Parse("{" + constant + "}");
+        using var schemas = Schemas(compilation, publish);
 
         var shape = WireShapeFixture.Read(
             compilation, action, ("ApiLitePublishValidation", publish));
@@ -146,6 +142,41 @@ public sealed class WireShapeRuleTests
                 : [];
             Assert.Equal(required, message.Members.Where(m => m.Required).Select(m => m.Name));
         }
+    }
+
+    [Fact(DisplayName = "[APIL-268] AC3 merged by id, none where one action's shape carries none, the rules of "
+        + "several actions are those of their one OpenAPI document")]
+    public void The_rules_of_several_actions_merge_into_the_document()
+    {
+        var both = string.Join('\n', Actions.Split('\n').Where(line =>
+            line.Contains(" Save(", StringComparison.Ordinal) || line.Contains(" Many(", StringComparison.Ordinal)));
+        var compilation = WireFactsFixture.Compile(Types, both, platform: true);
+        using var schemas = Schemas(compilation, "true");
+        var shapes = new[] { "Save", "Many" }
+            .Select(action => WireShapeFixture.Read(compilation, action, Publishing)).ToArray();
+
+        var alone = Spelt(shapes[0].Requests, "Draft");
+        var merged = shapes.SelectMany(shape => shape.Requests).GroupBy(message => message.Id).ToArray();
+
+        Assert.NotEmpty(alone);
+        foreach (var group in merged)
+        {
+            var carried = group
+                .Select(message => message.Members.SelectMany(Spelt).Order(StringComparer.Ordinal).ToArray())
+                .OrderBy(rules => rules.Length).First();
+            Assert.Equal(Published(schemas.RootElement.GetProperty(group.First().Name)), carried);
+        }
+    }
+
+    private static JsonDocument Schemas(CSharpCompilation compilation, string publish)
+    {
+        var properties = new BuildProperties(
+            new Dictionary<string, string> { ["build_property.ApiLitePublishValidation"] = publish });
+        var run = GeneratorCompileHarness.Run(compilation, properties, new OpenApiGenerator());
+        var constant = (string)GeneratorCompileHarness.EmitAndLoad(run).GetTypes()
+            .Single(type => type.Name.EndsWith("OpenApi", StringComparison.Ordinal))
+            .GetField("Schemas")!.GetRawConstantValue()!;
+        return JsonDocument.Parse("{" + constant + "}");
     }
 
     [Fact(DisplayName = "[APIL-268] AC5 two reads with their facts are equal values, and a changed rule is another one")]

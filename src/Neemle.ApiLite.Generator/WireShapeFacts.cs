@@ -74,7 +74,8 @@ internal static class WireShapeFacts
         "System.DateOnly" => WireShape.Kind.DateOnly,
         "System.TimeOnly" => WireShape.Kind.TimeOnly,
         "System.TimeSpan" => WireShape.Kind.TimeSpan,
-        _ => WireShape.Kind.Uri,
+        "System.Uri" => WireShape.Kind.Uri,
+        _ => WireShape.Kind.None,
     };
 
     internal static WireShape.ThreeState ThreeStateOf(ITypeSymbol declared) =>
@@ -110,21 +111,31 @@ internal static class WireShapeFacts
         .Select(a => a.ConstructorArguments is [{ Value: int number }, ..] ? number : (int?)null)
         .FirstOrDefault();
 
-    // Pinned on the member, on what it overrides, or on a constructor parameter that sets it (a positional record).
-    internal static int? NumberOf(INamedTypeSymbol owner, ISymbol member) =>
-        Carriers(owner, member).Select(Number).FirstOrDefault(number => number is not null);
+    // Pinned on the member, on what it overrides, on the positional parameter of a record that declares it, or on the
+    // parameter of the constructor the codec calls that binds it.
+    internal static int? NumberOf(
+        INamedTypeSymbol owner, ISymbol member, IAssemblySymbol host, bool systemTextJson) =>
+        Carriers(owner, member, host, systemTextJson).Select(Number).FirstOrDefault(number => number is not null);
 
-    private static IEnumerable<ISymbol> Carriers(INamedTypeSymbol owner, ISymbol member)
+    private static IEnumerable<ISymbol> Carriers(
+        INamedTypeSymbol owner, ISymbol member, IAssemblySymbol host, bool systemTextJson)
     {
         if (member is not IPropertySymbol property) return [member];
         var declarations = ValidationGenerator.Chain(property).ToArray();
-        var parameters = declarations.Select(declared => declared.ContainingType).Prepend(owner)
-            .SelectMany(type => type.InstanceConstructors)
-            .SelectMany(constructor => constructor.Parameters)
-            .Where(parameter => string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase)
-                && SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type));
-        return declarations.Cast<ISymbol>().Concat(parameters);
+        var bound = declarations
+            .Select(declared => WireMembers.Parameter(declared, declared.ContainingType, host, systemTextJson))
+            .Prepend(WireMembers.Parameter(property, owner, host, systemTextJson))
+            .OfType<IParameterSymbol>();
+        return declarations.Cast<ISymbol>().Concat(declarations.SelectMany(Positional)).Concat(bound);
     }
+
+    // The parameter a positional record declares the property with: the two share their source.
+    private static IEnumerable<IParameterSymbol> Positional(IPropertySymbol property) =>
+        property.ContainingType.InstanceConstructors
+            .SelectMany(constructor => constructor.Parameters)
+            .Where(parameter => parameter.DeclaringSyntaxReferences.Any(written =>
+                property.DeclaringSyntaxReferences.Any(declared =>
+                    declared.SyntaxTree == written.SyntaxTree && declared.Span == written.Span)));
 
     // What REST publishes of a member's rules, asked of the writer of the OpenAPI document. A rule restated on an
     // override is written under allOf there, and is listed with the others here.

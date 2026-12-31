@@ -47,6 +47,16 @@ public sealed class WireShapeKindTests
         }
     }
 
+    [Fact(DisplayName = "[APIL-268] AC1 a type that is no scalar row has no kind")]
+    public void No_other_type_is_given_a_kind()
+    {
+        var compilation = WireFactsFixture.Compile(Types, Actions);
+
+        var line = compilation.GetTypeByMetadataName("Shapes.Line")!;
+
+        Assert.Equal(Primitive.None, WireShapeFacts.KindOf(line));
+    }
+
     [Fact(DisplayName = "[APIL-268] AC1 an enum, a JSON value, an object by reference, a list and a map are told by "
         + "their form and have no scalar kind")]
     public void The_other_rows_are_forms()

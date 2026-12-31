@@ -29,6 +29,7 @@ public sealed class WireShapeDefaultTests
             int A, int B = 0, int? C = null, int? D = 4, string? E = null, string F = "x", Guid G = default,
             Optional<int> H = default);
         public readonly record struct Spot(int X);
+        public sealed record Held(List<Optional<int>> Each, Dictionary<string, Clearable<int>> ByKey);
         """;
 
     private const string Actions = """
@@ -37,6 +38,7 @@ public sealed class WireShapeDefaultTests
         [Post("none")] public Task<IResult> NoList(List<int>? ids = null) => null!;
         [Post("spot")] public Task<IResult> At(Spot spot = default) => null!;
         [Post("wrapped")] public Task<IResult> Wrapped(Optional<int> wrapped = default) => null!;
+        [Post("held")] public Task<Outcome<Held>> Hold(Held body) => null!;
         """;
 
     private static IEnumerable<string> Defaulted(IEnumerable<WireShape.Message> messages, string name) =>
@@ -70,8 +72,19 @@ public sealed class WireShapeDefaultTests
             Assert.Equal(
                 ["sent=Optional", "cleared=Clearable", "strict=StrictNumeric", "preset=Optional"],
                 WireFactsFixture.Single(messages, "Set").Members
-                    .Where(member => member.ThreeState != ThreeState.None)
-                    .Select(member => member.Name + "=" + member.ThreeState));
+                    .Where(member => member.Value.ThreeState != ThreeState.None)
+                    .Select(member => member.Name + "=" + member.Value.ThreeState));
+    }
+
+    [Fact(DisplayName = "[APIL-268] AC1 an element and a map value keep the wrapper they are declared with")]
+    public void A_wrapped_element_is_told()
+    {
+        var shape = WireShapeFixture.Read(WireFactsFixture.Compile(Types, Actions), "Hold");
+
+        foreach (var messages in new[] { shape.Requests, shape.Results })
+            Assert.Equal(
+                [ThreeState.Optional, ThreeState.Clearable],
+                WireFactsFixture.Single(messages, "Held").Members.Select(m => m.Value.Element!.ThreeState));
     }
 
     [Fact(DisplayName = "[APIL-268] AC1 a body parameter carries its default and its three-state kind")]
@@ -86,7 +99,7 @@ public sealed class WireShapeDefaultTests
         Assert.False(list.Defaulted);
         Assert.True(spot.Defaulted);
         Assert.False(wrapped.Defaulted);
-        Assert.Equal(ThreeState.None, spot.ThreeState);
-        Assert.Equal(ThreeState.Optional, wrapped.ThreeState);
+        Assert.Equal(ThreeState.None, spot.Value.ThreeState);
+        Assert.Equal(ThreeState.Optional, wrapped.Value.ThreeState);
     }
 }
