@@ -188,6 +188,8 @@ public sealed class QaSourceParityTests(ITestOutputHelper told)
         told.WriteLine(
             $"QA-PARITY actions={controller.Actions.Count()} compared={compared} accepting={accepted.Count} "
             + $"refusing={refused.Count} differences={differences.Count} never-accepted=[{string.Join(",", never)}]");
+        Console.WriteLine("QA-PARITY refused-by-generator rows: " + string.Join(" ", QaMatrix.Rows
+            .Where(r => left.Contains(r.Name)).Select(r => r.Name + ":" + r.Kind + ":" + r.Type + ":" + r.Rule + ";")));
         Console.WriteLine(
             $"QA-PARITY actions={controller.Actions.Count()} compared={compared} accepting={accepted.Count} "
             + $"refusing={refused.Count} differences={differences.Count} never-accepted=[{string.Join(",", never)}]");

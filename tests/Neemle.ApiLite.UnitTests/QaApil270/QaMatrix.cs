@@ -83,8 +83,8 @@ internal static class QaMatrix
             [Get("x/mixed/{id}/{n}")]
             public Task<IResult> Mixed(
                 [ApiParam("q", MinLength = 1)] string q, Guid id, [CurrentUser] Guid user, double? ratio,
-                [ApiParam("n", Minimum = 1)] long n, [CurrentPat] Token? token,
-                [ApiParam("tags", Single = true)] IReadOnlyList<string> tags, DateOnly day, int limit = 5) =>
+                long n, [CurrentPat] Token? token,
+                [ApiParam("tags", Single = true)] IReadOnlyList<string> tags, DateOnly day, [ApiParam("l", Minimum = 1, Maximum = 9)] int limit = 5) =>
                 Show.As(q + "," + id + "," + user + "," + ratio + "," + n + "," + tags.Count + "," + day.DayNumber
                     + "," + limit);
         """;
