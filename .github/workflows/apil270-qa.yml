@@ -1,0 +1,30 @@
+name: apil270-qa
+
+on:
+  push:
+    branches:
+      - apil270-qa
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: base against head, source parity, QA mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Run the QA proofs
+        run: bash .github/apil270-qa.sh
+      - name: Keep the dumps
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: apil270-qa-dumps
+          path: .dev-temp/qa
+          include-hidden-files: true
+          retention-days: 7
