@@ -50,37 +50,69 @@ internal sealed class AuthChainStep : IEndpointFilter
     // An endpoint that restricts its caller ([Authorize(Scheme = ...)], written as endpoint metadata by the generated
     // code) is walked over the listed providers only, challenges with theirs, and refuses a principal that names
     // another provider, one stashed before included.
-    internal async Task RunAsync(HttpContext ctx)
+    internal Task RunAsync(HttpContext ctx) =>
+        RunAsync(ctx, ctx.GetEndpoint()?.Metadata.GetMetadata<AuthorizeAttribute>()?.Scheme);
+
+    // The same step for a caller that says the action's list itself: a protocol, whose one endpoint serves many
+    // operations.
+    internal async Task RunAsync(HttpContext ctx, string? allowed)
     {
-        var allowed = ctx.GetEndpoint()?.Metadata.GetMetadata<AuthorizeAttribute>()?.Scheme;
-        if (allowed is null)
+        var (listed, challenges) = Listed(allowed);
+        if (ChainStash.Read(ctx) is null && Enter(ctx))
         {
-            await WalkAsync(ctx, Providers, Challenges);
-            return;
+            ChainStash.Write(ctx, await WalkAsync(ctx, listed, challenges));
         }
 
-        var (listed, challenges) = ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
-        await WalkAsync(ctx, listed, challenges);
-        Enforce(ctx, allowed, challenges);
+        if (allowed is not null && ChainStash.Read(ctx) is { } stored)
+        {
+            ChainStash.Write(ctx, Judged(stored, allowed, challenges));
+        }
     }
 
-    private async Task WalkAsync(
-        HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, ProviderChallenges challenges)
+    // What RunAsync would decide for this list, asked before the operation is known: null when the caller is accepted,
+    // else the outcome to refuse with. No outcome is stored and the request keeps its own services.
+    internal async Task<ChainOutcome?> RefusalAsync(HttpContext ctx, string? allowed)
+    {
+        var (listed, challenges) = Listed(allowed);
+        var services = ctx.RequestServices;
+        try
+        {
+            var stored = ChainStash.Read(ctx);
+            if (stored is null && !Enter(ctx)) return HostAccepts(ctx, allowed) ? null : ChainOutcome.Failed;
+            var outcome = Judged(stored ?? await WalkAsync(ctx, listed, challenges), allowed, challenges);
+            return outcome.Verdict == ChainVerdict.Authenticated ? null : outcome;
+        }
+        finally
+        {
+            ctx.RequestServices = services;
+        }
+    }
+
+    // Whether a host with no Auth configuration can serve a list at all: its one provider is named "bearer".
+    internal static bool HostMayServe(string? allowed) =>
+        allowed is null || SchemeList.Permits(allowed, LegacyAuthenticatorHolder.Scheme);
+
+    // False where the step asks no provider: no IAuthenticator, or a host with no Auth configuration, whose own
+    // authenticator the facade asks later. A host's authenticator is held once for the request.
+    private bool Enter(HttpContext ctx)
     {
         var services = ctx.RequestServices;
-        if (services is LegacyRequestServices || ChainStash.Read(ctx) is not null) return;
+        if (services is LegacyRequestServices) return false;
         var current = services.GetService<IAuthenticator>();
-        if (current is null) return;
-        if (current is not ProviderChainAuthenticator)
-        {
-            LegacyAuthenticatorHolder.Attach(ctx, services);
-            ctx.RequestServices = new LegacyRequestServices(services, facade);
-            if (!walksAlongsideHost) return;
-        }
-
-        var time = ctx.RequestServices.GetRequiredService<TimeProvider>();
-        ChainStash.Write(ctx, await ProviderWalk.RunAsync(ctx, providers, bound, time, challenges));
+        if (current is null) return false;
+        if (current is ProviderChainAuthenticator) return true;
+        if (LegacyAuthenticatorHolder.Of(ctx) is null) LegacyAuthenticatorHolder.Attach(ctx, services);
+        ctx.RequestServices = new LegacyRequestServices(services, facade);
+        return walksAlongsideHost;
     }
+
+    private Task<ChainOutcome> WalkAsync(
+        HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, ProviderChallenges challenges) =>
+        ProviderWalk.RunAsync(
+            ctx, providers, bound, ctx.RequestServices.GetRequiredService<TimeProvider>(), challenges);
+
+    private (IReadOnlyList<IAuthenticationProvider> Providers, ProviderChallenges Challenges) Listed(string? allowed) =>
+        allowed is null ? (Providers, Challenges) : ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
 
     private (IAuthenticationProvider[] Providers, ProviderChallenges Challenges) Restrict(string allowed)
     {
@@ -88,9 +120,12 @@ internal sealed class AuthChainStep : IEndpointFilter
         return (listed, new ProviderChallenges(listed));
     }
 
-    private static void Enforce(HttpContext ctx, string allowed, ProviderChallenges challenges)
-    {
-        if (ChainStash.Read(ctx) is { Principal: { } principal } && !SchemeList.Permits(allowed, principal.Scheme))
-            ChainStash.Write(ctx, ChainOutcome.Failed.With(challenges.Missing()));
-    }
+    private static bool HostAccepts(HttpContext ctx, string? allowed) =>
+        HostMayServe(allowed) && LegacyAuthenticatorHolder.Of(ctx)?.Authenticate(ctx) is not null;
+
+    // A principal that names a provider outside the list is no caller of the action.
+    private static ChainOutcome Judged(ChainOutcome outcome, string? allowed, ProviderChallenges challenges) =>
+        allowed is not null && outcome.Principal is { } principal && !SchemeList.Permits(allowed, principal.Scheme)
+            ? ChainOutcome.Failed.With(challenges.Missing())
+            : outcome;
 }

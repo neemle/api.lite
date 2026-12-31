@@ -8,17 +8,39 @@ namespace Neemle.ApiLite;
 // aborted request is Failed, never Anonymous. The bound is per provider and is measured by the TimeProvider alone.
 internal static class ProviderWalk
 {
+    private static readonly object KeptAnswers = new();
+
+    // For a request that is walked more than once (a protocol's caller check): from here on a provider is asked once,
+    // and a later walk reads the answer it gave. REST and MCP walk once and keep none.
+    internal static void KeepAnswers(HttpContext ctx) =>
+        ctx.Items.TryAdd(
+            KeptAnswers, new Dictionary<IAuthenticationProvider, ChainOutcome>(ReferenceEqualityComparer.Instance));
+
     internal static async Task<ChainOutcome> RunAsync(
         HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, TimeProvider time,
         ProviderChallenges? challenges = null)
     {
         foreach (var provider in providers)
         {
-            var outcome = await CallAsync(ctx, provider, bound, time, challenges);
+            var outcome = await AskAsync(ctx, provider, bound, time, challenges);
             if (outcome.Verdict != ChainVerdict.Anonymous) return outcome;
         }
 
         return ChainOutcome.Anonymous.With(challenges?.Missing());
+    }
+
+    // A kept answer carries the challenge it was given with, which is the provider's own and the same in every list.
+    private static async Task<ChainOutcome> AskAsync(
+        HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
+        ProviderChallenges? challenges)
+    {
+        var kept = ctx.Items.TryGetValue(KeptAnswers, out var held)
+            ? held as Dictionary<IAuthenticationProvider, ChainOutcome>
+            : null;
+        if (kept is not null && kept.TryGetValue(provider, out var answered)) return answered;
+        var outcome = await CallAsync(ctx, provider, bound, time, challenges);
+        if (kept is not null) kept[provider] = outcome;
+        return outcome;
     }
 
     private static async Task<ChainOutcome> CallAsync(
