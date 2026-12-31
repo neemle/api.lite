@@ -37,7 +37,7 @@ public sealed class ProtocolContractTests
         var bare = new OperationRequest(values, null);
 
         Assert.Same(values, request.Values);
-        Assert.Equal(["a", "b"], request.Values["TAG"].ToArray());
+        Assert.Equal("a,b", request.Values["TAG"].ToString());
         Assert.Same(body, request.Body);
         Assert.Null(bare.Body);
     }
