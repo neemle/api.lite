@@ -43,7 +43,8 @@ public sealed class CallTokenCallbackTests : IDisposable
     [Fact(DisplayName = "[APIL-235 AC4] on a real timer the process outlives a callback that throws on the deadline")]
     public async Task On_a_real_timer_the_process_outlives_a_throwing_callback()
     {
-        var call = new CallToken(Context(), Deadline, TimeProvider.System);
+        // Long enough that both registrations are made before it passes, on a busy runner too.
+        var call = new CallToken(Context(), TimeSpan.FromSeconds(2), TimeProvider.System);
         var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // Callbacks run last registered first: this one runs after the throwing one.
         call.Token.Register(ran.SetResult);
