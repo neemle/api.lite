@@ -63,7 +63,21 @@ case "$1" in
     : > "$folder/fake-ran"
     [ ! -e "$folder/fake-logs-fail" ] || exit 1
     ;;
-  rm) if [ -e "$folder/fake-rm-fails" ] && [ -e "$folder/fake-ran" ]; then exit 1; fi ;;
+  rm)
+    case "$last" in apilite-client-*) rm -f "$STOCK_REPO/left-client" ;; esac
+    if [ -e "$folder/fake-rm-fails" ] && [ -e "$folder/fake-ran" ]; then exit 1; fi
+    ;;
+  network)
+    # as docker does: no second network of one name, and none goes while a container is on it
+    case "$2" in
+      create) [ ! -e "$STOCK_REPO/left-network" ] || exit 1 ;;
+      rm)
+        [ ! -e "$STOCK_REPO/left-client" ] || exit 1
+        rm -f "$STOCK_REPO/left-network"
+        ;;
+      inspect) cat "$STOCK_REPO/addresses" 2> /dev/null || echo '[{"Subnet":"172.19.0.0/16"}]' ;;
+    esac
+    ;;
   build) [ ! -e "$last/fake-build-fails" ] || exit 1 ;;
   run)
     case "$*" in
@@ -98,6 +112,9 @@ worktree() {
   ident="$(printf '%s' "$(cd "$fixture_repo" && pwd -P)" | sha256sum | cut -c 1-12)"
   demo="apilite-curl-prod-$ident"
   network="apilite-clients-$ident"
+  isolated="-o com.docker.network.bridge.gateway_mode_ipv4=isolated"
+  isolated+=" -o com.docker.network.bridge.gateway_mode_ipv6=isolated"
+  create="network create --internal $isolated $network"
 }
 
 # client <name> <pass list> <output> <exit status>: a client folder of the fixture; \n in the texts ends a line.
@@ -200,14 +217,15 @@ for proxy in HTTP_PROXY http_proxy HTTPS_PROXY https_proxy FTP_PROXY ftp_proxy N
   start+=" --env $proxy="
 done
 start+=" --env SERVER_HOST=demo apilite-client-ws:$ident"
-in_order "network create --internal $network" "network connect --alias demo $network $demo" \
+in_order "$create" "network inspect --format {{json .IPAM.Config}} $network" \
+  "network connect --alias demo $network $demo" \
   "build --progress=plain -t apilite-client-ws:$ident $fixture_repo/docker/test/clients/ws" "$start" \
   "logs $container" "rm -f $container" "rm -f $demo" "network rm $network"
 removed "a passing client" ws
 [ "$(grep -c -- "--name apilite-client-" "$STOCK_RECORD")" = 1 ] || fail "the client was not started exactly once"
 [ "$(grep -c '^network create' "$STOCK_RECORD")" = 1 ] || fail "not exactly one network"
 suite="$(grep -n 'stage.sh run curl-prod' "$STOCK_RECORD" | cut -d : -f 1)"
-made="$(line_of "network create --internal $network")"
+made="$(line_of "$create")"
 [ -n "$suite" ] && [ -n "$made" ] && [ "$suite" -lt "$made" ] || fail "the clients did not run after the suite"
 said "PASS echo" || fail "the client's output is not logged"
 called "stage.sh log curl-prod client-ws" || fail "no client log"
@@ -306,6 +324,34 @@ client broken 'echo\n' 'FAIL echo first of two\n' 1
 rm "$fixture_repo/docker/test/clients/broken/fake-start-fails"
 red "a failing client before a passing one" "stock-client broken: case 'echo' failed: first of two" \
   "stock-client ws: passed"
+
+# --- CRLF line ends are read as LF, in the pass list and in the client's output
+no_clients
+client ws '# cases\r\n\r\necho\r\nexpect-fail big refused\r\n' 'PASS echo\nFAIL big refused\n' 1
+green "a CRLF pass list"
+client ws 'echo\nexpect-fail big refused\n' 'PASS echo\r\nFAIL big refused\r\n' 1
+green "CRLF result lines"
+client ws 'echo\r\nexpect-fail big refused\r\n' 'PASS echo\r\nFAIL big refused\r\n' 1
+green "CRLF on both sides"
+
+# --- what a killed run left behind goes before the network is made: a client still on it, and the network
+client ws 'echo\n' 'PASS echo\n' 0
+: > "$fixture_repo/left-network"
+: > "$fixture_repo/left-client"
+green "after a run that was killed"
+in_order "rm -f apilite-client-$ident-ws" "network rm $network" "$create"
+rm -f "$fixture_repo/left-network" "$fixture_repo/left-client"
+
+# --- a network with an address of the Docker host, or one that cannot be read, gets no client
+for addresses in '[{"Subnet":"172.19.0.0/16","Gateway":"172.19.0.1"}]' \
+  '[{"Subnet":"172.19.0.0/16"},{"Subnet":"fd00:1::/64","Gateway":"fd00:1::1"}]' ''; do
+  echo "$addresses" > "$fixture_repo/addresses"
+  red "the addresses '$addresses'" "stock clients' network"
+  called "build --progress=plain" && fail "'$addresses': a client was built"
+  called "network connect" && fail "'$addresses': the demo was put on the network"
+  removed "the addresses '$addresses'" ws
+done
+rm "$fixture_repo/addresses"
 
 # --- a broken folder is red before any client is built
 for breaking in "rm ws/Dockerfile|stock client folder 'ws' has no Dockerfile" \
