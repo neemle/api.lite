@@ -9,34 +9,8 @@ using Neemle.JsonLite.Emit;
 
 namespace Neemle.ApiLite.Generator;
 
-// APIL-268: what a message table, an XML model and a contract text have to know of a value, a member and a type, so
-// that none of them reads a symbol again.
-internal sealed partial record WireShape
-{
-    // The .NET type of a scalar, and the underlying type of an enum, which is one of the integers.
-    internal enum Kind
-    {
-        None, Bool, SByte, Int16, Int32, Int64, Byte, UInt16, UInt32, UInt64, Single, Double, Decimal, Char, String,
-        Uri, Guid, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, Bytes,
-    }
-
-    // The wrapper a member is declared with: it tells a value that was not sent from a null or an empty one.
-    internal enum ThreeState { None, Optional, Clearable, StrictNumeric }
-
-    // One thing the OpenAPI document of REST says of a member: a JSON Schema keyword and its value as JSON.
-    internal sealed record Rule(string Keyword, string Value);
-
-    // Name is the member's name in C#; JsonName is what the codec writes for its value where the enum is a string.
-    internal sealed record EnumMember(string Name, string JsonName, decimal Value);
-
-    // An enum of either side, described once. Name is the type's own name, as for a message.
-    internal sealed record Enumeration(
-        string Id, string Name, bool Flags, Kind Underlying, EquatableArray<EnumMember> Members);
-
-    // The field number pinned on a route or query parameter: a body parameter and a member carry their own.
-    internal sealed record Pin(string Name, int Number);
-}
-
+// APIL-268: reads the facts of a WireShape's values, members and types from the symbols, so that no consumer of the
+// shape reads one again.
 internal static class WireShapeFacts
 {
     // The marker that pins a field number, read by name: the attribute ships with the leaf that serves it.
@@ -45,29 +19,32 @@ internal static class WireShapeFacts
     // The version whose form of an exclusive bound is one keyword with the number, so each keyword stands alone.
     private const string DocumentForm = "3.1.0";
 
-    internal static WireShape.Kind KindOf(ITypeSymbol type) => type switch
+    private static readonly Dictionary<SpecialType, WireShape.Kind> Special = new()
     {
-        IArrayTypeSymbol => WireShape.Kind.Bytes,
-        _ => type.SpecialType switch
-        {
-            SpecialType.System_Boolean => WireShape.Kind.Bool,
-            SpecialType.System_SByte => WireShape.Kind.SByte,
-            SpecialType.System_Int16 => WireShape.Kind.Int16,
-            SpecialType.System_Int32 => WireShape.Kind.Int32,
-            SpecialType.System_Int64 => WireShape.Kind.Int64,
-            SpecialType.System_Byte => WireShape.Kind.Byte,
-            SpecialType.System_UInt16 => WireShape.Kind.UInt16,
-            SpecialType.System_UInt32 => WireShape.Kind.UInt32,
-            SpecialType.System_UInt64 => WireShape.Kind.UInt64,
-            SpecialType.System_Single => WireShape.Kind.Single,
-            SpecialType.System_Double => WireShape.Kind.Double,
-            SpecialType.System_Decimal => WireShape.Kind.Decimal,
-            SpecialType.System_Char => WireShape.Kind.Char,
-            SpecialType.System_String => WireShape.Kind.String,
-            SpecialType.System_DateTime => WireShape.Kind.DateTime,
-            _ => Named(type.OriginalDefinition.ToDisplayString()),
-        },
+        [SpecialType.System_Boolean] = WireShape.Kind.Bool,
+        [SpecialType.System_SByte] = WireShape.Kind.SByte,
+        [SpecialType.System_Int16] = WireShape.Kind.Int16,
+        [SpecialType.System_Int32] = WireShape.Kind.Int32,
+        [SpecialType.System_Int64] = WireShape.Kind.Int64,
+        [SpecialType.System_Byte] = WireShape.Kind.Byte,
+        [SpecialType.System_UInt16] = WireShape.Kind.UInt16,
+        [SpecialType.System_UInt32] = WireShape.Kind.UInt32,
+        [SpecialType.System_UInt64] = WireShape.Kind.UInt64,
+        [SpecialType.System_Single] = WireShape.Kind.Single,
+        [SpecialType.System_Double] = WireShape.Kind.Double,
+        [SpecialType.System_Decimal] = WireShape.Kind.Decimal,
+        [SpecialType.System_Char] = WireShape.Kind.Char,
+        [SpecialType.System_String] = WireShape.Kind.String,
+        [SpecialType.System_DateTime] = WireShape.Kind.DateTime,
     };
+
+    internal static WireShape.Kind KindOf(ITypeSymbol type)
+    {
+        if (type is IArrayTypeSymbol) return WireShape.Kind.Bytes;
+        return Special.TryGetValue(type.SpecialType, out var kind)
+            ? kind
+            : Named(type.OriginalDefinition.ToDisplayString());
+    }
 
     // The scalars the compiler has no special type for (OpenApiBodySchema.Scalar says which they are).
     private static WireShape.Kind Named(string type) => type switch

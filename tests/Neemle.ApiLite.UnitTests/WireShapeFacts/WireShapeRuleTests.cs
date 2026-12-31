@@ -179,7 +179,8 @@ public sealed class WireShapeRuleTests
         return JsonDocument.Parse("{" + constant + "}");
     }
 
-    [Fact(DisplayName = "[APIL-268] AC5 two reads with their facts are equal values, and a changed rule is another one")]
+    [Fact(DisplayName = "[APIL-268] AC5 two reads with their facts are equal values, and a changed rule is "
+        + "another one")]
     public void The_facts_are_values()
     {
         var first = WireShapeFixture.Read(WireFactsFixture.Compile(Types, Actions), "Save", Publishing);
