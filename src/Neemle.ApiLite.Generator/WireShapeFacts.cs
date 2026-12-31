@@ -111,6 +111,18 @@ internal static class WireShapeFacts
         .Select(a => a.ConstructorArguments is [{ Value: int number }, ..] ? number : (int?)null)
         .FirstOrDefault();
 
+    // The declaration of a property's override slot that the type exposes: the most derived one.
+    internal static ISymbol Exposed(INamedTypeSymbol type, ISymbol member)
+    {
+        if (member is not IPropertySymbol root) return member;
+        for (var current = type; !SymbolEqualityComparer.Default.Equals(current, root.ContainingType);
+             current = current.BaseType!)
+            foreach (var property in current.GetMembers(root.Name).OfType<IPropertySymbol>())
+                if (ValidationGenerator.Chain(property).Contains(root, SymbolEqualityComparer.Default))
+                    return property;
+        return root;
+    }
+
     // Pinned on the member, on what it overrides, on the positional parameter of a record that declares it, or on the
     // parameter of the constructor the codec calls that binds it.
     internal static int? NumberOf(

@@ -150,10 +150,13 @@ internal sealed partial record WireShape(
                 if (spelt is { } name)
                 {
                     var value = Site(OpenApiBodySchema.TypeOf(member), member, path + "." + name, depth);
+                    // The codec orders and names by the root of an override slot; what an object holds, and what is
+                    // pinned, is the most derived declaration's.
+                    var exposed = written ? WireShapeFacts.Exposed(type, member) : member;
                     var fact = new Member(name, value)
                     {
-                        Defaulted = required.HasDefault(type, member),
-                        Number = WireShapeFacts.NumberOf(type, member, compilation.Assembly, wire.SystemTextJson),
+                        Defaulted = required.HasDefault(type, exposed),
+                        Number = WireShapeFacts.NumberOf(type, exposed, compilation.Assembly, wire.SystemTextJson),
                     };
                     members.Add(written ? fact : Stated(type, id, member, fact, enforced));
                 }

@@ -20,6 +20,13 @@ public sealed class WireShapeNumberTests
             public string Name { get; }
         }
         public sealed class Older { [JsonInclude, GrpcField(5)] public int Field; }
+        public class Open
+        {
+            public virtual int Held { get; set; }
+            public virtual string Kept { get; set; } = "";
+        }
+        public class Middle : Open { [GrpcField(14)] public override int Held { get; set; } = 1; }
+        public sealed class Closed : Middle { private string Kept { get; set; } = ""; }
         public sealed class Chosen
         {
             [JsonConstructor] public Chosen() { }
@@ -38,6 +45,7 @@ public sealed class WireShapeNumberTests
         [Post("positional")] public Task<Outcome<Positional>> Order(Positional body) => null!;
         [Post("child")] public Task<Outcome<Child>> Inherit(Child body) => null!;
         [Post("built")] public Task<Outcome<Built>> Build(Built body) => null!;
+        [Post("closed")] public Task<Outcome<Closed>> Close(Closed body) => null!;
         [Post("chosen")] public Task<Outcome<Chosen>> Choose(Chosen body) => null!;
         [Post("marked")] public Task<Outcome<Marked>> Mark(Marked body) => null!;
         [Post("older")] public Task<Outcome<Older>> Old(Older body) => null!;
@@ -65,6 +73,21 @@ public sealed class WireShapeNumberTests
 
         foreach (var messages in new[] { shape.Requests, shape.Results })
             Assert.Equal(expected.Split(' ').Order(), Numbers(messages, type).Order());
+    }
+
+    [Fact(DisplayName = "[APIL-268] AC2 the result of a type that overrides a property carries the override's number "
+        + "and default, as the request does")]
+    public void An_override_is_read_on_both_sides()
+    {
+        var shape = WireShapeFixture.Read(WireFactsFixture.Compile(Types, Actions), "Close");
+
+        foreach (var messages in new[] { shape.Requests, shape.Results })
+        {
+            var closed = WireFactsFixture.Single(messages, "Closed");
+            var held = WireFactsFixture.Member(closed, "held");
+            Assert.Equal((14, true), (held.Number, held.Defaulted));
+            Assert.Null(WireFactsFixture.Member(closed, "kept").Number);
+        }
     }
 
     [Fact(DisplayName = "[APIL-268] AC2 a field, which only the System.Text.Json path has, carries its number")]
