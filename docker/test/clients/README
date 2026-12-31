@@ -1,0 +1,28 @@
+Stock clients of stage 6, curl-prod (docs/testing.md "Stock clients").
+
+A stock client is an ordinary library or tool of a protocol, one the project did not write, that calls the production
+image of the demo. A clean NativeAOT publish proves nothing about a wire; an answer to a stock client does.
+
+Each client is one folder here, docker/test/clients/<name>/ (lower-case letters, digits and dashes). The stage finds it;
+nothing else is registered. With no folder the stage runs no client.
+
+  Dockerfile  the client's image, built with this folder as its context. It needs nothing outside the folder.
+  pass.txt    the pass list, one entry a line; a line that starts with # is a comment:
+                <case>                          the case must pass
+                expect-fail <case> <reason>     the case must fail for exactly this reason; a pass, another reason or
+                                                no run fails the stage
+              A case name is one word. The reason is the rest of the line.
+
+What the client's container does:
+  - It calls the demo at http://$SERVER_HOST:8080. It is on an internal network that holds the demo and nothing else:
+    no other host, no mount, no capability, and the stage sets no variable but SERVER_HOST. At run time it takes only
+    what the demo serves; packages and generated code are in the image.
+  - It prints one line for each case, "PASS <case>" or "FAIL <case> <reason>". Other lines are its log. A reason
+    must not hold anything that differs between runs (an address, a time, an id), or it cannot be listed.
+  - It exits 0 when every case passed and 1 when one failed, within 120 seconds. Any other status fails the stage.
+
+Packages (rule 804.1):
+  - Every package a client installs is locked: a committed lock file or hashes, and an install that fails when it does
+    not match. The Dockerfile installs nothing outside that.
+  - The folder holds INTAKE.md: for each package, its name, version, source, licence, why it is needed, who maintains it
+    and what was checked for known vulnerabilities.

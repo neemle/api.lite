@@ -12,7 +12,8 @@
 #   docker/test/run.sh implemented   stages 1, 2 and 3, in that order
 #   docker/test/run.sh all           every stage in rulebook order
 #   docker/test/run.sh curl-prod     stage 6: build the production image of the demo (docker/demo/Dockerfile), run it
-#                                    and drive it with the stage-3 curl suite, unchanged
+#                                    and drive it with the stage-3 curl suite, unchanged; then run every stock client of
+#                                    docker/test/clients against it and hold each to its pass list
 #   docker/test/run.sh prod          stage 7: the same suite against the root docker-compose.yml stack (docker compose
 #                                    up --build), after checking what the compose file adds (read-only, capabilities)
 #   docker/test/run.sh sast          stage 8: CodeQL (pinned bundle) over the first-party C#, after planted sources prove
@@ -273,7 +274,8 @@ run_stage() {
 
 # run_target_stage <curl-prod|prod>: stage 6 or 7. The target (the production image, or the root compose stack) starts
 # on the host's Docker, shows the runtime it resolved to, is probed with its own health check, and the stage-3 suite
-# runs against it from a test container on its network. The target stops when this run ends.
+# runs against it from a test container on its network. Stage 6 then runs the stock clients (run_stock_clients in
+# docker/test/prod-target.sh). The target stops when this run ends.
 run_target_stage() {
   local stage="$1"
   current="stage $stage"
@@ -286,6 +288,7 @@ run_target_stage() {
   if [ "$stage" = prod ]; then stack_facts 2>&1 | log_to "$stage" stack-facts; fi
   probe_health "$target_container"
   in_target_container run "$stage"
+  if [ "$stage" = curl-prod ]; then run_stock_clients; fi
   $target_cleanup
   target_cleanup=""
   echo "=== stage $stage: PASS"

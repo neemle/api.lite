@@ -1,6 +1,7 @@
 # The targets of stages 6 and 7 (docs/testing.md): the production image of the demo and the root docker-compose.yml
-# stack, started on the host's Docker for the curl suite. Sourced by docker/test/run.sh (only when one of those stages
-# runs); it runs nothing by itself and needs run.sh's $repo and $image.
+# stack, started on the host's Docker for the curl suite, and the stock clients stage 6 runs against that image. Sourced
+# by docker/test/run.sh (only when stage 6, 7 or dast runs); it runs nothing by itself and needs run.sh's $repo, $image
+# and log_to.
 #
 # The test container of the stage shares the network of the demo's container (docker run --network container:<id>), so
 # the suite calls the demo on its own loopback, 127.0.0.1:8080, and nothing is published for the suite. Every container
@@ -142,4 +143,174 @@ stack_facts() {
     127.0.0.1:*) ;;
     *) echo "stack_facts: the demo is not published on the loopback only"; return 1 ;;
   esac
+}
+
+# The stock clients of stage 6 (docs/testing.md "Stock clients", docker/test/clients/README): each folder
+# docker/test/clients/<name>/ is one client image (Dockerfile) and the list of cases it must answer for (pass.txt).
+
+client_alias=demo
+client_deadline_seconds=120
+
+client_container_name() { printf 'apilite-client-%s-%s' "$(target_ident)" "$1"; }
+client_image_name() { printf 'apilite-client-%s:%s' "$1" "$(target_ident)"; }
+client_network_name() { printf 'apilite-clients-%s' "$(target_ident)"; }
+
+# Reads the pass list, then the client's output on standard input, and prints one line for each thing that is wrong.
+# With -v client=<name> and -v status=<the client's exit status, or timeout>; exits 1 when something was wrong.
+client_judge='
+function bad(text) { print "stock-client " client ": " text; failed = 1 }
+# what follows the first count words of the line, without the blanks around it
+function after(count,    rest) {
+  rest = $0
+  sub(/^[ \t]+/, "", rest)
+  while (count-- > 0) sub(/^[^ \t]+[ \t]*/, "", rest)
+  sub(/[ \t\r]+$/, "", rest)
+  return rest
+}
+function list(id, why) {
+  if (id in listed) bad("pass.txt: lists \047" id "\047 twice")
+  listed[id] = 1
+  total++
+  if (why != "") { expected[id] = why; expected_total++ }
+}
+function result_fail(id, why) {
+  failures++
+  if (!(id in expected)) bad("case \047" id "\047 failed: " why)
+  else if (why != expected[id])
+    bad("case \047" id "\047 failed for \047" why "\047, not for the listed reason \047" expected[id] "\047")
+}
+function check_status() {
+  if (status == "timeout") bad("the client did not end within its deadline")
+  else if (status != "0" && status != "1") bad("the client ended with status " status)
+  else if (status == "1" && !failures) bad("the client exited 1 with no failed case")
+  else if (status == "0" && failures) bad("the client exited 0 with a failed case")
+}
+FILENAME == ARGV[1] {
+  if (NF == 0 || $1 ~ /^#/) next
+  if ($1 == "expect-fail") {
+    if (NF < 3) bad("pass.txt: expect-fail needs a case and its reason: " $0)
+    else list($2, after(2))
+  } else if (NF > 1) bad("pass.txt: not one case name: " $0)
+  else list($1, "")
+  next
+}
+/^PASS / {
+  if (NF != 2) bad("not a result line: " $0)
+  else {
+    seen[$2] = 1
+    if ($2 in expected) bad("case \047" $2 "\047 passed; the list expects it to fail: " expected[$2])
+  }
+}
+/^FAIL / {
+  seen[$2] = 1
+  result_fail($2, after(2))
+}
+END {
+  if (!total) bad("pass.txt lists no case")
+  for (id in listed) if (!(id in seen)) bad("listed case \047" id "\047 did not run")
+  check_status()
+  if (!failed)
+    print "stock-client " client ": passed (" total " listed case(s), " expected_total + 0 " of them expected to fail)"
+  exit failed
+}
+'
+
+# find_stock_clients: leaves the names of the client folders in $stock_clients, separated by spaces; fails, naming every
+# fault, when a folder's name is not fit for a container name or a folder lacks one of its two files.
+find_stock_clients() {
+  local folder name file faults=0
+  stock_clients=""
+  for folder in "$repo"/docker/test/clients/*/; do
+    [ -d "$folder" ] || continue
+    name="${folder%/}"
+    name="${name##*/}"
+    case "$name" in
+      -* | *[!a-z0-9-]*)
+        echo "run.sh: stock client folder '$name' is not lower-case letters, digits and dashes" >&2
+        faults=1
+        ;;
+    esac
+    for file in Dockerfile pass.txt; do
+      [ -f "$folder$file" ] || { echo "run.sh: stock client folder '$name' has no $file" >&2; faults=1; }
+    done
+    stock_clients="$stock_clients $name"
+  done
+  return "$faults"
+}
+
+remove_stock_clients() {
+  local name
+  for name in $stock_clients; do
+    docker rm -f "$(client_container_name "$name")" > /dev/null 2>&1 || true
+  done
+}
+
+# The cleanup of stage 6 when it has clients: they go first, then the demo, then the network they shared.
+remove_prod_and_clients() {
+  remove_stock_clients
+  remove_prod_container
+  docker network rm "$(client_network_name)" > /dev/null 2>&1 || true
+}
+
+build_stock_client() {
+  docker build --progress=plain -t "$(client_image_name "$1")" "$repo/docker/test/clients/$1" 2>&1 |
+    log_to curl-prod "build-client-$1"
+}
+
+# start_stock_client <name>: the client's container, on the clients' network and nothing else: no mount, no published
+# port, no capability, and one variable, the name the demo answers to.
+start_stock_client() {
+  docker run --detach --name "$(client_container_name "$1")" --network "$(client_network_name)" --cap-drop ALL \
+    --security-opt no-new-privileges --env "SERVER_HOST=$client_alias" "$(client_image_name "$1")" > /dev/null
+}
+
+# client_status <container>: its exit status once it ended, or "timeout" when it still runs after the deadline.
+client_status() {
+  local waited=0
+  while [ "$(docker inspect --format '{{.State.Running}}' "$1")" = true ]; do
+    if [ "$waited" -ge "$client_deadline_seconds" ]; then
+      echo timeout
+      return 0
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  docker inspect --format '{{.State.ExitCode}}' "$1"
+}
+
+# run_stock_client <name>: builds and runs the client, removes it, and logs its output with the verdict on it. It is
+# called where errexit is off, so each step that can fail says so itself.
+run_stock_client() {
+  local name="$1" container status output verdict result=0
+  container="$(client_container_name "$name")"
+  echo "--- curl-prod: stock client $name (docker/test/clients/$name)"
+  build_stock_client "$name" || { echo "stock-client $name: its image did not build" >&2; return 1; }
+  start_stock_client "$name" || { echo "stock-client $name: its container did not start" >&2; return 1; }
+  status="$(client_status "$container")"
+  output="$(docker logs "$container" 2>&1)"
+  docker rm -f "$container" > /dev/null 2>&1 || true
+  verdict="$(printf '%s\n' "$output" |
+    awk -v client="$name" -v status="$status" "$client_judge" "$repo/docker/test/clients/$name/pass.txt" -)" || result=1
+  printf '%s\n%s\n' "$output" "$verdict" | log_to curl-prod "client-$name" || return 1
+  return "$result"
+}
+
+# run_stock_clients: every client folder, one after the other, against the demo of stage 6 on an internal network of
+# this run, where the demo answers as "demo" on its own port. All of them run, and then the step fails if one did. With
+# no client folder it calls nothing.
+run_stock_clients() {
+  local name network failed=0
+  find_stock_clients || return 1
+  [ -n "$stock_clients" ] || return 0
+  network="$(client_network_name)"
+  target_cleanup=remove_prod_and_clients
+  # What a run that was killed left behind.
+  remove_stock_clients
+  docker network rm "$network" > /dev/null 2>&1 || true
+  docker network create --internal "$network" > /dev/null
+  docker network connect --alias "$client_alias" "$network" "$target_container"
+  for name in $stock_clients; do
+    run_stock_client "$name" || failed=1
+  done
+  [ "$failed" -eq 0 ] || { echo "run.sh: a stock client failed (the stock-client lines above say why)" >&2; return 1; }
 }

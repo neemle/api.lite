@@ -166,14 +166,16 @@ worktree worktree
 # --- AC2: with no client folder the stage makes the same calls, with or without the clients folder and its README
 no_clients
 green "no clients folder"
-cp "$STOCK_RECORD" "$fixture/without"
-called "network" && fail "a network call with no client"
+# sorted: the calls of the two halves of a pipeline are recorded in either order
+sort "$STOCK_RECORD" > "$fixture/without"
+grep -q '^network ' "$STOCK_RECORD" && fail "a network call with no client"
 [ "$(tail -n 1 "$STOCK_RECORD")" = "rm -f $demo" ] || fail "no client: the demo is not removed last"
 mkdir -p "$fixture_repo/docker/test/clients"
 : > "$fixture_repo/docker/test/clients/README"
 green "a README only"
-cmp -s "$STOCK_RECORD" "$fixture/without" || fail "a README alone changes the calls:
-$(diff "$fixture/without" "$STOCK_RECORD")"
+sort "$STOCK_RECORD" > "$fixture/readme"
+cmp -s "$fixture/readme" "$fixture/without" || fail "a README alone changes the calls:
+$(diff "$fixture/without" "$fixture/readme")"
 
 # --- AC1, AC5, AC6: a passing client, on an internal network with the demo, removed before the demo
 client ws '# cases\n\necho\n  close-1008  \n' 'connecting\nPASS echo\nPASS close-1008\n' 0
