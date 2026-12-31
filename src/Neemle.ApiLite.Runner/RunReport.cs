@@ -1,24 +1,34 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Generator;
 
 namespace Neemle.ApiLite.Runner;
 
 // What the runner says and writes about the run whose output it keeps.
 internal static class RunReport
 {
-    static readonly (Regex Marker, string Label, string Generator)[] Markers =
+    // What the sources must declare for a generator to owe a file, and the generator.
+    static readonly (Func<Compilation, bool> Declares, string Declared, string Generator)[] Markers =
     {
-        (new(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?ApiController(?:Attribute)?\b"), "ApiController",
+        (Written(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?ApiController(?:Attribute)?\b"), "a [ApiController] type",
             "Neemle.ApiLite.Generator.ApiGenerator"),
-        (new(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?McpToolHost(?:Attribute)?\b"), "McpToolHost",
+        (Written(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?McpToolHost(?:Attribute)?\b"), "a [McpToolHost] type",
             "Neemle.ApiLite.Generator.McpToolGenerator"),
+        // Asked of the symbols and not of the text: other libraries have attributes named Grpc and Soap too.
+        (ProtocolGenerator.Marks, "a [Grpc] or [Soap] method", "Neemle.ApiLite.Generator.ProtocolGenerator"),
     };
 
-    public static int Finish(ApiRun run, IReadOnlyList<SyntaxTree> sources, string outDir, TextWriter output)
+    static Func<Compilation, bool> Written(string marker)
+    {
+        var pattern = new Regex(marker);
+        return compilation => compilation.SyntaxTrees.Any(t => pattern.IsMatch(t.GetText().ToString()));
+    }
+
+    public static int Finish(ApiRun run, Compilation compilation, string outDir, TextWriter output)
     {
         var failed = false;
         foreach (var result in run.Result.Results) failed |= Problems(result, output);
-        if (failed || Silent(run.Result, sources, output)) return 1;
+        if (failed || Silent(run.Result, compilation, output)) return 1;
 
         OutputTree.Write(outDir, run.Files);
         output.WriteLine($"ApiLiteRunner : {run.Files.Count} generated file(s) in {outDir}");
@@ -44,17 +54,16 @@ internal static class RunReport
         return failed;
     }
 
-    // A generator that wrote nothing although the sources declare the type it is for; the first one is reported.
-    static bool Silent(GeneratorDriverRunResult result, IReadOnlyList<SyntaxTree> sources, TextWriter output)
+    // A generator that wrote nothing although the sources declare what it is for; the first one is reported.
+    static bool Silent(GeneratorDriverRunResult result, Compilation compilation, TextWriter output)
     {
-        var texts = sources.Select(t => t.GetText().ToString()).ToList();
-        foreach (var (marker, label, generator) in Markers)
+        foreach (var (declares, declared, generator) in Markers)
         {
             var runs = result.Results.Where(r => r.Generator.GetGeneratorType().FullName == generator).ToList();
             if (runs.Count == 0 || runs.Any(r => r.GeneratedSources.Length > 0)) continue;
-            if (!texts.Any(t => marker.IsMatch(t))) continue;
+            if (!declares(compilation)) continue;
             output.WriteLine($"ApiLiteRunner : error PRECOMPILE002: generator {generator} emitted no file although the "
-                + $"sources declare a [{label}] type; a reference it needs is probably missing from refs.txt.");
+                + $"sources declare {declared}; a reference it needs is probably missing from refs.txt.");
             return true;
         }
         return false;

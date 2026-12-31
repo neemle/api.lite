@@ -71,6 +71,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE053` | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type |
 | `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 | `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
+| `APILITE069` | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, or a protocol marker under ApiLiteJson=stj |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -693,3 +694,15 @@ those of the assemblies it references.
 
 Suppressing a report does not remove the declaration. Where Events are on, the application still refuses to start,
 with no event type of the declaring host registered.
+
+## APILITE069: a protocol cannot carry a declaration
+
+A method marked `Neemle.ApiLite.GrpcAttribute` or `Neemle.ApiLite.SoapAttribute` is a declaration for the gRPC or SOAP
+protocol. This version of the package ships neither attribute and serves neither protocol; the generator already reads
+the two names and refuses what no protocol can carry. The message names the method, the protocol and the reason:
+
+- the method carries no `[Get]`, `[Post]`, `[Put]` or `[Delete]`, so it is no REST action;
+- REST maps no action of the method's class: the class carries no `[ApiController]`, or it is a record;
+- the `ApiLiteJson` build property is `stj`. A protocol stands on the json.lite path, the default.
+
+The report is made at the marker, in the project whose sources carry it, and the pre-compile runner makes the same one.

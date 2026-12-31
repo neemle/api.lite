@@ -14,6 +14,7 @@ public static class Runner
         new Neemle.ApiLite.Generator.RegistrationGenerator().AsSourceGenerator(),
         new Neemle.ApiLite.Generator.JsonCodecGenerator().AsSourceGenerator(),
         new Neemle.ApiLite.Generator.SeenMembersGenerator().AsSourceGenerator(),
+        new Neemle.ApiLite.Generator.ProtocolGenerator().AsSourceGenerator(),
     };
 
     public static int Execute(string[] args, IReadOnlyList<ISourceGenerator> generators, TextWriter output)
@@ -36,6 +37,6 @@ public static class Runner
         var api = new ApiPass(arguments.OutDir, generators, parse, arguments.BuildProperties);
         var peers = PeerDriver.Open(arguments.PeerList, parse, output);
         var run = peers is null ? api.Run(compilation) : PeerStability.Run(peers, compilation, api, output);
-        return RunReport.Finish(run, trees, arguments.OutDir, output);
+        return RunReport.Finish(run, compilation, arguments.OutDir, output);
     }
 }
