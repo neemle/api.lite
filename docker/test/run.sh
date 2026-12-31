@@ -267,6 +267,7 @@ run_stage() {
       shell_test stock-clients 1000:1000
       shell_test stock-clients-review-speed 1000:1000
       shell_test stock-clients-review-speed-r2 1000:1000
+      shell_test stock-clients-review-security-r3 1000:1000
       ;;
   esac
   in_container run "$stage"
