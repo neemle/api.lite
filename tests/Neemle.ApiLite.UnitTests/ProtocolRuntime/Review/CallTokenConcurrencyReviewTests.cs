@@ -1,4 +1,5 @@
-// Provenance: APIL-235, FULL, round 3. The source below this line is the reviewer's, unchanged.
+// Provenance: APIL-235, FULL, round 3. The source below the header is the reviewer's, unchanged except one type
+// annotation the compiler required (Task<Exception?>? to Task<Exception>?, CS8619); no assertion changed.
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -53,7 +54,7 @@ public sealed class CallTokenConcurrencyReviewTests
         var firing = Task.Run(() =>
             Record.Exception(() => time.Advance(Deadline)));
 
-        Task<Exception?>? disposal = null;
+        Task<Exception>? disposal = null;
         try
         {
             await entered.Task.WaitAsync(WaitLimit);
