@@ -1,6 +1,6 @@
 name: apil222-qa
 
-# DO NOT MERGE: QA probes of APIL-222 over PR 284 head ba0c862d.
+# DO NOT MERGE: QA probes and mutants of APIL-222 over PR 284 head b30cd1fb.
 on:
   push:
     branches:
@@ -25,23 +25,31 @@ jobs:
           mkdir -p .dev-temp/home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
             mcr.microsoft.com/dotnet/sdk:10.0 dotnet build "$PROJECT" -c Release
-      - name: Differential and control
+      - name: Probes
         run: |
           docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
             -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet test "$PROJECT" -c Release --no-build --logger "console;verbosity=detailed" \
-            --filter "FullyQualifiedName~QaDifferential|FullyQualifiedName~QaSelfCollectionControl"
-      - name: Probe, an interface that enumerates itself
+            --filter "FullyQualifiedName~Neemle.ApiLite.Tests.Qa"
+      - name: Mutants, each must build and then fail the WireShape tests
         if: always()
         run: |
-          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
-            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test "$PROJECT" -c Release --no-build --logger "console;verbosity=normal" \
-            --filter "FullyQualifiedName~QaEnumerableProbe"
-      - name: Probe, an interface that maps to itself
-        if: always()
-        run: |
-          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
-            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test "$PROJECT" -c Release --no-build --logger "console;verbosity=normal" \
-            --filter "FullyQualifiedName~QaDictionaryProbe"
+          survived=0
+          for mutant in ignored-member-listed order-by-name write-side-for-request cycle-guard-removed \
+                        list-step-not-counted map-step-not-counted; do
+            echo "=== MUTANT $mutant"
+            git checkout -q -- src
+            python3 -I .github/apil222-qa-mutate.py "$mutant"
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+              mcr.microsoft.com/dotnet/sdk:10.0 dotnet build "$PROJECT" -c Release > build.log 2>&1 \
+              || { cat build.log; echo "=== RESULT $mutant DID-NOT-BUILD"; survived=1; continue; }
+            if timeout 300 docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+              -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+              dotnet test "$PROJECT" -c Release --no-build --logger "console;verbosity=normal" \
+              --filter "FullyQualifiedName~WireShape&FullyQualifiedName!~Tests.Qa" > test.log 2>&1
+            then echo "=== RESULT $mutant SURVIVED"; survived=1
+            else echo "=== RESULT $mutant red"
+            fi
+            grep -E "Total tests|^ +Passed:|^ +Failed:|^  Failed |Stack overflow\.|Test Run Aborted|aborted" test.log | head -20
+          done
+          exit $survived

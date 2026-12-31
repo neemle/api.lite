@@ -12,6 +12,9 @@ internal static class QaSelfCollection
         public sealed record Tree(INode Root);
         public interface IBag : IReadOnlyDictionary<string, IBag> { }
         public sealed record Sack(IBag Root);
+        public interface IFirst : IEnumerable<ISecond> { }
+        public interface ISecond : IEnumerable<IFirst> { }
+        public sealed record Pair(IFirst Root);
         """;
 
     internal static Microsoft.CodeAnalysis.CSharp.CSharpCompilation Compile(string body) =>
@@ -31,6 +34,7 @@ public sealed class QaSelfCollectionControlTests
     [Theory]
     [InlineData("Tree")]
     [InlineData("Sack")]
+    [InlineData("Pair")]
     public void Every_rest_generator_ends_on_a_type_that_collects_itself(string body)
     {
         var generators = typeof(WireShape).Assembly.GetTypes()
@@ -58,4 +62,11 @@ public sealed class QaDictionaryProbeTests
     [Fact]
     public void An_interface_that_maps_to_itself_ends_the_walk() =>
         QaSelfCollection.WireShapeEndsWithAReason("Sack");
+}
+
+public sealed class QaMutualProbeTests
+{
+    [Fact]
+    public void Two_interfaces_that_enumerate_each_other_end_the_walk() =>
+        QaSelfCollection.WireShapeEndsWithAReason("Pair");
 }
