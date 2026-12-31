@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using Neemle.JsonLite.Emit;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -25,7 +26,8 @@ internal sealed partial record WireShape
     // One thing the OpenAPI document of REST says of a member: a JSON Schema keyword and its value as JSON.
     internal sealed record Rule(string Keyword, string Value);
 
-    internal sealed record EnumMember(string Name, decimal Value);
+    // Name is the member's name in C#; JsonName is what the codec writes for its value where the enum is a string.
+    internal sealed record EnumMember(string Name, string JsonName, decimal Value);
 
     // An enum of either side, described once. Name is the type's own name, as for a message.
     internal sealed record Enumeration(
@@ -88,11 +90,29 @@ internal static class WireShapeFacts
             _ => WireShape.ThreeState.None,
         };
 
-    internal static WireShape.Enumeration Enumerated(INamedTypeSymbol type, string id) => new(
-        id, type.Name, type.GetAttributes().Any(a => a.ClassName() == "System.FlagsAttribute"),
-        KindOf(type.EnumUnderlyingType!),
-        [.. type.GetMembers().OfType<IFieldSymbol>().Select(field =>
-            new WireShape.EnumMember(field.Name, Convert.ToDecimal(field.ConstantValue, CultureInfo.InvariantCulture)))]);
+    internal static WireShape.Enumeration Enumerated(INamedTypeSymbol type, string id)
+    {
+        // The codec keeps one name for a value, the first member's, so an alias is written under that one.
+        var written = new Dictionary<decimal, string>();
+        var members = new List<WireShape.EnumMember>();
+        foreach (var field in type.GetMembers().OfType<IFieldSymbol>())
+        {
+            var value = Convert.ToDecimal(field.ConstantValue, CultureInfo.InvariantCulture);
+            if (!written.TryGetValue(value, out var name)) written.Add(value, name = JsonName(field));
+            members.Add(new WireShape.EnumMember(field.Name, name, value));
+        }
+
+        return new WireShape.Enumeration(
+            id, type.Name, type.GetAttributes().Any(a => a.ClassName() == "System.FlagsAttribute"),
+            KindOf(type.EnumUnderlyingType!), [.. members]);
+    }
+
+    // As the codec names a member (json.lite's Planner): the first of its member-name attributes that states a string,
+    // else the C# name; no naming policy applies.
+    private static string JsonName(IFieldSymbol field) => JsonLiteEmitOptions.Default.EnumMemberNameAttributes
+        .SelectMany(attribute => field.GetAttributes().Where(a => a.ClassName() == attribute))
+        .Select(a => a.ConstructorArguments.FirstOrDefault().Value as string)
+        .FirstOrDefault(text => text is not null) ?? field.Name;
 
     // The body of a type with a validator is checked, and so states its rules, as the OpenAPI document decides it;
     // any other body leads to its types unchecked.
