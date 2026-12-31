@@ -17,6 +17,10 @@ MUTANTS = {
     "rule-kind-dropped": [
         (FACTS, ".SelectMany(Stated)];", ".SelectMany(Stated).Where(rule => rule.Keyword != \"pattern\")];"),
     ],
+    "enum-wire-name-is-the-csharp-name": [
+        (FACTS, "new WireShape.EnumMember(field.Name, name, value)", "new WireShape.EnumMember(field.Name, field.Name, value)"),
+        (FACTS, "out var name)) written.Add(value, name = JsonName(field));", "out _)) written.Add(value, JsonName(field));"),
+    ],
     "override-read-at-its-root": [
         (SHAPE, "var exposed = written ? WireShapeFacts.Exposed(type, member) : member;", "var exposed = member;"),
     ],

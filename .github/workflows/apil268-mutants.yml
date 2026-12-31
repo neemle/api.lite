@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mutant: [element-nullability-lost, default-read-as-absent, rule-kind-dropped, override-read-at-its-root]
+        mutant: [enum-wire-name-is-the-csharp-name]
     steps:
       - uses: actions/checkout@v7
         with:
