@@ -115,9 +115,11 @@ builds.
 
 **Limits.**
 
-- Proven on Linux with the .NET 10 SDK. Windows, macOS and Visual Studio's MSBuild are not verified. Where the SDK has
-  no `$(RoslynTargetsPath)/bincore` directory, the runner keeps the package's compiler and a generator that needs a
-  newer one is `PRECOMPILE010`.
+- The CI of this repository builds on Linux with the .NET 10 SDK. Windows was checked once, outside that CI, with
+  `dotnet build` and with Visual Studio 18.13 MSBuild on the .NET SDKs 10.0.405 and 11.0.101; macOS and other Visual
+  Studio versions are not verified. Where neither `$(RoslynTargetsPath)/bincore` nor the .NET SDK's `Roslyn/bincore`
+  is found, the runner keeps the package's compiler, and a generator that needs a newer one, some of the SDK's own
+  included, is `PRECOMPILE010`.
 - An analyzer or additional file that a target adds after `ApiLitePreCompile` is not seen.
 - The runner builds the compilation from the settings named above and the project's output type, nullable context and
   unsafe switch; the parse options from the language version, the symbols, the documentation switch and the interceptor
@@ -133,9 +135,9 @@ builds.
 
 The runner ships as its own assembly and runtimeconfig only. It carries no copy of the compiler, of
 `Neemle.CSharpComposer`, of the json.lite emitter or of the generator. While it reads other generators, the target
-passes it the SDK's compiler (`$(RoslynTargetsPath)/bincore`) first, because a generator may be built for a compiler
-newer than the package's. It then passes the directories of four restored packages and of the package's own generator
-folder:
+passes it the SDK's compiler first, because a generator may be built for a compiler newer than the package's:
+`$(RoslynTargetsPath)/bincore`, or the .NET SDK's `Roslyn/bincore` where that directory is missing, as under Visual
+Studio. It then passes the directories of four restored packages and of the package's own generator folder:
 
 - `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Common`: the compiler;
 - `Neemle.CSharpComposer`: the library the generator writes C# with;
