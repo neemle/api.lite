@@ -15,7 +15,8 @@ internal sealed class CallToken : IDisposable
     private readonly HttpContext context;
     private readonly CancellationToken aborted;
     private readonly CancellationTokenSource? deadline;
-    private readonly CancellationTokenSource linked;
+    private readonly CancellationTokenSource linked = new();
+    private readonly CancellationTokenRegistration departure;
     private readonly CancellationTokenRegistration expiry;
 
     internal CallToken(HttpContext context, TimeSpan? timeout, TimeProvider time)
@@ -23,10 +24,10 @@ internal sealed class CallToken : IDisposable
         this.context = context;
         aborted = context.RequestAborted;
         deadline = timeout is { } bound && bound <= LongestTimer ? new CancellationTokenSource(bound, time) : null;
-        linked = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-        // Taken now, so that the timer's thread reads nothing of the request.
+        // Taken now, so that neither callback below reads anything of the request.
         var logging = context.RequestServices?.GetService<ILoggerFactory>();
-        if (deadline is not null) expiry = deadline.Token.Register(() => Expire(logging));
+        departure = aborted.Register(() => Cancel(logging));
+        if (deadline is not null) expiry = deadline.Token.Register(() => Cancel(logging));
         context.RequestAborted = linked.Token;
     }
 
@@ -36,18 +37,20 @@ internal sealed class CallToken : IDisposable
 
     internal bool CallerLeft => aborted.IsCancellationRequested;
 
-    // Disposal of the registration waits for a deadline that is firing on another thread.
+    // Disposal of a registration waits for its callback when that is running on another thread.
     public void Dispose()
     {
         context.RequestAborted = aborted;
+        departure.Dispose();
         expiry.Dispose();
         linked.Dispose();
         deadline?.Dispose();
     }
 
-    // The deadline passed. What a cancellation callback throws must not leave this method: it runs on the timer, where
-    // an exception ends the process. (On an abort the callbacks run inside the server, which catches.)
-    private void Expire(ILoggerFactory? logging)
+    // The one way the call's token is cancelled, by the caller leaving or by the deadline. What a cancellation callback
+    // throws stays here: this may run on a timer, the deadline's or that of whoever replaced RequestAborted (a request
+    // timeout does), where an exception ends the process.
+    private void Cancel(ILoggerFactory? logging)
     {
         try
         {
@@ -55,7 +58,19 @@ internal sealed class CallToken : IDisposable
         }
         catch (Exception failure)
         {
+            Report(logging, failure);
+        }
+    }
+
+    private static void Report(ILoggerFactory? logging, Exception failure)
+    {
+        try
+        {
             logging?.CreateLogger(ProtocolFault.Category).LogError(failure, "A cancellation callback failed");
+        }
+        catch (Exception)
+        {
+            // The application's logging failed too (disposed at shutdown, or broken): nowhere is left to tell.
         }
     }
 }
