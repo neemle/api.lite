@@ -1,0 +1,32 @@
+name: apil222-review
+
+on:
+  push:
+    branches:
+      - apil222-review-isolated
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: review tests, no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore before the isolated step
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet restore tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj
+      - name: Run the review tests with no network
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-restore \
+            --logger "console;verbosity=normal" \
+            --filter "FullyQualifiedName~WireShape|FullyQualifiedName~FieldCrash"
