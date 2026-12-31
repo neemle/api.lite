@@ -1,0 +1,7 @@
+# APIL-243 probe, temporary: red on purpose.
+openapi
+no-default-route
+no-external-address
+no-capability
+unknown-item
+never-printed
