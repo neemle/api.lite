@@ -1220,6 +1220,7 @@ GROUPS = {
     "windows": [windows],
     "followup": [signing, interceptors, attribute_only, vogen_codec, console_shared],
     "windows2": [windows_base, windows_slash],
+    "final": [sites, encoding, optimization, attribute_only, console_shared, signing, never, broken, identity, stj_aot],
 }
 
 

@@ -36,70 +36,10 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$QA_BASE_SHA"
           dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o "$RUNNER_TEMP/feeds/head" -m:1 -p:ApiLiteVersion=0.1.0-qahead.1
           dotnet pack "$RUNNER_TEMP/base/src/Neemle.ApiLite/Neemle.ApiLite.csproj" -c Release -o "$RUNNER_TEMP/feeds/base" -m:1 -p:ApiLiteVersion=0.1.0-qabase.1
-      - name: Pack the sibling LINQ generator
+      - name: Decisive probes on the newest head
         continue-on-error: true
         run: |
-          git clone -q https://github.com/neemle/linq.lite.git "$RUNNER_TEMP/linq"
-          cd "$RUNNER_TEMP/linq"
-          git log -1 --format=%H
-          dotnet pack src/Package/Package.csproj -c Release -o "$RUNNER_TEMP/feeds/linq" -m:1 2>&1 | tail -15
-      - name: Probes with stand-in peers
-        continue-on-error: true
-        run: |
-          export QA_WORK="$RUNNER_TEMP/qa-peers" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py peers
-      - name: Probes with real generators
-        continue-on-error: true
-        run: |
-          export QA_WORK="$RUNNER_TEMP/qa-real" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py real
-      - name: Probes of identity, stj with PublishAot and no bincore
-        continue-on-error: true
-        run: |
-          export QA_WORK="$RUNNER_TEMP/qa-identity" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py identity
-      - name: Follow-up probes
-        continue-on-error: true
-        run: |
-          export QA_WORK="$RUNNER_TEMP/qa-follow" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py followup
-
-  windows:
-    name: probes windows
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: 10.0.x
-      - name: Pack head
-        shell: bash
-        run: |
-          dotnet --version
-          dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o "$RUNNER_TEMP/feeds/head" -m:1 -p:ApiLiteVersion=0.1.0-qahead.1 -p:RestoreLockedMode=false
-          git fetch -q --depth=1 origin 92a24b5afb887b11bf0dcfc05c5f2411775c928e
-          git worktree add "$RUNNER_TEMP/base" 92a24b5afb887b11bf0dcfc05c5f2411775c928e
-          dotnet pack "$RUNNER_TEMP/base/src/Neemle.ApiLite/Neemle.ApiLite.csproj" -c Release -o "$RUNNER_TEMP/feeds/base" -m:1 -p:ApiLiteVersion=0.1.0-qabase.1 -p:RestoreLockedMode=false
-      - name: Probes with the dotnet CLI
-        continue-on-error: true
-        shell: bash
-        run: |
-          export QA_WORK="$RUNNER_TEMP/qa-cli" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python qa-probes/probe.py windows2
-      - name: Probes with Visual Studio MSBuild
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $env:QA_MSBUILD = & $vswhere -latest -prerelease -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-          Write-Output "MSBuild: $env:QA_MSBUILD"
-          & $env:QA_MSBUILD -version
-          $env:QA_WORK = "$env:RUNNER_TEMP\qa-vs"
-          $env:QA_FEEDS = "$env:RUNNER_TEMP\feeds"
-          $env:QA_REPO = "$env:GITHUB_WORKSPACE"
-          $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\nuget"
-          python qa-probes/probe.py windows2
+          git log -3 --format='%h %s'
+          git diff --stat HEAD origin/apilite-apil40-peer-values -- src docs scripts tests
+          export QA_WORK="$RUNNER_TEMP/qa-final" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
+          python3 -I qa-probes/probe.py final
