@@ -139,13 +139,14 @@ public sealed class DeltaQaTests(ITestOutputHelper output)
         await leave.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sent);
         var left = await ended.Task.WaitAsync(Wait);
-        await Task.Delay(500);
+        await Until(() => logs.All.Contains(Failed, StringComparison.Ordinal));
         var alive = await Post(client, "/alive").WaitAsync(Wait);
 
         output.WriteLine($"QA abort-throw {version}: left={left} alive={alive} ownLog={logs.All.Contains(Failed)}");
         Assert.True(left);
         Assert.Contains("alive", alive);
-        Assert.DoesNotContain(Failed, logs.All);
+        Assert.Contains("Neemle.ApiLite.Protocols " + Failed, logs.All);
+        Assert.Contains(Secret, logs.All);
     }
 
     [Fact]

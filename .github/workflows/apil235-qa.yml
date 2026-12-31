@@ -3,7 +3,7 @@ name: apil235-qa
 on:
   push:
     branches:
-      - apil235-qa-delta
+      - apil235-qa-delta3
 
 permissions:
   contents: read
