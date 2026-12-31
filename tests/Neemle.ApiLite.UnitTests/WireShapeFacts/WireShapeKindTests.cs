@@ -1,6 +1,6 @@
 using Neemle.ApiLite.Generator;
 using Xunit;
-using Kind = Neemle.ApiLite.Generator.WireShape.Kind;
+using Primitive = Neemle.ApiLite.Generator.WireShape.Kind;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -26,11 +26,11 @@ public sealed class WireShapeKindTests
         [Post("others")] public Task<Outcome<Others>> Other(Others body) => null!;
         """;
 
-    private static readonly Kind[] Rows =
+    private static readonly Primitive[] Rows =
     [
-        Kind.Bool, Kind.SByte, Kind.Int16, Kind.Int32, Kind.Int64, Kind.Byte, Kind.UInt16, Kind.UInt32, Kind.UInt64,
-        Kind.Single, Kind.Double, Kind.Decimal, Kind.Char, Kind.String, Kind.Uri, Kind.Guid, Kind.DateTime,
-        Kind.DateTimeOffset, Kind.DateOnly, Kind.TimeOnly, Kind.TimeSpan, Kind.Bytes,
+        Primitive.Bool, Primitive.SByte, Primitive.Int16, Primitive.Int32, Primitive.Int64, Primitive.Byte, Primitive.UInt16, Primitive.UInt32, Primitive.UInt64,
+        Primitive.Single, Primitive.Double, Primitive.Decimal, Primitive.Char, Primitive.String, Primitive.Uri, Primitive.Guid, Primitive.DateTime,
+        Primitive.DateTimeOffset, Primitive.DateOnly, Primitive.TimeOnly, Primitive.TimeSpan, Primitive.Bytes,
     ];
 
     [Fact(DisplayName = "[APIL-268] AC1 every scalar row of the type table has its own kind, on both sides")]
@@ -60,7 +60,7 @@ public sealed class WireShapeKindTests
                 "json", "enum Tiny",
             ],
             members.Select(member => WireShapeFixture.Spelt(member.Value)));
-        Assert.All(members, member => Assert.Equal(Kind.None, member.Value.Kind));
+        Assert.All(members, member => Assert.Equal(Primitive.None, member.Value.Kind));
     }
 
     [Fact(DisplayName = "[APIL-268] AC4 each type carries its name, and each enum once its names and values, the flags "
