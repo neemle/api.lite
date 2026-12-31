@@ -46,16 +46,19 @@ internal sealed record RequestShape(EquatableArray<RequestShape.Field> Fields, E
             Number = wire.Pins.FirstOrDefault(pin => pin.Name == parameter.Name)?.Number,
         };
 
-    // A wrapper (ThreeState) takes a null or an absent value for the body, so what it holds is not flattened either.
+    // A body object with no members gives no field: WireShape.Bodies still says that the action has a body.
     private static IEnumerable<Field> Body(Operation.Parameter parameter, WireShape wire)
     {
         var body = wire.Bodies.Single(one => one.Name == parameter.Name);
-        if (body.Value is not
-            { Form: WireShape.Form.Object, Nullable: false, ThreeState: WireShape.ThreeState.None })
+        if (!Flattens(body.Value))
             return [new Field(body.Name, Place.Body, null, parameter) { Member = body, Number = body.Number }];
         return wire.Requests.Single(message => message.Id == body.Value.Type).Members.Select(member =>
             new Field(member.Name, Place.Body, member.Name, parameter) { Member = member, Number = member.Number });
     }
+
+    // A wrapper (ThreeState) takes a null or an absent value for the body, so what it holds is not flattened either.
+    private static bool Flattens(WireShape.Value body) =>
+        body.Form == WireShape.Form.Object && !body.Nullable && body.ThreeState == WireShape.ThreeState.None;
 
     // One name is one spelling: names that differ in case are two, as the keys of a JSON object are.
     private static IEnumerable<string> Clashes(IEnumerable<Field> fields) =>
