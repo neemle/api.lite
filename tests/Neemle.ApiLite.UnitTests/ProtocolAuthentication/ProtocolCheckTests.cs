@@ -99,7 +99,8 @@ public sealed class ProtocolCheckTests
         await check.RequireAsync(context, "a,b");
         await check.RequireAsync(context, null);
 
-        Assert.Equal((1, 1, 1), (a.Calls, b.Calls, rejecting.Calls));
+        // With the credential of "a", the check is over before "b" is walked, and no later walk reaches it.
+        Assert.Equal((1, credential == "a" ? 0 : 1, 1), (a.Calls, b.Calls, rejecting.Calls));
     }
 
     [Fact(DisplayName = "[SEC][APIL-272 AC3] the answers are of one request: the next one asks again")]
@@ -169,6 +170,24 @@ public sealed class ProtocolCheckTests
         Assert.Equal("signed", reader.Read);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-272 AC1] a header a provider writes itself is kept for the operation whose list "
+        + "names it, as on REST, and the check that accepts leaves none")]
+    public async Task A_providers_own_header_follows_its_list()
+    {
+        var writer = new HeaderWriter();
+        var (host, check) = Grpc(writer, new HeaderProvider("b"));
+        var context = host.Context(Present("b"));
+        var rest = host.Context(Present("b"));
+        await host.RestAsync("a", rest);
+
+        Assert.Null(await check.CheckAsync(context, ["a", "b"]));
+        Assert.Empty(context.Response.Headers);
+        Assert.NotNull(await check.RequireAsync(context, "a"));
+
+        Assert.Equal(HeaderWriter.Written, rest.Response.Headers.WWWAuthenticate.ToString());
+        Assert.Equal(HeaderWriter.Written, context.Response.Headers.WWWAuthenticate.ToString());
+    }
+
     private static Action<HttpContext> Present(string? credential) => context =>
     {
         if (credential is not null) context.Request.Headers[HeaderProvider.Header] = credential;
@@ -180,6 +199,21 @@ public sealed class ProtocolCheckTests
     {
         var host = ProtocolAuthHost.Start(o => Array.ForEach(providers, p => o.Auth.Use(p)));
         return (host, host.On(AuthSurface.Grpc));
+    }
+
+    private sealed class HeaderWriter : IAuthenticationProvider
+    {
+        internal const string Written = "Own realm=\"a\"";
+
+        public string Name => "a";
+
+        public AuthSchemeDescriptor Descriptor { get; } = new("a", OpenApiSecuritySchemeObject.Http("bearer"));
+
+        public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken)
+        {
+            context.Response.Headers.WWWAuthenticate = Written;
+            return Task.FromResult(AuthResult.Failed());
+        }
     }
 
     private sealed class BodyProvider : IAuthenticationProvider

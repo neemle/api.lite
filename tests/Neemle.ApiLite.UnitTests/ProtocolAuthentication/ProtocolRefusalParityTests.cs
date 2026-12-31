@@ -106,9 +106,10 @@ public sealed class ProtocolRefusalParityTests
         var check = host.On(surface);
 
         var before = await check.CheckAsync(context, [null]);
+        AssertSame(rest, context, before);
+        // A protocol stops at a refusal; asked all the same, the answer is the same and no one is asked again.
         var after = await check.RequireAsync(context, null);
 
-        AssertSame(rest, context, before);
         AssertSame(rest, context, after);
         Assert.Equal(2, authenticator.Count);
     }

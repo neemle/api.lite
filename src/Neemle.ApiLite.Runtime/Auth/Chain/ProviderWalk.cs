@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
 
 namespace Neemle.ApiLite;
 
@@ -14,7 +15,8 @@ internal static class ProviderWalk
     // and a later walk reads the answer it gave. REST and MCP walk once and keep none.
     internal static void KeepAnswers(HttpContext ctx) =>
         ctx.Items.TryAdd(
-            KeptAnswers, new Dictionary<IAuthenticationProvider, ChainOutcome>(ReferenceEqualityComparer.Instance));
+            KeptAnswers,
+            new Dictionary<IAuthenticationProvider, (ChainOutcome, StringValues)>(ReferenceEqualityComparer.Instance));
 
     internal static async Task<ChainOutcome> RunAsync(
         HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, TimeProvider time,
@@ -29,17 +31,31 @@ internal static class ProviderWalk
         return ChainOutcome.Anonymous.With(challenges?.Missing());
     }
 
-    // A kept answer carries the challenge it was given with, which is the provider's own and the same in every list.
+    // A kept answer is given again as the provider gave it: the outcome, whose challenge is the provider's own and the
+    // same in every list, and the WWW-Authenticate header it wrote itself, if it wrote one. On an aborted request it is
+    // Failed, as a provider asked then is.
     private static async Task<ChainOutcome> AskAsync(
         HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
         ProviderChallenges? challenges)
     {
-        var kept = ctx.Items.TryGetValue(KeptAnswers, out var held)
-            ? held as Dictionary<IAuthenticationProvider, ChainOutcome>
-            : null;
-        if (kept is not null && kept.TryGetValue(provider, out var answered)) return answered;
+        if (!ctx.Items.TryGetValue(KeptAnswers, out var held)
+            || held is not Dictionary<IAuthenticationProvider, (ChainOutcome Outcome, StringValues Header)> kept)
+        {
+            return await CallAsync(ctx, provider, bound, time, challenges);
+        }
+
+        var headers = ctx.Response.Headers;
+        if (kept.TryGetValue(provider, out var answer))
+        {
+            if (ctx.RequestAborted.IsCancellationRequested) return Broken(provider, challenges);
+            if (answer.Header.Count > 0) headers.WWWAuthenticate = answer.Header;
+            return answer.Outcome;
+        }
+
+        var before = headers.WWWAuthenticate;
         var outcome = await CallAsync(ctx, provider, bound, time, challenges);
-        if (kept is not null) kept[provider] = outcome;
+        var after = headers.WWWAuthenticate;
+        kept[provider] = (outcome, after == before ? StringValues.Empty : after);
         return outcome;
     }
 

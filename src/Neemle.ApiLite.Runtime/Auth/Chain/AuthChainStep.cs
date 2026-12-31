@@ -88,6 +88,14 @@ internal sealed class AuthChainStep : IEndpointFilter
         }
     }
 
+    // A refusal before the operation is known: stored as REST stores one, with the facade in force as after REST's
+    // step, so that nothing asked later can name a caller.
+    internal void Refuse(HttpContext ctx, ChainOutcome refusal)
+    {
+        Enter(ctx);
+        ChainStash.Write(ctx, refusal);
+    }
+
     // Whether a host with no Auth configuration can serve a list at all: its one provider is named "bearer".
     internal static bool HostMayServe(string? allowed) =>
         allowed is null || SchemeList.Permits(allowed, LegacyAuthenticatorHolder.Scheme);
