@@ -93,8 +93,8 @@ def host(name, files, version=HEAD, sdk="Microsoft.NET.Sdk.Web", props="", items
     return folder
 
 
-def build(folder, mode, extra=(), shared=False, msbuild=None):
-    for sub in ("bin", "obj", "gen"):
+def build(folder, mode, extra=(), shared=False, msbuild=None, clean=True):
+    for sub in ("bin", "obj", "gen") if clean else ():
         shutil.rmtree(os.path.join(folder, sub), ignore_errors=True)
     args = [] if mode == "M" else ["-p:ApiLitePreCompile=true"]
     if mode == "O":
@@ -1281,6 +1281,130 @@ public sealed class Customers
 """}, [("Vogen", "8.0.7")])
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Delta: cd06d8ce. Sources with a byte order mark, UTF-16 and non-ASCII text; Windows with the unchanged targets.
+
+CYRILLIC = """using Neemle.ApiLite;
+using Neemle.ApiLite.Validation;
+using Supplied;
+
+namespace Probe;
+
+public sealed record Note([property: MaxLength(5)] string Назва, string Text = "за замовчуванням");
+
+[ApiController("notes")]
+public sealed class Rows
+{
+    [Get("find")]
+    public Task<Outcome<Note>> Find([ApiParam("пошук — «лапки»", MaxLength = Texts.N)] string q) =>
+        throw new NotImplementedException();
+
+    [Post("add")]
+    public Task<Outcome<Note>> Add(Note body) => throw new NotImplementedException();
+}
+"""
+
+
+def encoded(name, version=HEAD):
+    folder = host(name, {"Host.cs": CYRILLIC, "Supplied.cs": constant(3)}, version=version)
+    for file, encoding in (("Host.cs", "utf-8-sig"), ("Supplied.cs", "utf-16")):
+        with open(os.path.join(folder, file), "w", encoding=encoding, newline="\r\n") as handle:
+            handle.write(CYRILLIC if file == "Host.cs" else constant(3))
+    return folder
+
+
+def bom():
+    base = encoded("bom-base", BASE)
+    head = encoded("bom-head")
+    runs = {"base M": build(base, "M"), "base P": build(base, "P"), "head M": build(head, "M"),
+            "head O": build(head, "O"), "head P": build(head, "P")}
+    for label, run in runs.items():
+        describe("bom", label, run)
+    compare("bom", "default mode, base against head", runs["base M"], runs["head M"])
+    compare("bom", "pre-compile, base against head reading off", runs["base P"], runs["head O"])
+    compare("bom", "head, default mode against pre-compile", runs["head M"], runs["head P"])
+
+
+def probed(folder):
+    return [line.split("=", 1)[1] for line in options_text(folder).splitlines()
+            if line.startswith("ApiLiteRunnerProbe=")]
+
+
+def stamps(folder, sub="obj"):
+    found = {}
+    for current, _, names in os.walk(os.path.join(folder, sub)):
+        if "Neemle.ApiLite.Generator" in current.replace("\\", "/").split("/"):
+            for name in names:
+                found[os.path.join(current, name)] = os.path.getmtime(os.path.join(current, name))
+    return found
+
+
+def strict_run(probe, folder):
+    run = build(folder, "P", ["-p:TreatWarningsAsErrors=true", "-p:MSBuildTreatWarningsAsErrors=true"])
+    describe(probe, "P, every warning an error", run, show=8)
+
+
+def windows_delta():
+    say("work folder: " + WORK + "   NuGet cache: " + os.environ.get("NUGET_PACKAGES", ""))
+    base = host("plain-base", {"Host.cs": LIMIT_HOST, "Supplied.cs": constant(3)}, version=BASE,
+                sdk="Microsoft.NET.Sdk")
+    describe("win-plain", "base P (unchanged targets)", build(base, "P"), show=3)
+    newer = peer("QaNewerWin", emitting(constant(3)), roslyn="4.14.0")
+    cases = {
+        "plain": dict(files={"Host.cs": LIMIT_HOST, "Supplied.cs": constant(3)}, sdk="Microsoft.NET.Sdk"),
+        "framework": dict(files={"Host.cs": FRAMEWORK_HOST, "View.razor": VIEW}),
+        "stj-aot": dict(files={"Host.cs": FRAMEWORK_HOST},
+                        props="<ApiLiteJson>stj</ApiLiteJson><PublishAot>true</PublishAot>"),
+        "demo": dict(files=demo_files("demo"),
+                     props="<PublishAot>true</PublishAot><RootNamespace>ApiLiteDemo</RootNamespace>"
+                           "<OutputType>Exe</OutputType><AssemblyName>ApiLiteDemo</AssemblyName>"),
+    }
+    for name, case in cases.items():
+        probe = "win-" + name
+        folder = host(probe, **case)
+        runs = {mode: build(folder, mode) for mode in ("M", "O", "P")}
+        for mode, run in runs.items():
+            describe(probe, mode, run, show=6)
+        compare(probe, "M against P", runs["M"], runs["P"], show=4)
+        compare(probe, "O against P", runs["O"], runs["P"], show=4)
+        say("    probes: " + " | ".join(probed(folder)[:2]))
+        strict_run(probe, folder)
+
+    twin = build(host("win-peer-twin", {"Host.cs": LIMIT_HOST, "Supplied.cs": constant(3)},
+                      sdk="Microsoft.NET.Sdk"), "P")
+    folder = host("win-peer", {"Host.cs": LIMIT_HOST}, sdk="Microsoft.NET.Sdk", peers=[newer])
+    read = build(folder, "P")
+    describe("win-peer", "newer-compiler peer, P", read)
+    compare("win-peer", "newer-compiler peer: P against twin", twin, read)
+    say("    probes: " + " | ".join(probed(folder)[:2]))
+    before = stamps(folder)
+    again = build(folder, "P", clean=False)
+    after = stamps(folder)
+    describe("win-peer", "built again, nothing changed", again)
+    result("win-peer", f"runner files before {len(before)}, after {len(after)}, rewritten or removed "
+                       f"{sum(1 for k, v in before.items() if after.get(k) != v)}")
+    strict_run("win-peer", folder)
+
+    for label, value in (("plain", "obj\\pregen"), ("slash", "obj\\pre gen\\")):
+        probe = "win-outpath-" + label
+        folder = host(probe, {"Host.cs": LIMIT_HOST, "Supplied.cs": constant(3)}, sdk="Microsoft.NET.Sdk",
+                      props=f"<ApiLitePreCompileOutputPath>{value}</ApiLitePreCompileOutputPath>")
+        first = build(folder, "P")
+        out = os.path.join(folder, *value.strip("\\").split("\\"))
+        count = sum(len(names) for _, _, names in os.walk(out))
+        second = build(folder, "P", clean=False)
+        describe(probe, "first build", first)
+        describe(probe, "second build", second)
+        result(probe, f"runner files under {value}: {count}, after the second build "
+                      f"{sum(len(names) for _, _, names in os.walk(out))}")
+
+    head = encoded("win-bom")
+    runs = {mode: build(head, mode) for mode in ("M", "P")}
+    for mode, run in runs.items():
+        describe("win-bom", mode, run)
+    compare("win-bom", "BOM, UTF-16 and Cyrillic: M against P", runs["M"], runs["P"])
+
+
 GROUPS = {
     "peers": [sites, encoding, optimization, version, cancelled, console, once, never, broken, dependencies, dependencies_listed],
     "real": [mvvm, vogen, strongly, mapperly, mediator, refit, enums, memorypack, autoconstructor, options, linq],
@@ -1290,6 +1414,9 @@ GROUPS = {
     "followup": [signing, interceptors, attribute_only, vogen_codec, console_shared],
     "windows2": [windows_base, windows_slash],
     "realistic": [thinktecture, id_parameter],
+    "delta": [sites, encoding, broken, never, bom, identity, stj_aot, no_bincore, mvvm, mapperly, mediator,
+              refit, enums, memorypack, autoconstructor, options, linq],
+    "windelta": [windows_delta],
     "final": [sites, encoding, optimization, attribute_only, console_shared, signing, never, broken, identity, stj_aot],
 }
 

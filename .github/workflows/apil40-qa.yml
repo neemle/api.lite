@@ -21,7 +21,7 @@ jobs:
   probes:
     name: probes linux
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,10 +36,55 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$QA_BASE_SHA"
           dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o "$RUNNER_TEMP/feeds/head" -m:1 -p:ApiLiteVersion=0.1.0-qahead.1
           dotnet pack "$RUNNER_TEMP/base/src/Neemle.ApiLite/Neemle.ApiLite.csproj" -c Release -o "$RUNNER_TEMP/feeds/base" -m:1 -p:ApiLiteVersion=0.1.0-qabase.1
-      - name: Realistic checks on the newest head
+      - name: Pack the sibling LINQ generator
         continue-on-error: true
         run: |
-          git log -3 --format='%h %s'
-          git diff --stat HEAD origin/apilite-apil40-peer-values -- src docs scripts tests
-          export QA_WORK="$RUNNER_TEMP/qa-final" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
-          python3 -I qa-probes/probe.py realistic
+          git clone -q https://github.com/neemle/linq.lite.git "$RUNNER_TEMP/linq"
+          cd "$RUNNER_TEMP/linq"
+          git log -1 --format=%H
+          dotnet pack src/Package/Package.csproj -c Release -o "$RUNNER_TEMP/feeds/linq" -m:1 2>&1 | tail -15
+      - name: Delta probes
+        continue-on-error: true
+        run: |
+          export QA_WORK="$RUNNER_TEMP/qa-delta" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nuget"
+          python3 -I qa-probes/probe.py delta
+
+  windows:
+    name: probes windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack head and base
+        shell: bash
+        run: |
+          dotnet --version
+          dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o "$RUNNER_TEMP/feeds/head" -m:1 -p:ApiLiteVersion=0.1.0-qahead.1 -p:RestoreLockedMode=false
+          git fetch -q --depth=1 origin 92a24b5afb887b11bf0dcfc05c5f2411775c928e
+          git worktree add "$RUNNER_TEMP/base" 92a24b5afb887b11bf0dcfc05c5f2411775c928e
+          dotnet pack "$RUNNER_TEMP/base/src/Neemle.ApiLite/Neemle.ApiLite.csproj" -c Release -o "$RUNNER_TEMP/feeds/base" -m:1 -p:ApiLiteVersion=0.1.0-qabase.1 -p:RestoreLockedMode=false
+      - name: Paths with spaces, dotnet CLI
+        continue-on-error: true
+        shell: bash
+        run: |
+          export QA_WORK="$RUNNER_TEMP/qa cli run" QA_FEEDS="$RUNNER_TEMP/feeds" QA_REPO="$GITHUB_WORKSPACE" NUGET_PACKAGES="$RUNNER_TEMP/nu get cli"
+          python qa-probes/probe.py windelta
+      - name: Paths with spaces, Visual Studio MSBuild
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $env:QA_MSBUILD = & $vswhere -latest -prerelease -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          Write-Output "MSBuild: $env:QA_MSBUILD"
+          & $env:QA_MSBUILD -version
+          $env:QA_WORK = "$env:RUNNER_TEMP\qa vs run"
+          $env:QA_FEEDS = "$env:RUNNER_TEMP\feeds"
+          $env:QA_REPO = "$env:GITHUB_WORKSPACE"
+          $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\nu get vs"
+          python qa-probes/probe.py windelta
