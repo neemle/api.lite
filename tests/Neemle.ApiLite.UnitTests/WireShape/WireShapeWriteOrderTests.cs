@@ -47,6 +47,9 @@ public sealed class WireShapeWriteOrderTests
             public int Later { get; set; }
         }
         public struct Point { public int X { get; set; } public int Y { get; set; } }
+        public class Top { public string Far { get; set; } = ""; public string Masked { get; set; } = ""; }
+        public class Middle : Top { public new int Masked; }
+        public sealed class Bottom : Middle { public int Near { get; set; } }
         """;
 
     private const string Actions = """
@@ -61,6 +64,9 @@ public sealed class WireShapeWriteOrderTests
 
         [Get("point")]
         public Task<Outcome<Point>> Spot() => null!;
+
+        [Get("bottom")]
+        public Task<Outcome<Bottom>> Dig() => null!;
         """;
 
     private static readonly CSharpCompilation Compilation = WireShapeFixture.Compile(Types, Actions);
@@ -71,6 +77,7 @@ public sealed class WireShapeWriteOrderTests
     [InlineData("Hold", "Holder", "after item")]
     [InlineData("Extend", "Longer", "third later first second")]
     [InlineData("Spot", "Point", "x y")]
+    [InlineData("Dig", "Bottom", "near far")]
     public void The_order_is_the_codecs(string action, string type, string names)
     {
         var shape = WireShapeFixture.Read(Compilation, action);
