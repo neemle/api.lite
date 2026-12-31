@@ -15,7 +15,12 @@ MUTANTS = [
     ("demo removed before the clients", TARGET,
      "  remove_stock_clients\n  remove_prod_container\n", "  remove_prod_container\n  remove_stock_clients\n", True),
     ("cleanup of the clients never set", TARGET, "  target_cleanup=remove_prod_and_clients\n", "", True),
-    ("network with a route out", TARGET, "docker network create --internal ", "docker network create ", True),
+    ("network with a route out", TARGET, "client_network_options=(--internal ", "client_network_options=(", True),
+    ("IPv4 isolation dropped", TARGET, " -o com.docker.network.bridge.gateway_mode_ipv4=isolated", "", True),
+    ("IPv6 isolation dropped", TARGET, "-o com.docker.network.bridge.gateway_mode_ipv6=isolated)", ")", True),
+    ("network made without the address check", TARGET, '  create_client_network "$network"\n',
+     '  docker network create "${client_network_options[@]}" "$network" > /dev/null\n', True),
+    ("CRLF not read as LF", TARGET, '{ sub(/\\r$/, "") }\n', "", True),
     ("client gets a mount", TARGET, "--cap-drop ALL \\\n", "--cap-drop ALL --volume /:/host \\\n", True),
     ("client gets a variable", TARGET, "--cap-drop ALL \\\n", "--cap-drop ALL --env CI_TOKEN=x \\\n", True),
     ("client keeps its capabilities", TARGET, "--cap-drop ALL \\\n", "\\\n", True),
@@ -36,7 +41,7 @@ MUTANTS = [
      'if [ "$stage" = curl-prod ]; then run_stock_clients; fi\n', "", True),
     ("no removal of what a killed run left", TARGET,
      "  # What a run that was killed left behind.\n  remove_stock_clients\n"
-     '  docker network rm "$network" > /dev/null 2>&1 || true\n', "", False),
+     '  docker network rm "$network" > /dev/null 2>&1 || true\n', "", True),
 ]
 
 
