@@ -30,6 +30,11 @@ public sealed class WireShapeReasonTests
             [JsonPropertyName("a")] public string B { get; set; } = "";
             [JsonPropertyName("a")] public string C { get; set; } = "";
         }
+        public sealed class Handled
+        {
+            [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] public int Count { get; set; }
+        }
+        public sealed record Mixed(Dictionary<int, string> ByNumber, Locked Inner);
         [Flags] public enum Marks { One = 1, Two = 2 }
         public sealed record Marked(Marks Set);
         public sealed record Cased(string Name, [property: JsonPropertyName("Name")] string Other);
@@ -47,6 +52,8 @@ public sealed class WireShapeReasonTests
         [Get("twice")] public Task<Outcome<Twice>> Doubled() => null!;
         [Post("marked")] public Task<IResult> Flagged(Marked marked) => null!;
         [Post("cased")] public Task<IResult> Spelled(Cased cased) => null!;
+        [Post("handled")] public Task<IResult> Numbered(Handled handled) => null!;
+        [Post("mixed")] public Task<IResult> Mixing(Mixed mixed) => null!;
         """;
 
     private static readonly CSharpCompilation Compilation = WireShapeFixture.Compile(Types, Actions);
@@ -77,12 +84,24 @@ public sealed class WireShapeReasonTests
     [InlineData("Unfetched", "half: ", "setter and no public getter")]
     [InlineData("Unwritten", "result: ", "setter and no public getter")]
     [InlineData("Doubled", "result: ", "two members named 'a'")]
+    [InlineData("Numbered", "handled: ", "JsonNumberHandlingAttribute")]
     public void A_type_the_codec_refuses_is_a_reason(string action, string path, string why)
     {
         var reason = Assert.Single(WireShapeFixture.Read(Compilation, action).Reasons);
 
         Assert.StartsWith(path, reason, StringComparison.Ordinal);
         Assert.Contains(why, reason, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[APIL-222] AC4 a refusal the walk makes does not hide what the codec refuses elsewhere")]
+    public void Every_undescribable_member_is_told()
+    {
+        var reasons = WireShapeFixture.Read(Compilation, "Mixing").Reasons;
+
+        Assert.Equal(2, reasons.Count);
+        Assert.Equal("mixed.byNumber: the keys of a dictionary must be strings", reasons[0]);
+        Assert.StartsWith("mixed.inner: ", reasons[1], StringComparison.Ordinal);
+        Assert.Contains("no public constructor", reasons[1], StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[APIL-222] AC2 a result lists no property the codec has no public getter to write")]

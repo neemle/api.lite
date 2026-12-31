@@ -61,7 +61,7 @@ internal sealed record WireShape(
         private readonly HashSet<string> found = new(System.StringComparer.Ordinal);
         private readonly Queue<(INamedTypeSymbol Type, string Id, string Path, int Depth)> pending = new();
         private readonly List<(ITypeSymbol Type, string Path)> sites = [];
-        private bool refused;
+        private readonly List<string> refusedAt = [];
 
         // A root or a member: the places a reason of the codec is told at.
         internal Value Site(ITypeSymbol type, ISymbol? member, string path, int depth)
@@ -81,7 +81,7 @@ internal sealed record WireShape(
                 messages.Add(new Message(next.Id, Members(next.Type, next.Path, next.Depth)));
             }
 
-            if (!refused && !wire.SystemTextJson) AskCodec();
+            if (!wire.SystemTextJson) AskCodec();
             return [.. messages];
         }
 
@@ -158,7 +158,7 @@ internal sealed record WireShape(
 
         private Value Refuse(string path, string why)
         {
-            refused = true;
+            refusedAt.Add(path);
             reasons.Add(path + ": " + why);
             return new Value(Form.Refused);
         }
@@ -181,24 +181,33 @@ internal sealed record WireShape(
             return false;
         }
 
-        // The codec plans every type it reads or writes, and an error of its plan is a type it cannot. The reason is
-        // told at the deepest place that has the error on its own, or else at the first place of the side.
+        // The codec plans every type it reads or writes, and an error of its plan is a type it cannot. A place on the
+        // way to one the walk has refused is not asked about, since its reason is told. The codec's reason is told at
+        // the deepest place that has the error on its own, or else at the first place asked about.
         private void AskCodec()
         {
-            var all = sites.Select(site => site.Type).ToArray();
+            var asked = sites
+                .Where(site => !refusedAt.Any(at =>
+                    Steps(at).StartsWith(Steps(site.Path), System.StringComparison.Ordinal)))
+                .ToArray();
+            var all = asked.Select(site => site.Type).ToArray();
             if (Error(all) is null) return;
-            var (path, types) = sites.AsEnumerable().Reverse()
+            var (path, types) = asked.AsEnumerable().Reverse()
                 .Select(site => (site.Path, Types: new[] { site.Type }))
-                .Append((sites[0].Path, Types: all))
+                .Append((asked[0].Path, Types: all))
                 .First(place => Error(place.Types) is not null);
             reasons.Add(path + ": " + Error(types));
         }
 
-        // JSONLITE004 is left out: a member with a converter the codec does not honour is told as JSON text.
+        // A path with each of its steps closed, so that one path begins another only step by step.
+        private static string Steps(string path) => path.Replace("[]", ".[]").Replace("{}", ".{}") + ".";
+
+        // The report of a [JsonConverter] the codec does not honour is left out: such a member is told as JSON text.
         private string? Error(IEnumerable<ITypeSymbol> types) =>
             JsonLiteEmitter.Plan(compilation, types, Options()).Diagnostics
-                .FirstOrDefault(d => d.Id != "JSONLITE004")
-                ?.GetMessage(CultureInfo.InvariantCulture);
+                .Select(d => (d.Id, Text: d.GetMessage(CultureInfo.InvariantCulture)))
+                .FirstOrDefault(d => !(d.Id == "JSONLITE004" && d.Text.Contains("[JsonConverter]")))
+                .Text;
 
         private JsonLiteEmitOptions Options() => new()
         {

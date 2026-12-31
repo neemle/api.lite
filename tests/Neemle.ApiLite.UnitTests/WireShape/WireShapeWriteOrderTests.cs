@@ -41,6 +41,12 @@ public sealed class WireShapeWriteOrderTests
 
         public class Held<T> { public virtual T? Item { get; set; } }
         public sealed class Holder : Held<int> { public override int Item { get; set; } public int After { get; set; } }
+        public record Pair(string First, string Second);
+        public sealed record Longer(string First, string Second, string Third) : Pair(First, Second)
+        {
+            public int Later { get; set; }
+        }
+        public struct Point { public int X { get; set; } public int Y { get; set; } }
         """;
 
     private const string Actions = """
@@ -49,6 +55,12 @@ public sealed class WireShapeWriteOrderTests
 
         [Get("holder")]
         public Task<Outcome<Holder>> Hold() => null!;
+
+        [Get("longer")]
+        public Task<Outcome<Longer>> Extend() => null!;
+
+        [Get("point")]
+        public Task<Outcome<Point>> Spot() => null!;
         """;
 
     private static readonly CSharpCompilation Compilation = WireShapeFixture.Compile(Types, Actions);
@@ -57,6 +69,8 @@ public sealed class WireShapeWriteOrderTests
         + "overrides, hidden members, ignore attributes and a taken name included")]
     [InlineData("Get", "Leaf", "first shadowed old constant inherited renamed revived kept")]
     [InlineData("Hold", "Holder", "after item")]
+    [InlineData("Extend", "Longer", "third later first second")]
+    [InlineData("Spot", "Point", "x y")]
     public void The_order_is_the_codecs(string action, string type, string names)
     {
         var shape = WireShapeFixture.Read(Compilation, action);
