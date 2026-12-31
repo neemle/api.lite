@@ -208,13 +208,15 @@ internal sealed class RestBodyRuns
         return "ok:" + (await EndpointRuntimeHarness.CaptureAsync((IResult)answer, services)).Text;
     }
 
-    // A ready answer over bytes holds one text: a list is never handed as JSON for a protocol to read back.
+    // Over bytes only the configured-map check, which the application binds, hands a ready answer; it holds one text.
     private static string Single(string answer)
     {
         using var document = JsonDocument.Parse(answer["answer:".Length..]);
         var member = Assert.Single(document.RootElement.EnumerateObject());
         Assert.Equal("error", member.Name);
-        return "error:" + member.Value.GetString();
+        var text = member.Value.GetString()!;
+        Assert.Contains("bag.", text, StringComparison.Ordinal);
+        return "error:" + text;
     }
 
     private static string Refused(string json)

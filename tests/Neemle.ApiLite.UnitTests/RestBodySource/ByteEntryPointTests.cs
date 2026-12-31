@@ -46,7 +46,7 @@ public sealed class ByteEntryPointTests
     public void A_null_array_is_refused()
     {
         Assert.Throws<ArgumentNullException>(() => ConfiguredMapBody.Read(null!, "fields", false, false));
-        Assert.Throws<ArgumentNullException>(() => RequiredBody.Find(null!, "[{}]", false));
+        Assert.Throws<ArgumentNullException>(() => RequiredBody.FindMessage(null!, "[{}]", false));
         Assert.Throws<ArgumentNullException>(() => RequiredBody.FindAll(null!, "[{}]", false));
         Assert.Throws<ArgumentNullException>(() => JsonLiteHttp.ReadBody<int>(null!));
     }
