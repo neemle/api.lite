@@ -57,15 +57,19 @@ internal static class BodyEmit
 
     private static CsStatement Missed(BodyBinding body, BodyBinding.Source source)
     {
-        if (!body.ListErrors)
-            return When(
-                Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing))), source.Refuse.Answer(Cs.Id(Missing)));
-        if (!source.Request) return Listed(source.Refuse);
+        if (!source.Request) return Found(body, source.Refuse);
+        if (!body.ListErrors) return When(Present(), source.Refuse.Answer(Cs.Id(Missing)));
         const string listed = "__listed";
         return When(
             EndpointEmit.Is(Required("ListBody").Call(Cs.Id(Missing)), EndpointEmit.Bound(listed)),
             source.Refuse.Answer(Cs.Id(listed)));
     }
+
+    private static CsExpression Present() => Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing)));
+
+    // Over bytes the finding is texts, not an answer: the first as a message, in list mode all of them as entries.
+    private static CsStatement Found(BodyBinding body, BodyBinding.Sink refuse) =>
+        body.ListErrors ? Listed(refuse) : When(Present(), refuse.Message(Cs.Id(Missing)));
 
     // List mode over bytes: every missing member is an entry of a sink, as ListBody writes them into REST's answer.
     private static CsStatement Listed(BodyBinding.Sink refuse)
@@ -83,8 +87,11 @@ internal static class BodyEmit
     private static CsExpression Required(string member) =>
         EndpointEmit.Global("Neemle.ApiLite.RequiredBody").Member(member);
 
-    private static string Finder(bool list, bool request) =>
-        (list ? "FindAll" : "Find") + (request ? "Async" : "");
+    private static string Finder(bool list, bool request)
+    {
+        if (list) return request ? "FindAllAsync" : "FindAll";
+        return request ? "FindAsync" : "FindMessage";
+    }
 
     // The member the body leaves out or sends as null is looked for before the body is read, and answered after the
     // rules of the type: a rule that refuses says why in its own words.
@@ -118,10 +125,10 @@ internal static class BodyEmit
     private static CsBody InvalidJson(BodyBinding body, BodyBinding.Source source)
     {
         if (body.Shape is null) return Cs.Body(source.Refuse.Text(Invalid));
-        if (body.ListErrors && !source.Request)
+        if (!source.Request)
         {
-            CsStatement[] listed = [Listed(source.Refuse), .. source.Refuse.Text(Invalid)];
-            return Cs.Body(listed);
+            CsStatement[] refused = [Found(body, source.Refuse), .. source.Refuse.Text(Invalid)];
+            return Cs.Body(refused);
         }
         var missing = body.ListErrors ? Required("ListBody").Call(Cs.Id(Missing)) : Cs.Id(Missing);
         var invalid = Cs.Literal(EndpointEmit.Error(Invalid));

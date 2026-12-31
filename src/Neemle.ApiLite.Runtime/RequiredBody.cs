@@ -23,16 +23,17 @@ public static class RequiredBody
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
         var found = await SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, 1);
-        return First(found);
+        return found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
     }
 
     // FindAsync and FindAllAsync for a request body that is already bytes: UTF-8, as a body whose content type declares
-    // no charset is read.
-    public static string? Find(
+    // no charset is read. FindMessage gives the text of the first such member, not the answer FindAsync makes of it.
+    public static string? FindMessage(
         byte[] utf8, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
         ArgumentNullException.ThrowIfNull(utf8);
-        return First(Search(RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, 1));
+        var found = Search(RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, 1);
+        return found.Count == 0 ? null : found[0].Message;
     }
 
     public static IReadOnlyList<ValidationError> FindAll(
@@ -42,9 +43,6 @@ public static class RequiredBody
         return Search(
             RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
     }
-
-    private static string? First(IReadOnlyList<ValidationError> found) =>
-        found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
 
     // A field a rule of the type has already reported keeps the rule's entry: the rule says why in its own words.
     public static void AddTo(ValidationErrorSink sink, string field, string message)

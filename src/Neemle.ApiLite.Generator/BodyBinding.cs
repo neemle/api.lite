@@ -19,9 +19,9 @@ internal sealed record BodyBinding(
 
     // Each gives the statements that answer a refusal and leave the method.
     //   Text     a fixed refusal text
-    //   Message  the text of the first broken rule
-    //   Answer   an {"error":...} body a runtime check made: a missing member's, or a configured map's (that check
-    //            is bound by the application, so its text comes inside the body)
+    //   Message  a text found while serving: the first broken rule's; over bytes also a missing member's
+    //   Answer   an {"error":...} body a runtime check made. A configured map's from either source (that check is
+    //            bound by the application, so its text comes inside the body); over a request also what is missing
     //   Entries  list mode: the ValidationErrorSink that holds every entry
     internal sealed record Sink(
         ArgumentSource.Refusal Text, Func<CsExpression, CsStatement[]> Message,
