@@ -19,7 +19,11 @@ public sealed class WireShapeReasonTests
         }
         public sealed record Holds(Locked Inner);
         public sealed class Half { public string Hidden { private get; set; } = ""; }
-        public sealed class Sink { public string Drain { set { } } }
+        public sealed class Sink
+        {
+            public string Drain { set { } }
+            public string Veiled { private get; set; } = "";
+        }
         public sealed class Twice
         {
             [System.Text.Json.Serialization.JsonIgnore] public string A { get; set; } = "";
@@ -80,6 +84,10 @@ public sealed class WireShapeReasonTests
         Assert.StartsWith(path, reason, StringComparison.Ordinal);
         Assert.Contains(why, reason, StringComparison.Ordinal);
     }
+
+    [Fact(DisplayName = "[APIL-222] AC2 a result lists no property the codec has no public getter to write")]
+    public void A_property_with_no_public_getter_is_not_written() =>
+        Assert.Empty(Assert.Single(WireShapeFixture.Read(Compilation, "Unwritten").Results).Members);
 
     [Theory(DisplayName = "[APIL-222] AC4 the codec is asked under the naming and the enum style the build states")]
     [InlineData("Flagged", "JsonLiteEnumStyle", "String", "marked.set: ")]
