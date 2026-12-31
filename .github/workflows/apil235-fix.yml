@@ -1,0 +1,54 @@
+name: apil235-fix
+
+on:
+  push:
+    branches:
+      - apil235-fix-proof
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    name: ${{ matrix.proof }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [red-before, deadline-not-linked]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The CallToken of the old head
+        if: matrix.proof == 'red-before'
+        run: git checkout bea79e6f65a8cb7bc8f288629a023a400ce4d5b3 -- src/Neemle.ApiLite.Runtime/Protocols/CallToken.cs
+      - name: The mutant, the deadline not linked
+        if: matrix.proof == 'deadline-not-linked'
+        run: |
+          file=src/Neemle.ApiLite.Runtime/Protocols/CallToken.cs
+          line='if (deadline is not null) expiry = deadline.Token.Register(() => Expire(logging));'
+          test "$(grep -cF "$line" "$file")" = 1
+          sed -i 's/if (deadline is not null) expiry = .*$/expiry = default;/' "$file"
+      - name: Build
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Manual clock tests, expected red
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" \
+            --filter "FullyQualifiedName~CallTokenTests|FullyQualifiedName~A_throwing_callback_is_logged|FullyQualifiedName~Without_logging"
+      - name: Real timer test on the old head, expected to end the test host
+        if: always() && matrix.proof == 'red-before'
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "FullyQualifiedName~On_a_real_timer"
