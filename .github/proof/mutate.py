@@ -6,9 +6,7 @@ FIND_ALL = "RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming),
 MUTANTS = {
     # AC5: the required-member finding skipped for a byte source.
     "find-skipped": [
-        (WALK,
-         "return First(Search(RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, 1));",
-         "return null;"),
+        (WALK, "return found.Count == 0 ? null : found[0].Message;", "return null;"),
         (WALK, "return Search(\n            " + FIND_ALL + ");", "return [];"),
     ],
     # AC5: list mode cut to the first error, the rules: a byte source takes the first-error validator.
