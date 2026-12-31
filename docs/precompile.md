@@ -83,6 +83,10 @@ were written in source. No generator has to know about ApiLite and none is named
   times. When it does not stop, the build gets the warning `PRECOMPILE012` and ApiLite's output is the one without any
   other generator, which is what reading off gives.
 - **Their diagnostics** are the compiler's to report; the runner repeats none.
+- **A build can start to fail.** What is read is judged as if it were written in source. A value object or strongly
+  typed ID that another generator completes (Vogen, StronglyTypedId) in a JSON body is refused with `JSONLITE004`;
+  without reading it is written as `{}`, so its value is lost. `ApiLitePreCompileReadPeers=false` restores that
+  output.
 
 | Warning | Meaning |
 | --- | --- |
