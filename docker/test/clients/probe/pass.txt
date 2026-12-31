@@ -1,0 +1,4 @@
+# throwaway, CRLF on purpose
+demo-answers
+host-unreachable
+expect-fail planted expected

@@ -1,4 +1,4 @@
-# APIL-243, throwaway, never merge: which Docker engines accept gateway mode isolated, and what a container reaches.
+# APIL-243, throwaway, never merge: the fixed stage against a real Docker with a listener on the runner, and mutants.
 name: apil243-proxycheck
 on:
   push:
@@ -7,22 +7,41 @@ on:
 permissions:
   contents: read
 jobs:
-  engines:
+  mutants:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: ['24', '26', '27', '28', '29']
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: The runner's own engine
-        run: docker version --format '{{.Server.Version}}'
-      - name: Plain daemon
-        run: bash .github/apil243/engines.sh ${{ matrix.engine }}
-      - name: Daemon that gives every bridge network IPv6
-        run: >-
-          bash .github/apil243/engines.sh ${{ matrix.engine }}
-          --default-network-opt=bridge=com.docker.network.enable_ipv6=true
+      - run: bash .github/apil243/mutants.sh
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: A listener on the runner, and a control that a plain internal network reaches it
+        run: |
+          set -euo pipefail
+          docker version --format 'engine {{.Server.Version}}'
+          mkdir -p /tmp/listen && : > /tmp/listen/marker
+          nohup python3 -m http.server 18099 --bind 0.0.0.0 --directory /tmp/listen > /tmp/listener.log 2>&1 &
+          hostname -I | tr ' ' '\n' | grep -E '^[0-9]+\.' > docker/test/clients/probe/host-addresses.txt
+          cat docker/test/clients/probe/host-addresses.txt
+          docker network create --internal ctl > /dev/null
+          gateway="$(docker network inspect --format '{{(index .IPAM.Config 0).Gateway}}' ctl)"
+          sleep 2
+          docker run --rm --network ctl mcr.microsoft.com/dotnet/sdk:10.0-alpine \
+            wget -q -T 3 -O /dev/null "http://$gateway:18099/marker"
+          echo "CONTROL a plain --internal network reaches the runner at $gateway"
+          docker network rm ctl > /dev/null
+          : > /tmp/listener.log
+      - name: Stage curl-prod
+        run: docker/test/run.sh curl-prod
+      - name: What the listener saw during the stage
+        if: always()
+        run: |
+          echo "requests: $(grep -c 'GET /marker' /tmp/listener.log || true)"
+          cat /tmp/listener.log
