@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -145,9 +146,10 @@ internal static class WireShapeFacts
     private static IEnumerable<IParameterSymbol> Positional(IPropertySymbol property) =>
         property.ContainingType.InstanceConstructors
             .SelectMany(constructor => constructor.Parameters)
-            .Where(parameter => parameter.DeclaringSyntaxReferences.Any(written =>
-                property.DeclaringSyntaxReferences.Any(declared =>
-                    declared.SyntaxTree == written.SyntaxTree && declared.Span == written.Span)));
+            .Where(parameter => parameter.DeclaringSyntaxReferences.Select(Source)
+                .Intersect(property.DeclaringSyntaxReferences.Select(Source)).Any());
+
+    private static (SyntaxTree, TextSpan) Source(SyntaxReference reference) => (reference.SyntaxTree, reference.Span);
 
     // What REST publishes of a member's rules, asked of the writer of the OpenAPI document. A rule restated on an
     // override is written under allOf there, and is listed with the others here.
