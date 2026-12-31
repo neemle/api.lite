@@ -1,0 +1,56 @@
+name: apil236-proofs
+
+on:
+  push:
+    branches:
+      - apil236-proofs
+
+permissions:
+  contents: read
+
+jobs:
+  # The unit stage of the exact head with the two tests that wait for the owner left out, so that the coverage gate is
+  # reached: a proof of coverage and of every other test, never the stage's verdict.
+  coverage:
+    name: unit stage and coverage gate, two known tests left out
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run stage unit with a filter
+        env:
+          APILITE_TEST_FILTER: >-
+            FullyQualifiedName!~The_default_generators_are_the_shipped_seven&FullyQualifiedName!~A_generator_stands_down
+        run: |
+          rm .github/workflows/apil236-proofs.yml .github/apil236-mutate.py
+          docker/test/run.sh unit
+
+  mutant:
+    name: ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant: [output-without-marker, verb-check-removed, not-in-runner]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: python3 -I .github/apil236-mutate.py ${{ matrix.mutant }}
+      - name: Build the mutant
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Run the protocol and registry tests, expected red
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" \
+            --filter "FullyQualifiedName~Tests.Protocol|FullyQualifiedName~GeneratorRegistryTests"
