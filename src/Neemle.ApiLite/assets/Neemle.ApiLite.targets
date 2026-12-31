@@ -182,7 +182,9 @@
       <_ApiLiteSettings>$(_ApiLiteBuild) $(_ApiLiteChecked) $(_ApiLiteRepeat)</_ApiLiteSettings>
       <_ApiLitePeerArguments>$(_ApiLitePeerList) &quot;$(_ApiLiteNs)&quot; $(_ApiLiteSettings)</_ApiLitePeerArguments>
     </PropertyGroup>
-    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot; $(_ApiLitePeerArguments)"
+    <!-- The output directory ends in a separator, and on Windows a backslash before a closing quote escapes the
+         quote, so the arguments after it would run together: the dot names the same directory. -->
+    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir).&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot; $(_ApiLitePeerArguments)"
           StandardOutputImportance="low" />
     <ItemGroup>
       <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />
