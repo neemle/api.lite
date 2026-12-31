@@ -263,6 +263,7 @@ run_stage() {
       shell_test apil227-linking-argument 1000:1000
       shell_test apil228-publish-warnings 1000:1000
       shell_test apil228-audit-substring 1000:1000
+      shell_test stock-clients 1000:1000
       ;;
   esac
   in_container run "$stage"
