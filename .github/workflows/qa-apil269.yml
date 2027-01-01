@@ -1,0 +1,26 @@
+name: qa-apil269
+
+on:
+  push:
+    branches:
+      - qa-apil269-proof
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    name: REST beside RequestShape
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the QA probe
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj -c Release \
+            --logger "console;verbosity=detailed" --filter "FullyQualifiedName~QaApil269"
