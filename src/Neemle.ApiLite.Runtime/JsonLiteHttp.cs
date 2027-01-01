@@ -20,7 +20,20 @@ public static class JsonLiteHttp
     public static async Task<T> ReadBodyAsync<T>(HttpRequest request)
     {
         var bytes = await RequestBody.ReadDeclaredAsync(request, request.HttpContext.RequestAborted)
-            ?? throw new JsonException("The request body is not valid UTF-8.");
+            ?? throw new JsonException(NotUtf8);
+        return Decode<T>(bytes);
+    }
+
+    public static T ReadBody<T>(byte[] utf8)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        return Decode<T>(RequestBody.Utf8Text(utf8) ?? throw new JsonException(NotUtf8));
+    }
+
+    private const string NotUtf8 = "The request body is not valid UTF-8.";
+
+    private static T Decode<T>(byte[] bytes)
+    {
         var value = JsonLiteAdapters.AsRequest(() => JsonCodec<T>.Deserialize(bytes));
         return JsonText.Fault(bytes) is { } fault ? throw new JsonException(fault) : value;
     }

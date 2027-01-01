@@ -165,10 +165,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
-    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, ApiLiteBindings b) =>
+    internal static IEnumerable<CsStatement> BodyStatements(
+        AParam p, string? json, ApiLiteBindings b, BodyBinding.Source source) =>
         BodyEmit.Statements(new BodyBinding(
             p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.Underlying,
-            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape, ValidationOptions.From(b).ListErrors));
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape, ValidationOptions.From(b).ListErrors),
+            source);
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -290,7 +292,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(BodyStatements(p, json, b));
+                                bindings.AddRange(BodyStatements(p, json, b, BodyEmit.Rest));
                             }
                             break;
                     }

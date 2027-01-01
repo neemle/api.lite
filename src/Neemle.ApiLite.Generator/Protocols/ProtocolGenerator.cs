@@ -26,10 +26,14 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var standDown = context.Flag();
-        var jsonLite = context.AnalyzerConfigOptionsProvider.Select(
-            static (o, _) => ApiLiteBindings.From(o.GlobalOptions).UsesJsonLite);
-        RegisterGrpc(context, Read(context, standDown, jsonLite, GrpcMarker, "gRPC"));
-        RegisterSoap(context, Read(context, standDown, jsonLite, SoapMarker, "SOAP"));
+        var bindings = context.AnalyzerConfigOptionsProvider.Select(
+            static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+        var build = bindings.Combine(DeclarationProvider.Read(context, standDown));
+        var grpc = Read(context, standDown, build, GrpcMarker, "gRPC");
+        var soap = Read(context, standDown, build, SoapMarker, "SOAP");
+        RegisterGrpc(context, grpc);
+        RegisterSoap(context, soap);
+        RegisterOperationCalls(context, bindings, grpc, soap);
         RegisterNames(context, standDown);
     }
 
@@ -51,13 +55,13 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
 
     private static IncrementalValuesProvider<MarkedAction> Read(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
-        IncrementalValueProvider<bool> jsonLite, string marker, string protocol)
+        IncrementalValueProvider<(ApiLiteBindings, ModelDeclarations)> build, string marker, string protocol)
     {
         var read = context.SyntaxProvider
             .ForAttributeWithMetadataName(marker,
                 static (n, _) => n is MethodDeclarationSyntax,
                 static (ctx, _) => (MethodDeclarationSyntax)ctx.TargetNode)
-            .Combine(jsonLite)
+            .Combine(build)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, (c, pair, cancellation) =>
                 c.ReadDeclared<IMethodSymbol, MarkedAction>(
                     pair.Left, cancellation, method => Of(method, marker, protocol, pair.Right)))
@@ -74,21 +78,25 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
         return read;
     }
 
-    private static MarkedAction Of(IMethodSymbol method, string marker, string protocol, bool jsonLite)
+    private static MarkedAction Of(
+        IMethodSymbol method, string marker, string protocol, (ApiLiteBindings, ModelDeclarations) build)
     {
+        var (bindings, declarations) = build;
         var refusals = new List<string>();
         if (!method.GetAttributes().Any(a => OperationReader.VerbOf(a) is not null))
             refusals.Add(NoVerb);
         else if (!ApiPipeline.IsEmitted(method.ContainingType))
             refusals.Add(NoController);
-        if (!jsonLite) refusals.Add(Stj);
+        if (!bindings.UsesJsonLite) refusals.Add(Stj);
         var site = refusals.Count == 0
             ? null
             : DeclarationLocation.Of(method.GetAttributes().First(a => a.MetadataClassName() == marker));
+        var call = refusals.Count == 0 ? OperationCallReader.Read(method, bindings, declarations) : null;
         return new MarkedAction(
-            method.ContainingType.ToDisplayString() + "." + method.Name, protocol, [.. refusals], site);
+            method.ContainingType.ToDisplayString() + "." + method.Name, protocol, [.. refusals], site, call);
     }
 
     internal sealed record MarkedAction(
-        string Name, string Protocol, EquatableArray<string> Refusals, DeclarationLocation? Site);
+        string Name, string Protocol, EquatableArray<string> Refusals, DeclarationLocation? Site,
+        OperationCallModel? Call);
 }
