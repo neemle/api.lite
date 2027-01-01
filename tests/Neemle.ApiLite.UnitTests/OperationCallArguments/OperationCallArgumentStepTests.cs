@@ -29,13 +29,13 @@ public sealed class OperationCallArgumentStepTests
             foreach (var (rule, broken) in action.Params.SelectMany(p => ArgumentProbes.Of(valid, p)))
             {
                 rules.Add(rule);
-                await Same(broken, CallStatus.BadRequest);
+                await Same(broken, rule == "omitted" ? CallStatus.Ok : CallStatus.BadRequest);
             }
         }
 
         Assert.Equal(
             ["Format", "MaxLength", "Maximum", "MinLength", "Minimum", "Single", "Values", "abort", "dated",
-                "finite", "padded", "parser", "repeated", "required", "subject"],
+                "finite", "omitted", "padded", "parser", "repeated", "required", "subject"],
             rules.ToArray());
     }
 

@@ -25,16 +25,20 @@ internal static class OperationCallRouteRefusal
         .. OperationCallRoute.All(action.Route)
             .Where(x => ReadAs(x.Name, action, plan) is not null)
             .Select(x => (x.Name.ToUpperInvariant(), x.Required, x.Default, x.Constraints.Contains("decimal"),
-                !x.Required && x.Constraints.Any(c => c != "required")))
+                x.RuleOnEmpty(Parsed(x.Name, action)) is not null))
             .OrderBy(x => x.Item1, StringComparer.Ordinal),
     ];
+
+    private static bool Parsed(string token, ApiGenerator.Action action) => action.Params.Any(x =>
+        x.Kind == "route" && x.QueryRequired && string.Equals(x.Name, token, StringComparison.OrdinalIgnoreCase));
 
     private static string? Unchecked(ApiGenerator.Action action, ModelHookPlan? plan)
     {
         foreach (var token in OperationCallRoute.All(action.Route))
         {
             if (ReadAs(token.Name, action, plan) is not { } read) continue;
-            if (token.Constraints.FirstOrDefault(x => x != read && x != "required") is { } constraint)
+            var checkedAs = read is "dateonly" or "string" ? "required" : read;
+            if (token.Constraints.FirstOrDefault(x => x != checkedAs && x != "required") is { } constraint)
                 return "its route constrains '" + token.Name + "' with '" + constraint + "', which only REST's "
                     + "router checks; check the value in the action instead, or remove the marker";
         }

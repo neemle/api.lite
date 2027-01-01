@@ -31,18 +31,18 @@ internal static class OperationCallArguments
         var unrefused = parameter.QueryType is null or "string" || !parameter.QueryRequired;
         if (token.Required && unrefused) yield return OperationCallGates.Required(parameter.Name, source);
         if (token.Constraints.Contains("decimal")) yield return Decimal(parameter.Name, source);
-        var checkedBy = token.Constraints.FirstOrDefault(x => x != "required");
-        if (!token.Required && checkedBy is not null)
-            yield return SentEmpty(parameter.Name, checkedBy, source);
+        if (token.RuleOnEmpty(parameter.QueryRequired) is { } rule)
+            yield return SentEmpty(parameter.Name, rule, source);
     }
 
-    private static CsStatement SentEmpty(string name, string kind, ArgumentSource source)
+    private static CsStatement SentEmpty(string name, string rule, ArgumentSource source)
     {
         var sent = Cs.Id(OperationCallSource.Request).Member("Values").Member("ContainsKey")
             .Call(Cs.Literal(name));
         var empty = EndpointEmit.Global("System.String").Member("IsNullOrEmpty").Call(source.RouteText(name));
         var refused = Cs.Binary(CsOperator.AndAlso, sent, empty);
-        return EndpointEmit.Refuse(refused, RouteBinding.Refusal(name, kind), source);
+        var text = rule == "required" ? $"route parameter '{name}' is required" : RouteBinding.Refusal(name, rule);
+        return EndpointEmit.Refuse(refused, text, source);
     }
 
     private static CsStatement Decimal(string name, ArgumentSource source)

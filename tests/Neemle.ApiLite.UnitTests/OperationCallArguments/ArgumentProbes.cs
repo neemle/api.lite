@@ -10,19 +10,49 @@ internal static class ArgumentProbes
         ArgumentRequest valid, ApiGenerator.AParam p)
     {
         if (p is { Kind: "current", TypeFull: "System.Guid" })
-            yield return ("subject", valid with { User = "alice" });
-        if (p.Kind is not ("route" or "query")) yield break;
-        var typed = p.QueryType is not (null or "string" or "multi");
-        if (typed) yield return ("parser", valid.Set(p.Name, "not-a-value"));
-        if (typed) yield return ("padded", valid.Set(p.Name, " " + valid.Values.First(x => x.Name == p.Name).Value));
+            return [("subject", valid with { User = "alice" })];
+        if (p.Kind is not ("route" or "query")) return [];
+        return Parsed(valid, p).Concat(Counted(valid, p)).Concat(Omitted(valid, p)).Concat(Ruled(valid, p));
+    }
+
+    private static IEnumerable<(string Rule, ArgumentRequest Request)> Parsed(
+        ArgumentRequest valid, ApiGenerator.AParam p)
+    {
+        if (p.QueryType is null or "string" or "multi") yield break;
+        yield return ("parser", valid.Set(p.Name, "not-a-value"));
+        if (p is { Kind: "route", QueryType: "decimal" }) yield return ("parser", valid.Set(p.Name, "1,000"));
+        yield return ("padded", valid.Set(p.Name, " " + valid.Values.First(x => x.Name == p.Name).Value));
         if (p.QueryType is "double" or "float") yield return ("finite", valid.Set(p.Name, "NaN"));
         if (p.QueryType is "datetime" or "dateonly")
             foreach (var partial in new[] { "12:00", "01/02" })
                 yield return ("dated", valid.Set(p.Name, partial));
+    }
+
+    private static IEnumerable<(string Rule, ArgumentRequest Request)> Counted(
+        ArgumentRequest valid, ApiGenerator.AParam p)
+    {
+        var typed = p.QueryType is not (null or "string" or "multi");
         if (p.QueryRequired && (p.Kind == "query" || typed && Routed(valid.Route, p.Name)))
             yield return ("required", valid.Without(p.Name));
-        if (p.Kind == "query" && p.QueryType != "multi")
-            yield return ("repeated", valid.Set(p.Name, "1", "1"));
+        if (p.Kind != "query" || p.QueryType == "multi") yield break;
+        var sent = valid.Values.Where(x => x.Name == p.Name).Select(x => x.Value).DefaultIfEmpty("1").First();
+        yield return ("repeated", valid.Set(p.Name, "1", "1"));
+        yield return ("repeated", valid.Set(p.Name, sent, ""));
+    }
+
+    private static IEnumerable<(string Rule, ArgumentRequest Request)> Omitted(
+        ArgumentRequest valid, ApiGenerator.AParam p)
+    {
+        var read = p.QueryType is not (null or "string" or "multi")
+            || p.Doc is { HasCheckedConstraint: true } && p.QueryType != "multi";
+        var left = p.Kind == "query"
+            || RoutePatternFactory.Parse(valid.Route).GetParameter(p.Name) is { IsOptional: true, Default: null };
+        if (read && left && !p.QueryRequired) yield return ("omitted", valid.Without(p.Name));
+    }
+
+    private static IEnumerable<(string Rule, ArgumentRequest Request)> Ruled(
+        ArgumentRequest valid, ApiGenerator.AParam p)
+    {
         if (p.Doc is not { HasCheckedConstraint: true } doc) yield break;
         foreach (var (rule, values) in Broken(doc)) yield return (rule, valid.Set(p.Name, values));
         if (p.QueryType == "multi" && !doc.Single && !doc.Values.IsDefaultOrEmpty)
