@@ -1,4 +1,3 @@
-// Section 803 FULL review, APIL-269, round 3 (F2). The source is the reviewer's, unchanged but for this header.
 using Neemle.ApiLite.Generator;
 using Xunit;
 

@@ -52,7 +52,6 @@ internal static class ModelHooks
                 is { Question: not null } or { Chain.Count: > 1 };
     }
 
-    // The plan of the model hook that runs for an action with this security, or null where none does.
     internal static ModelHookPlan? Plan(ActionSecurity.Security security, ModelDeclarations declarations)
     {
         var tokens = HookTokens(security.SkipResourceGates, security.ModelTokens);

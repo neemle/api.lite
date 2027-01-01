@@ -3,7 +3,6 @@ using Neemle.ApiLite.Generator;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-269: an action of a compiled controller read into its RequestShape, and a field spelt as one short line.
 internal static class RequestShapeFixture
 {
     internal static RequestShape Read(CSharpCompilation compilation, string action)
@@ -18,7 +17,6 @@ internal static class RequestShapeFixture
         return RequestShape.Of(operation, wire, declarations);
     }
 
-    // The name the caller sends, the place it goes to and the REST name there; "*" is the whole body.
     internal static IEnumerable<string> Spelt(RequestShape shape) =>
         shape.Fields.Select(field => field.Name + " " + field.Place + " " + (field.RestName ?? "*"));
 }

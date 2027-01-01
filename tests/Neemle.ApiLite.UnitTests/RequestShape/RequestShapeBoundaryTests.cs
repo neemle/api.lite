@@ -65,7 +65,6 @@ public sealed class RequestShapeBoundaryTests
         Assert.DoesNotMatch("AddSource|SourceProductionContext|SyntaxFactory|CSharpComposer|Activator", source);
     }
 
-    // The types of the fields, and of the arguments of a generic type; only the generator's own types are walked into.
     private static void Reach(Type type, HashSet<Type> held)
     {
         if (!held.Add(type)) return;
