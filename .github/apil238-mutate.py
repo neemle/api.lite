@@ -49,6 +49,13 @@ MUTANTS = {
         (GATES, "            yield return TextIdSent(hook.Own.Token, source);\n",
          "            _ = TextIdSent(hook.Own.Token, source);\n"),
     ],
+    "gate-refusal-ignored": [
+        (GATES, "EndpointEmit.Gates(action, source, denied))", "EndpointEmit.Gates(action, source, () => []))"),
+    ],
+    "whole-controller-read-per-action": [
+        (READER, "declarations, reads: reads).Actions;",
+         "declarations, reads: reads).Actions;\n        _ = ApiGenerator.ReadController(method.ContainingType, declarations);"),
+    ],
     "audit-dropped": [(EMIT, "DenialAuditEntity.Filed(action, plan)", "null")],
     "mask-not-applied-to-gates": [(GATES, "OperationCallAnswer.Denied(mask)", "OperationCallAnswer.Denied(null)")],
     "answered-stage-as-forbidden": [
