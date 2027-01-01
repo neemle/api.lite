@@ -63,46 +63,46 @@ public sealed class OperationCallMaskTests
     private static readonly Lazy<Assembly> Built = new(() => Load(Source));
 
     [Theory(DisplayName = "[APIL-237 AC5, AC7] NotFound and Forbidden of a masked action are NotFound with the mask, "
-        + "a published refusal passes through, on the call as on MCP")]
-    [InlineData("Plain", "m.plain", OutcomeErrorKind.NotFound, "Order 7 is not here",
-        CallStatus.NotFound, "No such order", null)]
-    [InlineData("Plain", "m.plain", OutcomeErrorKind.Forbidden, "Order 7 is not yours",
-        CallStatus.NotFound, "No such order", null)]
-    [InlineData("Plain", "m.plain", OutcomeErrorKind.Validation, "Too many", CallStatus.BadRequest, "Too many",
-        "validation")]
-    [InlineData("Plain", "m.plain", OutcomeErrorKind.Conflict, "Taken", CallStatus.Conflict, "Taken", "conflict")]
-    [InlineData("Entry", "m.entry", OutcomeErrorKind.NotFound, "No such entry",
-        CallStatus.NotFound, "No such entry", null)]
-    [InlineData("Entry", "m.entry", OutcomeErrorKind.Forbidden, "No such entry",
-        CallStatus.NotFound, "No such entry", null)]
-    [InlineData("Entry", "m.entry", OutcomeErrorKind.Forbidden, "Not yours",
-        CallStatus.NotFound, "No such order", null)]
-    [InlineData("Published", "m.published", OutcomeErrorKind.Forbidden, "Order is closed",
-        CallStatus.Forbidden, "Order is closed", "forbidden")]
-    [InlineData("Published", "m.published", OutcomeErrorKind.NotFound, "Order is locked",
-        CallStatus.NotFound, "Order is locked", "notFound")]
-    [InlineData("Published", "m.published", OutcomeErrorKind.Forbidden, "Order is Closed",
-        CallStatus.NotFound, "No such order", null)]
-    [InlineData("Both", "m.both", OutcomeErrorKind.Forbidden, "Order is closed",
-        CallStatus.Forbidden, "Order is closed", "forbidden")]
-    [InlineData("Both", "m.both", OutcomeErrorKind.NotFound, "No such entry",
-        CallStatus.NotFound, "No such entry", null)]
-    [InlineData("Both", "m.both", OutcomeErrorKind.NotFound, "Gone", CallStatus.NotFound, "No such order", null)]
-    public async Task A_masked_action_answers_as_its_tool(
-        string action, string tool, OutcomeErrorKind kind, string message, CallStatus status, string text,
-        string? toolKind)
+        + "on the call as on MCP")]
+    [InlineData("Plain", OutcomeErrorKind.NotFound, "Order 7 is not here", "No such order")]
+    [InlineData("Plain", OutcomeErrorKind.Forbidden, "Order 7 is not yours", "No such order")]
+    [InlineData("Entry", OutcomeErrorKind.NotFound, "No such entry", "No such entry")]
+    [InlineData("Entry", OutcomeErrorKind.Forbidden, "No such entry", "No such entry")]
+    [InlineData("Entry", OutcomeErrorKind.Forbidden, "Not yours", "No such order")]
+    [InlineData("Published", OutcomeErrorKind.Forbidden, "Order is Closed", "No such order")]
+    [InlineData("Both", OutcomeErrorKind.NotFound, "No such entry", "No such entry")]
+    [InlineData("Both", OutcomeErrorKind.NotFound, "Gone", "No such order")]
+    public async Task A_masked_refusal_answers_as_its_tool(
+        string action, OutcomeErrorKind kind, string message, string text)
     {
-        var script = new OperationScript { Error = new OutcomeError(kind, message) };
+        var (result, tool) = await Answered(action, new OutcomeError(kind, message));
 
-        var result = await Call(Built.Value, "MaskedController_" + action, Context(script, User));
-        var answer = Tool(tool);
-
-        Assert.Equal(status, result.Status);
+        Assert.Equal(CallStatus.NotFound, result.Status);
         Assert.Equal(text, result.Text);
         Assert.Null(result.Value);
-        Assert.True(answer.IsError);
-        Assert.Equal(text, answer.Text);
-        Assert.Equal(toolKind, answer.Kind);
+        Assert.True(tool.IsError);
+        Assert.Equal(text, tool.Text);
+        Assert.Null(tool.Kind);
+    }
+
+    [Theory(DisplayName = "[APIL-237 AC5] another failure and a published refusal of a masked action pass through, "
+        + "on the call as on MCP")]
+    [InlineData("Plain", OutcomeErrorKind.Validation, "Too many", CallStatus.BadRequest, "validation")]
+    [InlineData("Plain", OutcomeErrorKind.Conflict, "Taken", CallStatus.Conflict, "conflict")]
+    [InlineData("Published", OutcomeErrorKind.Forbidden, "Order is closed", CallStatus.Forbidden, "forbidden")]
+    [InlineData("Published", OutcomeErrorKind.NotFound, "Order is locked", CallStatus.NotFound, "notFound")]
+    [InlineData("Both", OutcomeErrorKind.Forbidden, "Order is closed", CallStatus.Forbidden, "forbidden")]
+    public async Task A_passed_failure_answers_as_its_tool(
+        string action, OutcomeErrorKind kind, string message, CallStatus status, string toolKind)
+    {
+        var (result, tool) = await Answered(action, new OutcomeError(kind, message));
+
+        Assert.Equal(status, result.Status);
+        Assert.Equal(message, result.Text);
+        Assert.Null(result.Value);
+        Assert.True(tool.IsError);
+        Assert.Equal(message, tool.Text);
+        Assert.Equal(toolKind, tool.Kind);
     }
 
     [Theory(DisplayName = "[APIL-237 AC5] an action with no [McpTool] keeps NotFound and Forbidden apart")]
@@ -135,6 +135,16 @@ public sealed class OperationCallMaskTests
 
         Assert.Equal(CallStatus.Forbidden, result.Status);
         Assert.Equal("Order 7 is not yours", result.Text);
+    }
+
+    private static async Task<(CallResult Result, McpSecurityHarness.Answer Tool)> Answered(
+        string action, OutcomeError error)
+    {
+        var script = new OperationScript { Error = error };
+
+        var result = await Call(Built.Value, "MaskedController_" + action, Context(script, User));
+
+        return (result, Tool("m." + action.ToLowerInvariant()));
     }
 
     private static McpSecurityHarness.Answer Tool(string tool)
