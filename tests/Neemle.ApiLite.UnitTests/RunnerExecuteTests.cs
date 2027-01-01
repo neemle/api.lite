@@ -314,14 +314,14 @@ public sealed class RunnerExecuteTests
             Directory.GetDirectories(work.Out, "*", SearchOption.AllDirectories));
     }
 
-    [Fact(DisplayName = "the default generators are the seven the package ships, in their order")]
-    public void The_default_generators_are_the_shipped_seven()
+    [Fact(DisplayName = "the default generators are the eight the package ships, in their order")]
+    public void The_default_generators_are_the_shipped_eight()
     {
         var names = Neemle.ApiLite.Runner.Runner.DefaultGenerators().Select(g => g.GetGeneratorType().Name).ToArray();
 
         Assert.Equal(
             ["ApiGenerator", "McpToolGenerator", "OpenApiGenerator", "ValidationGenerator", "RegistrationGenerator",
-             "JsonCodecGenerator", "SeenMembersGenerator"],
+             "JsonCodecGenerator", "SeenMembersGenerator", "ProtocolGenerator"],
             names);
     }
 }
