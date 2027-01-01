@@ -43,10 +43,7 @@ internal sealed record RequestShape(EquatableArray<RequestShape.Field> Fields, E
     // which token, is REST's own decision (ModelHooks): with no plan there is no gate, and REST never reads the value.
     private static IEnumerable<Field> Gated(Operation operation, ModelDeclarations declarations)
     {
-        var security = operation.Security;
-        var tokens = ModelHooks.HookTokens(security.SkipResourceGates, security.ModelTokens);
-        if (!ModelHooks.Runs(security.Authorize, tokens)
-            || ModelHooks.Plan(tokens[0], security.Gates, security.DenialAudits, declarations) is not { } plan
+        if (ModelHooks.Plan(operation.Security, declarations) is not { } plan
             || operation.Parameters.Any(parameter => Takes(parameter, plan.Own.Token)))
             return [];
         return [new Field(plan.Own.Token, Place.Route, plan.Own.Token, null) { IdType = plan.Own.IdType }];
