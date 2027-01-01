@@ -39,6 +39,7 @@ internal static class ArgumentCases
         "LimitsController_Texts" => At(action, "limits/texts")
             .With("kind=a&code=abc&reference=" + Guid + "&day=2026-01-02&tags=abc"),
         "LimitsController_Many" => At(action, "limits/many").With("many=x"),
+        "LimitsController_Ranged" => At(action, "limits/ranged/{id:int}").With("id=5"),
         "CallersController_Who" => At(action, "callers/who"),
         "CallersController_Subject" => At(action, "callers/subject/{id}").With("id=" + Guid + "&page=1"),
         "GuardedController_Free" => At(action, "guarded/free/{id}").With("id=" + Guid + "&size=3"),

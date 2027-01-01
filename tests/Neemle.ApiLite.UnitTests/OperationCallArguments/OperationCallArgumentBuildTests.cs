@@ -101,7 +101,7 @@ public sealed class OperationCallArgumentBuildTests
             .Where(t => Path.GetFileName(t.FilePath).StartsWith(Prefix, StringComparison.Ordinal)).ToList();
         var strict = ((CSharpCompilation)run.Output).Options.WithGeneralDiagnosticOption(ReportDiagnostic.Error);
 
-        Assert.Equal(24, calls.Count);
+        Assert.Equal(25, calls.Count);
         Assert.Empty(((CSharpCompilation)run.Output).WithOptions(strict).GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error && calls.Contains(d.Location.SourceTree!))
             .Select(d => d.Id + " " + d.GetMessage()));

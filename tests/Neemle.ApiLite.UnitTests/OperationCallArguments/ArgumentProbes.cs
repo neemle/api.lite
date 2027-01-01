@@ -16,7 +16,9 @@ internal static class ArgumentProbes
         if (typed) yield return ("parser", valid.Set(p.Name, "not-a-value"));
         if (typed) yield return ("padded", valid.Set(p.Name, " " + valid.Values.First(x => x.Name == p.Name).Value));
         if (p.QueryType is "double" or "float") yield return ("finite", valid.Set(p.Name, "NaN"));
-        if (p.QueryType is "datetime" or "dateonly") yield return ("dated", valid.Set(p.Name, "12:00"));
+        if (p.QueryType is "datetime" or "dateonly")
+            foreach (var partial in new[] { "12:00", "01/02" })
+                yield return ("dated", valid.Set(p.Name, partial));
         if (p.QueryRequired && (p.Kind == "query" || typed && Routed(valid.Route, p.Name)))
             yield return ("required", valid.Without(p.Name));
         if (p.Kind == "query" && p.QueryType != "multi")
