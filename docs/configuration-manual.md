@@ -250,7 +250,8 @@ unset):
   and `date-time`. A route token is a text parameter only when the action receives it as a `string` or a `string?`.
 - `ValuesFrom` (an enum type): the member names are published as the set of a text parameter's schema. It checks
   nothing.
-- `Minimum`, `Maximum`: the range of a numeric parameter.
+- `Minimum`, `Maximum`: the range of a numeric parameter. On a route token received as a number they are refused
+  (`APILITE012`).
 - `NumbersFrom` (a type that holds whole-number constants): supplies the `{Name}` placeholders of the description. It
   constrains nothing.
 
