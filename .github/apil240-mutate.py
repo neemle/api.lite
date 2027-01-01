@@ -52,7 +52,7 @@ MUTANTS = {
         (ROUTE, '(constraints.Contains("required") || !open)', "!open"),
     ],
     "empty-optional-not-compared": [
-        (REFUSAL, '!x.Required && x.Constraints.Any(c => c != "required"))', "x.Name.Length == 0)"),
+        (REFUSAL, "x.RuleOnEmpty(Parsed(x.Name, action)) is not null))", "x.Name.Length == 0))"),
     ],
     "gate-token-not-compared": [
         (REFUSAL, ".Where(x => ReadAs(x.Name, action, plan) is not null)",
@@ -66,12 +66,12 @@ MUTANTS = {
         (REFUSAL, "absences.Distinct().Count() > 1",
          "absences.Distinct().Count() > 9"),
     ],
-    "empty-optional-accepted": [(ARGUMENTS, "&& checkedBy is not null)", '&& checkedBy == "none")')],
+    "empty-optional-accepted": [(ARGUMENTS, "is { } rule)", "is { Length: 0 } rule)")],
     "route-rules-skipped": [
         (ARGUMENTS, BOUND,
          'ArgumentBinding.Of(p.Kind == "route" ? p with { Doc = null } : p, plan, source))).ToList();'),
     ],
-    "router-rule-accepted": [(REFUSAL, 'x != read && x != "required"', "x.Length < 0")],
+    "router-rule-accepted": [(REFUSAL, 'x != checkedAs && x != "required"', "x.Length < 0")],
 }
 
 for path, old, new in MUTANTS[sys.argv[1]]:

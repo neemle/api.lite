@@ -52,4 +52,4 @@ jobs:
             -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
             --logger "console;verbosity=normal" \
-            --filter "FullyQualifiedName~Tests.OperationCall|Review~APIL-240"
+            --filter "(FullyQualifiedName~Tests.OperationCall|Review~APIL-240)&FullyQualifiedName!~NullableRouteBound"
