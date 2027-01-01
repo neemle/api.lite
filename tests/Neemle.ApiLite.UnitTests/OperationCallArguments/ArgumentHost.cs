@@ -193,9 +193,9 @@ internal static class ArgumentHost
                 public Task<Outcome<int>> Many([ApiParam("many", Values = new[] { "x" })] IReadOnlyList<string> many) =>
                     Seen.Ran(many);
 
-                [Grpc] [Get("ranged/{id:int}")]
-                public Task<Outcome<int>> Ranged([ApiParam("id", Minimum = 1, Maximum = 10)] int id) =>
-                    Seen.Ran(id);
+                [Grpc] [Get("ranged/{code}")]
+                public Task<Outcome<int>> Ranged([ApiParam("code", MinLength = 2, MaxLength = 4)] string code) =>
+                    Seen.Ran(code);
             }
         }
 
