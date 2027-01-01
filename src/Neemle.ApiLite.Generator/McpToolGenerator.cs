@@ -1412,10 +1412,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var verbatim = new List<string>();
         if (entryMask.Length > 0) verbatim.Add(entryMask);
         verbatim.AddRange(published);
-        var passedThrough = verbatim.Count == 0
-            ? maskValue
-            : Gen.Conditional(Gen.Is(message, Gen.AnyOf(verbatim.Select(x => Cs.ConstantPattern(Cs.Literal(x))))),
-                message, maskValue);
+        var passedThrough = RefusalMasking.Text(message, maskValue, verbatim);
         var publishedEnvelope = published.Count == 0
             ? []
             : new[]
@@ -1454,7 +1451,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         body.Add(Guard(
             Gen.Is(outcome.Member("Error"), Gen.Capture("__e")),
             Cs.Return(Gen.Conditional(
-                Gen.Is(kind, Cs.OrPattern(Cs.ConstantPattern(ErrorKind("NotFound")), Cs.ConstantPattern(ErrorKind("Forbidden")))),
+                Gen.Is(kind, RefusalMasking.Hidden(Gen.TypeRef(B.OutcomeErrorKind))),
                 maskExpr,
                 ToolError(message, Envelope(kind, message))))));
         body.Add(Guard(Gen.IsNot(outcome.Member("Value"), Gen.Capture("__v")), Cs.Return(ToolError(maskValue))));

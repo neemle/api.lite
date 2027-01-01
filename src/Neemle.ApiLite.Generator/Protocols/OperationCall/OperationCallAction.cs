@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -9,9 +8,9 @@ internal static class OperationCallAction
 {
     internal const string UniqueViolationText = "a record with these values already exists";
 
-    internal static IEnumerable<CsStatement> Statements(ApiLiteBindings bindings, OperationCallModel call)
+    internal static IEnumerable<CsStatement> Statements(
+        ApiLiteBindings bindings, EndpointAction action, OperationCallModel call)
     {
-        var action = Called(call);
         var run = new[]
         {
             Cs.Var("__o", EndpointEmit.ActionCall(action)),
@@ -20,14 +19,6 @@ internal static class OperationCallAction
         };
         var caught = bindings.UniqueViolationCatch.Length == 0 ? run : [Caught(bindings.UniqueViolationCatch, run)];
         return [EndpointEmit.Controller(action), .. caught];
-    }
-
-    private static EndpointAction Called(OperationCallModel call)
-    {
-        var tokens = Enumerable.Repeat(Cs.Id("__ct"), call.Action.Tokens).ToArray();
-        return new EndpointAction(
-            "", "", call.Action.Method, call.Authorize, null, null, call.Action.Controller, call.Action.Dependencies,
-            [], tokens, null, null);
     }
 
     private static CsStatement Caught(string clause, CsStatement[] run)

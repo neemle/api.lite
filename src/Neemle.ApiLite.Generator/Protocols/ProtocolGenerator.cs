@@ -28,12 +28,15 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
         var standDown = context.Flag();
         var bindings = context.AnalyzerConfigOptionsProvider.Select(
             static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
-        var build = bindings.Combine(DeclarationProvider.Read(context, standDown));
-        var grpc = Read(context, standDown, build, GrpcMarker, "gRPC");
-        var soap = Read(context, standDown, build, SoapMarker, "SOAP");
+        var wire = context.AnalyzerConfigOptionsProvider.Select(
+            static (o, _) => OpenApiWireSettings.From(o.GlobalOptions));
+        var settings = bindings.Combine(DeclarationProvider.Read(context, standDown)).Combine(wire).Select(
+            static (pair, _) => new OperationCallReader.Settings(pair.Left.Left, pair.Left.Right, pair.Right));
+        var grpc = Read(context, standDown, settings, GrpcMarker, "gRPC");
+        var soap = Read(context, standDown, settings, SoapMarker, "SOAP");
         RegisterGrpc(context, grpc);
         RegisterSoap(context, soap);
-        RegisterOperationCalls(context, bindings, grpc, soap);
+        RegisterOperationCalls(context, settings, grpc, soap);
         RegisterNames(context, standDown);
     }
 
@@ -55,16 +58,16 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
 
     private static IncrementalValuesProvider<MarkedAction> Read(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
-        IncrementalValueProvider<(ApiLiteBindings, ModelDeclarations)> build, string marker, string protocol)
+        IncrementalValueProvider<OperationCallReader.Settings> settings, string marker, string protocol)
     {
         var read = context.SyntaxProvider
             .ForAttributeWithMetadataName(marker,
                 static (n, _) => n is MethodDeclarationSyntax,
                 static (ctx, _) => (MethodDeclarationSyntax)ctx.TargetNode)
-            .Combine(build)
+            .Combine(settings)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, (c, pair, cancellation) =>
                 c.ReadDeclared<IMethodSymbol, MarkedAction>(
-                    pair.Left, cancellation, method => Of(method, marker, protocol, pair.Right)))
+                    pair.Left, cancellation, method => Of(method, marker, protocol, c, pair.Right)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);
@@ -79,21 +82,22 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
     }
 
     private static MarkedAction Of(
-        IMethodSymbol method, string marker, string protocol, (ApiLiteBindings, ModelDeclarations) build)
+        IMethodSymbol method, string marker, string protocol, Compilation compilation,
+        OperationCallReader.Settings settings)
     {
-        var (bindings, declarations) = build;
         var refusals = new List<string>();
         if (!method.GetAttributes().Any(a => OperationReader.VerbOf(a) is not null))
             refusals.Add(NoVerb);
         else if (!ApiPipeline.IsEmitted(method.ContainingType))
             refusals.Add(NoController);
-        if (!bindings.UsesJsonLite) refusals.Add(Stj);
+        if (!settings.Bindings.UsesJsonLite) refusals.Add(Stj);
+        var reading = refusals.Count == 0 ? OperationCallReader.Read(method, compilation, settings) : null;
+        if (reading?.Refusal is { } reason) refusals.Add(reason);
         var site = refusals.Count == 0
             ? null
             : DeclarationLocation.Of(method.GetAttributes().First(a => a.MetadataClassName() == marker));
-        var call = refusals.Count == 0 ? OperationCallReader.Read(method, bindings, declarations) : null;
         return new MarkedAction(
-            method.ContainingType.ToDisplayString() + "." + method.Name, protocol, [.. refusals], site, call);
+            method.ContainingType.ToDisplayString() + "." + method.Name, protocol, [.. refusals], site, reading?.Call);
     }
 
     internal sealed record MarkedAction(

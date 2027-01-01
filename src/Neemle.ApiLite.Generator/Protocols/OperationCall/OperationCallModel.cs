@@ -1,8 +1,8 @@
 namespace Neemle.ApiLite.Generator;
 
 internal sealed record OperationCallModel(
-    string ClassName, OperationCallModel.Target Action, bool Authorize, string ResultType, Operation.RefusalMask? Mask)
+    string ClassName, OperationCallModel.Target Controller, ApiGenerator.Action Action, string ResultType,
+    Operation.RefusalMask? Mask)
 {
-    internal sealed record Target(
-        string Controller, EquatableArray<string> Dependencies, string Method, int Tokens);
+    internal sealed record Target(string Type, EquatableArray<string> Dependencies);
 }

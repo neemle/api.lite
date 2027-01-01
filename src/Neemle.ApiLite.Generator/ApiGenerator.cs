@@ -258,7 +258,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
-                var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, plan);
+                var audited = CheckedDenialAudit(spc, a, plan);
 
                 if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
 
@@ -306,13 +306,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     a.Name,
                     a.Authorize,
                     a.Permission,
-                    permissionDenialAudit is null
-                        ? null
-                        : new EndpointDenialAudit(
-                            permissionDenialAudit.EntityType!,
-                            permissionDenialAudit.Attempted!,
-                            DenialAuditEntity.Id(permissionDenialAudit, plan),
-                            DenialAuditEntity.Parameter(permissionDenialAudit, plan)),
+                    audited,
                     SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
                     bindings,
@@ -533,19 +527,20 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private const string AuditNeedsADeclaration =
         "the host declares no [assembly: ApiLiteDenialAudit] service to file the row with";
 
-    private static PermissionDenialAuditDeclaration? ValidatePermissionDenialAudit(
+    private static EndpointDenialAudit? CheckedDenialAudit(
         SourceProductionContext spc, Action action, ModelHookPlan? plan)
     {
-        if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
-
-        var declaration = action.PermissionDenialAudits[0];
-        var reason = DenialAuditReason(action, declaration, plan)
-            ?? (plan?.Audit is null ? AuditNeedsADeclaration : null);
-
-        if (reason is null) return declaration;
-        spc.ReportDiagnostic(Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
+        if (DenialAuditRefusal(action, plan) is not { } reason) return DenialAuditEntity.Declared(action, plan);
+        spc.ReportDiagnostic(
+            Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
         return null;
     }
+
+    internal static string? DenialAuditRefusal(Action action, ModelHookPlan? plan) =>
+        action.PermissionDenialAudits.IsDefaultOrEmpty
+            ? null
+            : DenialAuditReason(action, action.PermissionDenialAudits[0], plan)
+                ?? (plan?.Audit is null ? AuditNeedsADeclaration : null);
 
     private static string? DenialAuditReason(
         Action action, PermissionDenialAuditDeclaration declaration, ModelHookPlan? plan)

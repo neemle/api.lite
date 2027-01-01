@@ -7,11 +7,12 @@ namespace Neemle.ApiLite.Generator;
 public sealed partial class ProtocolGenerator
 {
     private static void RegisterOperationCalls(
-        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<ApiLiteBindings> bindings,
+        IncrementalGeneratorInitializationContext context,
+        IncrementalValueProvider<OperationCallReader.Settings> settings,
         IncrementalValuesProvider<MarkedAction> grpc, IncrementalValuesProvider<MarkedAction> soap)
     {
         var calls = grpc.Collect().Combine(soap.Collect()).SelectMany(static (pair, _) => Once(pair.Left, pair.Right));
-        context.RegisterApiLiteOutput(calls.Combine(bindings), static (spc, pair) => spc.AddSource(
+        context.RegisterApiLiteOutput(calls.Combine(settings), static (spc, pair) => spc.AddSource(
             "ApiLite.Operation." + pair.Left.ClassName + ".g.cs", OperationCallEmit.Render(pair.Right, pair.Left)));
     }
 
