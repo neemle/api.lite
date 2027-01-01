@@ -80,7 +80,7 @@ internal static class ProtocolRegistrationRun
             .Order(StringComparer.Ordinal),
     ];
 
-    internal static (ApiLiteModule[] Rest, ApiLiteProtocolModule[] Protocols) Registered(
+    internal static (ApiLiteModule[] Modules, ApiLiteProtocolModule[] Protocols) Registered(
         GeneratorCompileHarness.Outcome run)
     {
         (ApiLiteModule[], ApiLiteProtocolModule[]) registered = ([], []);
