@@ -36,7 +36,7 @@ internal static class EndpointEmit
     // REST's own arguments: the request's route and query values, the caller the authenticator named, no token, and a
     // refusal answered as 400.
     internal static ArgumentSource Rest { get; } = new(
-        RouteValue, HookId, Ctx.Member("Request").Member("Query"), Uid, NotNull(CsEmit.Default()),
+        RouteValue, HookId, Ctx.Member("Request").Member("Query"), new(Uid, NotNull(CsEmit.Default())),
         text => Respond(Text(Error(text), 400)));
 
     internal static string Render(string asmToken, ApiLiteBindings b, IEnumerable<EndpointAction> actions)
@@ -254,13 +254,16 @@ internal static class EndpointEmit
         throw new System.InvalidOperationException("not one pragma directive: " + text);
     }
 
-    internal static IEnumerable<CsStatement> Checks(
-        string name, string kind, string? queryType, bool required, ApiParamDoc? doc) =>
-        Checks(name, kind, queryType, required, doc, Rest);
+    // A route or query parameter, as its [ApiParam] checks read it.
+    internal sealed record Constrained(string Name, string Kind, string? QueryType, bool Required, ApiParamDoc? Doc);
 
     internal static IEnumerable<CsStatement> Checks(
-        string name, string kind, string? queryType, bool required, ApiParamDoc? doc, ArgumentSource source)
+        string name, string kind, string? queryType, bool required, ApiParamDoc? doc) =>
+        Checks(new(name, kind, queryType, required, doc), Rest);
+
+    internal static IEnumerable<CsStatement> Checks(Constrained parameter, ArgumentSource source)
     {
+        var (name, kind, queryType, required, doc) = parameter;
         if (doc is null || !doc.HasConstraint) yield break;
 
         var value = Cs.Id(name);

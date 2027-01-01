@@ -124,7 +124,7 @@ public sealed class RestArgumentSourceTests
     private static ArgumentSource Source(CsExpression pat) => new(
         token => Cs.Id("route").Member("Text").Call(Cs.Literal(token)),
         _ => EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Literal(Held)),
-        Cs.Id("query"), Cs.Id("caller"), pat,
+        Cs.Id("query"), new(Cs.Id("caller"), pat),
         text => [Cs.Return(Cs.Literal(text))]);
 
     private static ArgumentSource AsRest => Source(EndpointEmit.NotNull(CsEmit.Default()));
