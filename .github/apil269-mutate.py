@@ -8,7 +8,8 @@ MUTANTS = {
         (SHAPE, "&& !body.Nullable && body.ThreeState", "&& body.ThreeState"),
     ],
     "gated-token-without-a-field": [
-        (SHAPE, "!operation.Parameters.Any(parameter => Takes(parameter, token))", "false"),
+        (SHAPE, "return [new Field(plan.Own.Token, Place.Route, plan.Own.Token, null) { IdType = plan.Own.IdType }];",
+         "return [];"),
     ],
     "clash-not-reported": [
         (SHAPE, ".Where(named => named.Count() > 1)", ".Where(named => named.Count() > int.MaxValue)"),
