@@ -4,6 +4,7 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
+[Trait("Review", "APIL-269 FULL 3")]
 public sealed class RequestShapeInactiveModelTests
 {
     private const string Source = """
