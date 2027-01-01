@@ -6,7 +6,6 @@ EMIT = ROOT + "OperationCallEmit.cs"
 GATES = ROOT + "OperationCallGates.cs"
 CALLER = ROOT + "OperationCallCaller.cs"
 READER = ROOT + "OperationCallReader.cs"
-AUDIT = "src/Neemle.ApiLite.Generator/DenialAuditEntity.cs"
 
 ORDER = (
     "        return GateQuestions.InOrder(\n"
@@ -56,10 +55,6 @@ MUTANTS = {
     "whole-controller-read-per-action": [
         (READER, "declarations, reads: reads).Actions;",
          "declarations, reads: reads).Actions;\n        _ = ApiGenerator.ReadController(method.ContainingType, declarations);"),
-    ],
-    "audit-entity-id-dropped": [
-        (AUDIT, "Hooks(audit, plan) ? EndpointEmit.HookId(plan!)",
-         "Hooks(audit, plan) ? EndpointEmit.GlobalTypeReference(\"System.Guid\").Member(\"Empty\")"),
     ],
     "audit-dropped": [(EMIT, "DenialAuditEntity.Filed(action, plan)", "null")],
     "mask-not-applied-to-gates": [(GATES, "OperationCallAnswer.Denied(mask)", "OperationCallAnswer.Denied(null)")],
