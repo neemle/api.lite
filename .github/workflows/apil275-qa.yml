@@ -1,0 +1,41 @@
+name: apil275-qa
+
+on:
+  push:
+    branches:
+      - apil275-qa
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - probe
+          - no-authorizer
+          - no-authenticator
+          - no-model-services
+          - no-denial-audit
+          - no-constructor
+          - protocol-drops-one
+          - emit-with-none
+          - one-shared-file
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: |
+          python3 -I .github/qa/mutate.py "${{ matrix.mutant }}"
+          git diff --stat
+      - name: Run the filtered unit stage
+        env:
+          APILITE_TEST_FILTER: "FullyQualifiedName~ProtocolRegistration"
+          APILITE_COVERAGE_MODE: report
+        run: docker/test/run.sh unit
