@@ -11,12 +11,16 @@ internal static class ProviderWalk
 {
     private static readonly object KeptAnswers = new();
 
+    // Closes a header a provider is asked over, so that what it adds can be told from what it replaces.
+    private const string Mark = "apilite-asked";
+
     // For a request that is walked more than once (a protocol's caller check): from here on a provider is asked once,
     // and a later walk reads the answer it gave. REST and MCP walk once and keep none.
     internal static void KeepAnswers(HttpContext ctx) =>
         ctx.Items.TryAdd(
             KeptAnswers,
-            new Dictionary<IAuthenticationProvider, (ChainOutcome, StringValues)>(ReferenceEqualityComparer.Instance));
+            new Dictionary<IAuthenticationProvider, (ChainOutcome, bool, StringValues)>(
+                ReferenceEqualityComparer.Instance));
 
     internal static async Task<ChainOutcome> RunAsync(
         HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, TimeProvider time,
@@ -32,31 +36,56 @@ internal static class ProviderWalk
     }
 
     // A kept answer is given again as the provider gave it: the outcome, whose challenge is the provider's own and the
-    // same in every list, and the WWW-Authenticate header it wrote itself, if it wrote one. On an aborted request it is
-    // Failed, as a provider asked then is.
+    // same in every list, and what it did to the WWW-Authenticate header, done again to the header of this walk. On an
+    // aborted request it is Failed, as a provider asked then is.
     private static async Task<ChainOutcome> AskAsync(
         HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
         ProviderChallenges? challenges)
     {
         if (!ctx.Items.TryGetValue(KeptAnswers, out var held)
-            || held is not Dictionary<IAuthenticationProvider, (ChainOutcome Outcome, StringValues Header)> kept)
+            || held is not Dictionary<IAuthenticationProvider, (ChainOutcome, bool, StringValues)> kept)
         {
             return await CallAsync(ctx, provider, bound, time, challenges);
         }
 
-        var headers = ctx.Response.Headers;
-        if (kept.TryGetValue(provider, out var answer))
+        if (!kept.TryGetValue(provider, out var answer))
         {
-            if (ctx.RequestAborted.IsCancellationRequested) return Broken(provider, challenges);
-            if (answer.Header.Count > 0) headers.WWWAuthenticate = answer.Header;
-            return answer.Outcome;
+            kept[provider] = answer = await ObserveAsync(ctx, provider, bound, time, challenges);
+        }
+        else if (ctx.RequestAborted.IsCancellationRequested)
+        {
+            return Broken(provider, challenges);
         }
 
+        var (outcome, replaces, written) = answer;
+        var headers = ctx.Response.Headers;
+        headers.WWWAuthenticate = replaces ? written : StringValues.Concat(headers.WWWAuthenticate, written);
+        return outcome;
+    }
+
+    // The provider's answer and what it did to the header: the values it added, or the header it left in place of the
+    // one it found. It is asked over the header as it is, closed by Mark where there is one, and the header is then put
+    // back. Over no header an added value and an assigned one look the same, and are taken as added.
+    private static async Task<(ChainOutcome, bool, StringValues)> ObserveAsync(
+        HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
+        ProviderChallenges? challenges)
+    {
+        var headers = ctx.Response.Headers;
         var before = headers.WWWAuthenticate;
+        var shown = before.Count == 0 ? before : StringValues.Concat(before, Mark);
+        headers.WWWAuthenticate = shown;
         var outcome = await CallAsync(ctx, provider, bound, time, challenges);
         var after = headers.WWWAuthenticate;
-        kept[provider] = (outcome, after == before ? StringValues.Empty : after);
-        return outcome;
+        headers.WWWAuthenticate = before;
+        if (shown.Count == 0) return (outcome, false, after);
+        // Compared as one text, so that a value joined on with a comma is an added one too.
+        var (open, text) = (shown.ToString(), after.ToString());
+        var added = (text + ",").StartsWith(open + ",", StringComparison.Ordinal);
+        var written = added
+            ? text[open.Length..].TrimStart(',')
+            : text.Replace(Mark + ",", "", StringComparison.Ordinal).Replace(Mark, "", StringComparison.Ordinal)
+                .Trim(',');
+        return (outcome, !added, written.Length == 0 ? StringValues.Empty : new StringValues(written));
     }
 
     private static async Task<ChainOutcome> CallAsync(
