@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 using Neemle.ApiLite;
 
@@ -21,9 +22,12 @@ public sealed class ProbeController
     private static async Task CallAsync()
     {
         using var token = new CancellationTokenSource();
+        await using var services = new ServiceCollection()
+            .AddSingleton<IAdmissionStage, OpenAdmissionStage>()
+            .BuildServiceProvider();
         var request = new OperationRequest(new Dictionary<string, StringValues>(), null);
         var result = await global::Neemle.ApiLite.Generated.ProbeController_Read_15ec98fa65cd45e1Call.CallAsync(
-            new DefaultHttpContext(), request, token.Token);
+            new DefaultHttpContext { RequestServices = services }, request, token.Token);
         var value = Encoding.UTF8.GetString(result.Value ?? []);
         if (result.Status != CallStatus.Ok || value != """{"number":7,"token":"call"}""")
             throw new InvalidOperationException($"the operation call answered {result.Status} {result.Text} {value}");
