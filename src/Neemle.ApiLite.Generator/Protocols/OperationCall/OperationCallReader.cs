@@ -37,6 +37,7 @@ internal static class OperationCallReader
     {
         var plans = routed.Select(x => ModelHooks.Plan(x.Action, settings.Declarations)).ToList();
         if (plans.Select(x => x?.Own.Token).Distinct().Count() > 1) return DifferentModels;
+        if (OperationCallRouteRefusal.Of([.. routed.Select(x => x.Action)], plans) is { } reason) return reason;
         return plans[0] is { } plan ? Unsendable(plan, routed[0], compilation, settings) : null;
     }
 
@@ -54,7 +55,8 @@ internal static class OperationCallReader
     }
 
     private static bool Carries(ApiGenerator.Action action, ApiLiteBindings bindings) =>
-        action.OutcomeCarrier == bindings.Outcome && action.Params.All(x => x.Kind == "abort");
+        action.OutcomeCarrier == bindings.Outcome
+        && action.Params.All(x => OperationCallArguments.Carried(x.Kind));
 
     private static OperationCallModel Model(IMethodSymbol method, IMethodSymbol constructor, Routed routed)
     {

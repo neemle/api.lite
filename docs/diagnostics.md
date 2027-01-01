@@ -707,9 +707,14 @@ the two names and refuses what no protocol can carry. The message names the meth
 - the routes of the action ask about different models (`[Get("{orderId}/notes")]` beside `[Put("notes")]`, or beside
   a route that names another model): a protocol request has no route, so it cannot say which of them it means;
 - another field of the request has the name of the id the model gate asks about, as a body member `OrderId` of an
-  action routed `{orderId}` has: one request cannot carry both.
+  action routed `{orderId}` has: one request cannot carry both;
+- the routes of the action bind its arguments differently: a parameter is a route token on one and a query value on
+  another, or a token may be left out on one and not on another, or has another default;
+- a route constrains a token the request carries with a rule only REST's router checks, as `{id:int:min(1)}` does.
+  The constraint that names the parameter's own type (`guid`, `int`, `long`, `bool`, `datetime`, `decimal`, `double`,
+  `float`) and `required` are checked by the reading itself and are taken.
 
-The last two concern the protocols alone: REST serves such an action.
+The last four concern the protocols alone: REST serves such an action.
 
 The report is made at the marker, in the project whose sources carry it, and the pre-compile runner makes the same one.
 
@@ -743,4 +748,4 @@ arguments of the markers (`[Grpc(method)]`,
 
 In pre-compile mode a project whose marked actions get no operation call ends the build with `PRECOMPILE002`. The
 generator writes that file for a marked action that the first list above does not refuse, whose class has a public
-constructor, that answers `Outcome<T>` and takes no parameter but a `CancellationToken`.
+constructor, that answers `Outcome<T>` and takes no request body.

@@ -1,0 +1,38 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Routing.Patterns;
+using Neemle.ApiLite.Generator;
+
+namespace Neemle.ApiLite.Tests;
+
+internal static class ArgumentProbes
+{
+    internal static IEnumerable<(string Rule, ArgumentRequest Request)> Of(
+        ArgumentRequest valid, ApiGenerator.AParam p)
+    {
+        if (p.Kind is not ("route" or "query")) yield break;
+        var typed = p.QueryType is not (null or "string" or "multi");
+        if (typed) yield return ("parser", valid.Set(p.Name, "not-a-value"));
+        if (p.QueryRequired && (p.Kind == "query" || typed && Routed(valid.Route, p.Name)))
+            yield return ("required", valid.Without(p.Name));
+        if (p.Kind == "query" && p.QueryType != "multi")
+            yield return ("repeated", valid.Set(p.Name, "1", "1"));
+        if (p.Doc is not { HasCheckedConstraint: true } doc) yield break;
+        foreach (var (rule, values) in Broken(doc)) yield return (rule, valid.Set(p.Name, values));
+    }
+
+    private static bool Routed(string route, string name) =>
+        RoutePatternFactory.Parse(route).GetParameter(name) is { Default: null, IsOptional: false };
+
+    private static IEnumerable<(string Rule, string[] Values)> Broken(ApiParamDoc doc)
+    {
+        if (!doc.Values.IsDefaultOrEmpty) yield return ("Values", ["none-of-them"]);
+        if (doc.MinLength is { } fewest) yield return ("MinLength", [new string('a', fewest - 1)]);
+        if (doc.MaxLength is { } longest) yield return ("MaxLength", [new string('a', longest + 1)]);
+        if (doc.Minimum is { } least) yield return ("Minimum", [Text(least - (least % 1 == 0 ? 1 : 0.01))]);
+        if (doc.Maximum is { } most) yield return ("Maximum", [Text(most + (most % 1 == 0 ? 1 : 0.01))]);
+        if (doc.Format is not null) yield return ("Format", ["not-a-format"]);
+        if (doc.Single) yield return ("Single", ["a", "a"]);
+    }
+
+    private static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
+}

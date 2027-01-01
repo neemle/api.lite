@@ -10,7 +10,7 @@ internal static class OperationCallAnswer
 
     internal const string Type = "global::" + TypeName;
 
-    private const string Captured = "error";
+    private const string Captured = "__error";
 
     private static readonly CsExpression Error = Cs.Id(Captured);
 
