@@ -15,14 +15,16 @@ internal static class OperationCallCaller
     {
         if (!call.Authorize) yield break;
         var subject = Cs.Id(Subject);
-        yield return Cs.Var(Subject, OperationCallAction.Service("Neemle.ApiLite.IAuthenticator")
+        yield return Cs.Var(Subject, EndpointEmit.Service("Neemle.ApiLite.IAuthenticator")
             .Member("Authenticate").Call(EndpointEmit.Ctx));
         yield return Cs.If(CsEmit.IsNull(subject), Cs.Body(OperationCallAnswer.Refusal(
-            "Unauthenticated", EndpointEmit.Global("Neemle.ApiLite.ApiHelpers").Member("UnauthorizedText"))));
+            OperationCallAnswer.Statuses.Member("Unauthenticated"),
+            EndpointEmit.Global("Neemle.ApiLite.ApiHelpers").Member("UnauthorizedText"))));
         if (bindings.ActorEnter.Length == 0) yield break;
         var read = EndpointEmit.Attempt("System.Guid", "__cu_guid", subject);
         yield return Cs.If(Cs.Unary(CsOperator.Not, read), Cs.Body(OperationCallAnswer.Refusal(
-            "BadRequest", Cs.Literal(ValidationResponse.CurrentUserNotGuid))));
+            OperationCallAnswer.Statuses.Member("BadRequest"),
+            Cs.Literal(ValidationResponse.CurrentUserNotGuid))));
         yield return new CsStatement(StatementKind.UsingDeclaration)
         {
             Resource = Cs.Var("__actor", Cs.RawExpression(bindings.ActorEnter).Call(CurrentUserEmit.Id)),

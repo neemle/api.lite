@@ -30,8 +30,8 @@ internal static class OperationCallFixture
     // A fresh set of the generators of a marked web application, MCP included.
     internal static IIncrementalGenerator[] Application() =>
     [
-        new ProtocolGenerator(), new JsonCodecGenerator(), new ApiGenerator(), new McpToolGenerator(),
-        new RegistrationGenerator(),
+        new ProtocolGenerator(), new JsonCodecGenerator(), new ApiGenerator(), new OpenApiGenerator(),
+        new McpToolGenerator(), new RegistrationGenerator(),
     ];
 
     internal static Assembly Load(string source, BuildProperties? properties = null)

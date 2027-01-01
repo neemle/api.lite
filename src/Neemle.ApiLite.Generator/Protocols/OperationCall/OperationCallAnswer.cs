@@ -11,7 +11,10 @@ internal static class OperationCallAnswer
 
     private static readonly CsExpression Error = Cs.Id("__e");
 
-    internal static CsStatement Refusal(string status, CsExpression text) => Result(Status(status), "Text", text);
+    // The CallStatus of the runtime, whose members are written by name where they are used.
+    internal static CsExpression Statuses => EndpointEmit.Global("Neemle.ApiLite.CallStatus");
+
+    internal static CsStatement Refusal(CsExpression status, CsExpression text) => Result(status, "Text", text);
 
     // The value as the bytes REST sends: the codec REST's result writes with, for the same type.
     internal static CsStatement Value(string resultType)
@@ -19,7 +22,8 @@ internal static class OperationCallAnswer
         var write = McpToolEmit.Generic(
             EndpointEmit.Global("Neemle.ApiLite.JsonLiteHttp").Member("ToUtf8Json"),
             EndpointEmit.GlobalType(resultType));
-        return Result(Status("Ok"), "Value", write.Call(EndpointEmit.NotNull(Cs.Id("__o").Member("Value"))));
+        var written = write.Call(EndpointEmit.NotNull(Cs.Id("__o").Member("Value")));
+        return Result(Statuses.Member("Ok"), "Value", written);
     }
 
     // A failure of the action: its kind and its message, on a masked action read through the mask.
@@ -35,15 +39,16 @@ internal static class OperationCallAnswer
     // the entry mask where the action answered with it. A published refusal passes through with its own kind.
     private static CsStatement Masked(string kinds, Operation.RefusalMask mask)
     {
+        var kind = EndpointEmit.Global(kinds);
         var hidden = McpToolEmit.Is(Error.Member("Kind"), Cs.OrPattern(
-            Cs.ConstantPattern(Kind(kinds, "NotFound")), Cs.ConstantPattern(Kind(kinds, "Forbidden"))));
+            Cs.ConstantPattern(kind.Member("NotFound")), Cs.ConstantPattern(kind.Member("Forbidden"))));
         if (mask.PublishedRefusals.Count > 0)
         {
             var published = McpToolEmit.AnyOf(mask.PublishedRefusals.Select(x => Cs.ConstantPattern(Cs.Literal(x))));
             hidden = Cs.Binary(CsOperator.AndAlso, hidden, McpToolEmit.IsNot(Error.Member("Message"), published));
         }
 
-        return Cs.If(hidden, Cs.Body(Refusal("NotFound", MaskedText(mask))));
+        return Cs.If(hidden, Cs.Body(Refusal(Statuses.Member("NotFound"), MaskedText(mask))));
     }
 
     private static CsExpression MaskedText(Operation.RefusalMask mask) => mask.EntryMask.Length == 0
@@ -53,19 +58,17 @@ internal static class OperationCallAnswer
             Error.Member("Message"), Cs.Literal(mask.Mask));
 
     // The kinds of the bound outcome, mapped as ApiHelpers.StatusOf maps them: any other is a bad request.
-    private static CsExpression Mapped(string kinds) => Cs.SwitchExpression(Error.Member("Kind"), new[]
+    private static CsExpression Mapped(string kinds)
     {
-        Arm(kinds, "NotFound"), Arm(kinds, "Forbidden"), Arm(kinds, "Conflict"),
-        Cs.Arm(Cs.DiscardPattern(), Status("BadRequest")),
-    });
-
-    private static CsSwitchArm Arm(string kinds, string name) =>
-        Cs.Arm(Cs.ConstantPattern(Kind(kinds, name)), Status(name));
-
-    private static CsExpression Kind(string kinds, string name) => EndpointEmit.Global(kinds).Member(name);
-
-    private static CsExpression Status(string name) =>
-        EndpointEmit.Global("Neemle.ApiLite.CallStatus").Member(name);
+        var kind = EndpointEmit.Global(kinds);
+        return Cs.SwitchExpression(Error.Member("Kind"), new[]
+        {
+            Cs.Arm(Cs.ConstantPattern(kind.Member("NotFound")), Statuses.Member("NotFound")),
+            Cs.Arm(Cs.ConstantPattern(kind.Member("Forbidden")), Statuses.Member("Forbidden")),
+            Cs.Arm(Cs.ConstantPattern(kind.Member("Conflict")), Statuses.Member("Conflict")),
+            Cs.Arm(Cs.DiscardPattern(), Statuses.Member("BadRequest")),
+        });
+    }
 
     private static CsStatement Result(CsExpression status, string member, CsExpression value) =>
         Cs.Return(McpToolEmit.New(EndpointEmit.GlobalType("Neemle.ApiLite.CallResult"), status) with
