@@ -80,42 +80,59 @@ internal static class EndpointEmit
     // helper.
     private static CsStatement Admission(ApiLiteBindings b)
     {
-        var unanswered = Global("Neemle.ApiLite.AdmissionRefusal").Member("Unanswered").Call(Ctx);
-        var answer = Cs.If(unanswered, Cs.Body(Cs.Statement(Forbidden(b).Member("ExecuteAsync").Call(Ctx).Await())));
-        var refused = Cs.Unary(CsOperator.Not, Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await());
-        return Cs.If(refused, Cs.Body(answer, Cs.Return()));
+        var answer = Cs.If(Unanswered, Cs.Body(Cs.Statement(Forbidden(b).Member("ExecuteAsync").Call(Ctx).Await())));
+        return Admission(b, [answer, Cs.Return()]);
     }
+
+    internal static CsStatement Admission(ApiLiteBindings b, CsStatement[] refused)
+    {
+        var admitted = Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await();
+        return Cs.If(Cs.Unary(CsOperator.Not, admitted), Cs.Body(refused));
+    }
+
+    internal static CsExpression Unanswered =>
+        Global("Neemle.ApiLite.AdmissionRefusal").Member("Unanswered").Call(Ctx);
 
     private static IEnumerable<CsStatement> Authenticate(ApiLiteBindings b, EndpointAction a)
     {
-        yield return Cs.Var("__uid", Service("Neemle.ApiLite.IAuthenticator").Member("Authenticate").Call(Ctx));
+        yield return Authentication;
         yield return Refuse(CsEmit.IsNull(Uid), Global(b.ApiHelpers).Member("Unauthorized").Call());
         if (CurrentUserEmit.Takes(b, a)) yield return CurrentUserEmit.Refusal(Rest);
-        if (b.ActorEnter.Length > 0)
-            yield return new CsStatement(StatementKind.UsingDeclaration)
-            {
-                Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(CurrentUserEmit.Id)),
-            };
+        if (b.ActorEnter.Length > 0) yield return Actor(b);
     }
 
-    private static IEnumerable<CsStatement> Gates(ApiLiteBindings b, EndpointAction a)
+    internal static CsStatement Authentication =>
+        Cs.Var("__uid", Service("Neemle.ApiLite.IAuthenticator").Member("Authenticate").Call(Ctx));
+
+    internal static CsStatement Actor(ApiLiteBindings b) => new(StatementKind.UsingDeclaration)
+    {
+        Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(CurrentUserEmit.Id)),
+    };
+
+    private static IEnumerable<CsStatement> Gates(ApiLiteBindings b, EndpointAction a) => Gates(a, Rest, Refusal(b));
+
+    internal static IEnumerable<CsStatement> Gates(
+        EndpointAction a, ArgumentSource source, GateQuestions.Refusal refusal)
     {
         if (!a.Authorize || a.Hook is not { } hook) yield break;
         if (a.DenialAudit?.EntityIdParameter is { } entityId)
-            foreach (var statement in RouteBinding.Audit(entityId, Rest)) yield return statement;
+            foreach (var statement in RouteBinding.Audit(entityId, source)) yield return statement;
         var own = hook.Own;
-        foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType, Rest))
+        foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType, source))
             yield return statement;
-        foreach (var statement in GateQuestions.Gate(hook, Source, Refusal(b))) yield return statement;
+        foreach (var statement in GateQuestions.Gate(hook, Source, refusal)) yield return statement;
     }
 
-    private static IEnumerable<CsStatement> Permission(ApiLiteBindings b, EndpointAction a)
+    private static IEnumerable<CsStatement> Permission(ApiLiteBindings b, EndpointAction a) =>
+        Permission(a, Refusal(b));
+
+    internal static IEnumerable<CsStatement> Permission(EndpointAction a, GateQuestions.Refusal refusal)
     {
         if (!a.Authorize || a.Permission is not { } permission) yield break;
         var denial = a.DenialAudit is { } audit
             ? new GateQuestions.Denial(Cs.Literal(audit.EntityType), Cs.Literal(audit.Attempted), audit.EntityId)
             : null;
-        yield return GateQuestions.Permission(a.Hook, permission, denial, Source, Refusal(b));
+        yield return GateQuestions.Permission(a.Hook, permission, denial, Source, refusal);
     }
 
     private static GateSource Source => new(

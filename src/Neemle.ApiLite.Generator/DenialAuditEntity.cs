@@ -5,6 +5,15 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class DenialAuditEntity
 {
+    internal static EndpointDenialAudit? Filed(ApiGenerator.Action action, ModelHookPlan? plan)
+    {
+        if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
+        if (ApiGenerator.DenialAuditRefusal(action, plan) is not null) return null;
+        var declared = action.PermissionDenialAudits[0];
+        return new EndpointDenialAudit(
+            declared.EntityType!, declared.Attempted!, Id(declared, plan), Parameter(declared, plan));
+    }
+
     internal static CsExpression Id(ApiGenerator.PermissionDenialAuditDeclaration audit, ModelHookPlan? plan) =>
         audit.EntityIdRouteParameter is not { } name
             ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")

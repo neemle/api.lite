@@ -6,13 +6,27 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class OperationCallAnswer
 {
-    internal const string Type = "global::Neemle.ApiLite.CallResult";
+    private const string TypeName = "Neemle.ApiLite.CallResult";
+
+    internal const string Type = "global::" + TypeName;
 
     private static readonly CsExpression Error = Cs.Id("__e");
 
     internal static CsExpression Statuses => EndpointEmit.Global("Neemle.ApiLite.CallStatus");
 
     internal static CsStatement Refusal(CsExpression status, CsExpression text) => Result(status, "Text", text);
+
+    internal static CsStatement BadRequest(string text) => Refusal(Statuses.Member("BadRequest"), Cs.Literal(text));
+
+    internal static CsStatement Unauthenticated =>
+        Refusal(Statuses.Member("Unauthenticated"), Helpers.Member("UnauthorizedText"));
+
+    internal static CsStatement StageAnswered =>
+        Cs.Return(McpToolEmit.New(EndpointEmit.GlobalType(TypeName), Statuses.Member("StageAnswered")));
+
+    internal static CsStatement Denied(Operation.RefusalMask? mask) => mask is null
+        ? Refusal(Statuses.Member("Forbidden"), Helpers.Member("ForbiddenText"))
+        : Refusal(Statuses.Member("NotFound"), Cs.Literal(mask.Mask));
 
     internal static CsStatement Value(string resultType)
     {
@@ -33,9 +47,7 @@ internal static class OperationCallAnswer
 
     private static CsStatement Masked(string kinds, Operation.RefusalMask mask)
     {
-        var kind = EndpointEmit.Global(kinds);
-        var hidden = McpToolEmit.Is(Error.Member("Kind"), Cs.OrPattern(
-            Cs.ConstantPattern(kind.Member("NotFound")), Cs.ConstantPattern(kind.Member("Forbidden"))));
+        var hidden = McpToolEmit.Is(Error.Member("Kind"), RefusalMasking.Hidden(EndpointEmit.Global(kinds)));
         if (mask.PublishedRefusals.Count > 0)
         {
             var published = McpToolEmit.AnyOf(mask.PublishedRefusals.Select(x => Cs.ConstantPattern(Cs.Literal(x))));
@@ -45,11 +57,10 @@ internal static class OperationCallAnswer
         return Cs.If(hidden, Cs.Body(Refusal(Statuses.Member("NotFound"), MaskedText(mask))));
     }
 
-    private static CsExpression MaskedText(Operation.RefusalMask mask) => mask.EntryMask.Length == 0
-        ? Cs.Literal(mask.Mask)
-        : McpToolEmit.Conditional(
-            McpToolEmit.Is(Error.Member("Message"), Cs.ConstantPattern(Cs.Literal(mask.EntryMask))),
-            Error.Member("Message"), Cs.Literal(mask.Mask));
+    private static CsExpression MaskedText(Operation.RefusalMask mask) => RefusalMasking.Text(
+        Error.Member("Message"), Cs.Literal(mask.Mask), mask.EntryMask.Length == 0 ? [] : [mask.EntryMask]);
+
+    private static CsExpression Helpers => EndpointEmit.Global("Neemle.ApiLite.ApiHelpers");
 
     private static CsExpression Mapped(string kinds)
     {
@@ -64,7 +75,7 @@ internal static class OperationCallAnswer
     }
 
     private static CsStatement Result(CsExpression status, string member, CsExpression value) =>
-        Cs.Return(McpToolEmit.New(EndpointEmit.GlobalType("Neemle.ApiLite.CallResult"), status) with
+        Cs.Return(McpToolEmit.New(EndpointEmit.GlobalType(TypeName), status) with
         {
             Initializer = McpToolEmit.Initializer(Cs.Assign(Cs.Id(member), value)),
         });

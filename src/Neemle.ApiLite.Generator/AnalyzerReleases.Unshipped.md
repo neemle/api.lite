@@ -68,4 +68,4 @@ APILITE052 | ApiLite | Error | Two [McpEvent] types declare one event name, comp
 APILITE053 | ApiLite | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type
 APILITE067 | ApiLite | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-'
 APILITE068 | ApiLite | Error | The payload or arguments schema of an [McpEvent] type cannot be derived
-APILITE069 | ApiLite | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, or a protocol marker under ApiLiteJson=stj
+APILITE069 | ApiLite | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, a protocol marker under ApiLiteJson=stj, or an action whose model gate a protocol request cannot carry the id of

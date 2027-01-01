@@ -71,7 +71,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE053` | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type |
 | `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 | `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
-| `APILITE069` | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, or a protocol marker under ApiLiteJson=stj |
+| `APILITE069` | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, a protocol marker under ApiLiteJson=stj, or an action whose model gate a protocol request cannot carry the id of |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -703,7 +703,13 @@ the two names and refuses what no protocol can carry. The message names the meth
 
 - the method carries no `[Get]`, `[Post]`, `[Put]` or `[Delete]`, so it is no REST action;
 - REST maps no action of the method's class: the class carries no `[ApiController]`, or it is a record;
-- the `ApiLiteJson` build property is `stj`. A protocol stands on the json.lite path, the default.
+- the `ApiLiteJson` build property is `stj`. A protocol stands on the json.lite path, the default;
+- the routes of the action ask about different models (`[Get("{tenantId}/notes")]` beside `[Get("notes")]`, or beside
+  a route that names another model): a protocol request has no route, so it cannot say which of them it means;
+- another field of the request has the name of the id the model gate asks about, as a body member `TenantId` of an
+  action routed `{tenantId}` has: one request cannot carry both.
+
+The last two concern the protocols alone: REST serves such an action.
 
 The report is made at the marker, in the project whose sources carry it, and the pre-compile runner makes the same one.
 
