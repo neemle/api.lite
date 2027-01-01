@@ -104,7 +104,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ReadController(s, ModelDeclarations.Empty);
 
     internal static Controller ReadController(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false,
+        IEnumerable<(IMethodSymbol Method, Operation Operation)>? reads = null)
     {
         var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
         var checks = new BodyChecks(s.ContainingAssembly, wire, list);
@@ -112,7 +113,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var optIn = ReadRoutePrefix(s).OptIn;
 
         var actions = new List<Action>();
-        foreach (var (m, operation) in OperationReader.Read(s, declarations))
+        foreach (var (m, operation) in reads ?? OperationReader.Read(s, declarations))
         {
             var security = operation.Security;
 
