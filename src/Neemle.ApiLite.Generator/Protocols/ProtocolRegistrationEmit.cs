@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
@@ -14,15 +13,9 @@ internal static class ProtocolRegistrationEmit
     internal static RegistrationGenerator.Seam? Read(IMethodSymbol marked, ModelDeclarations declarations)
     {
         var method = marked.PartialDefinitionPart ?? marked;
-        var controller = method.ContainingType;
-        if (!ApiPipeline.IsEmitted(controller)) return null;
-        if (RegistrationGenerator.Read(controller, declarations) is not { } seam) return null;
-        var actions = OperationReader.VerbActions(controller)
-            .Zip(seam.Controller.Actions, (verb, action) => (verb.Method, Action: action))
-            .Where(x => SymbolEqualityComparer.Default.Equals(x.Method, method))
-            .Select(x => x.Action)
-            .ToImmutableArray();
-        return actions.Length == 0 ? null : seam with { Controller = seam.Controller with { Actions = actions } };
+        if (!ApiPipeline.IsEmitted(method.ContainingType)) return null;
+        var reads = OperationReader.Read(method, declarations).ToList();
+        return reads.Count == 0 ? null : RegistrationGenerator.Read(method.ContainingType, declarations, reads);
     }
 
     internal static void Add(

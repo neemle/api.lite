@@ -448,11 +448,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         ApiGenerator.Controller Controller, EquatableArray<(string Key, TypeShape Type)> Dependencies);
 
     // No seam for a controller without a public constructor: ApiGenerator reports it (APILITE050).
-    internal static Seam? Read(INamedTypeSymbol controller, ModelDeclarations declarations)
+    internal static Seam? Read(
+        INamedTypeSymbol controller, ModelDeclarations declarations,
+        IEnumerable<(IMethodSymbol Method, Operation Operation)>? reads = null)
     {
         if (ApiGenerator.PublicConstructor(controller) is not { } ctor) return null;
         var dependencies = ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
-        return new Seam(ApiGenerator.ReadController(controller, declarations), dependencies);
+        return new Seam(ApiGenerator.ReadController(controller, declarations, reads: reads), dependencies);
     }
 
     private static string Key(ITypeSymbol type) =>
