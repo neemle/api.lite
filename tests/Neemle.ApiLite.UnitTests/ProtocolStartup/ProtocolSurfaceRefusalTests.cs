@@ -102,4 +102,26 @@ public sealed class ProtocolSurfaceRefusalTests
             + site + $"none of these names is a provider of Auth.{surface}.",
             refused);
     }
+
+    [Theory(DisplayName = "[SEC][APIL-241 AC1] a scheme only another surface provides does not serve a protocol "
+        + "action")]
+    [InlineData(AuthSurface.Grpc)]
+    [InlineData(AuthSurface.Soap)]
+    [InlineData(AuthSurface.WebSocket)]
+    public void A_scheme_of_another_surface_does_not_serve(AuthSurface surface)
+    {
+        var restricted = new ApiLiteRequirement(typeof(IAuthenticator), "Orders.Get") { Schemes = "r" };
+        var routes = Build(options =>
+        {
+            options.Auth.Rest.Use(new StubProvider("r"));
+            options.Auth.On(surface).Use(new StubProvider("p"));
+        });
+
+        var refused = Start(routes, Module(surface, "ProtocolAsm", [restricted]));
+
+        Assert.Equal(
+            Cannot + $"- Auth.{surface}: Orders.Get declares [Authorize(Scheme = \"r\")]; "
+            + $"none of these names is a provider of Auth.{surface}.",
+            refused);
+    }
 }

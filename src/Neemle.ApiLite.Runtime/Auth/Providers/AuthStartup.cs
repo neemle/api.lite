@@ -11,9 +11,8 @@ internal static class AuthStartup
         ApiLiteRequirement[] mcp =
             [.. hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])];
 
-        // A protocol's requirements go to the surface its module names.
-        var others = (protocols ?? []).OrderBy(p => p.Assembly, StringComparer.Ordinal)
-            .SelectMany(p => p.Requires.Select(r => (p.Surface, Requirement: r)))
+        // A protocol's requirements go to the surface its module names, in the order the modules come.
+        var others = (protocols ?? []).SelectMany(p => p.Requires.Select(r => (p.Surface, Requirement: r)))
             .ToLookup(x => x.Surface, x => x.Requirement);
 
         return Refusals(auth, surface =>
