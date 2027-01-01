@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 9ad43561d821a88bbdfc7aea03b884900f7f55c9
+          ref: 1c1dca17da9bd10364096297f21b85c690275d65
           fetch-depth: 0
           path: base
       - uses: actions/checkout@v7
