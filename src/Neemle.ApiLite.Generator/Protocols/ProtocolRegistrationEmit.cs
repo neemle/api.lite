@@ -40,25 +40,23 @@ internal static class ProtocolRegistrationEmit
             .Method(Cs.Void, "Register").Internal().Static()
             .Attribute(Cs.Attribute(Cs.Type(RegistrationGenerator.ModuleInitializer)))
             .Body(Cs.Statement(CsEmit.TypeReference("global::Neemle.ApiLite.ApiLiteRegistry")
-                .Member("RegisterProtocol").Call(Module(project, protocol, marked)))).End()
+                .Member("RegisterProtocol").Call(RegistrationGenerator.EmitModule(
+                    marked, project.AdmissionStage, project.Declarations,
+                    requires => Module(project, protocol, requires))))).End()
             .End().Render();
 
-    private static CsExpression Module(
-        Project project, Protocol protocol, List<RegistrationGenerator.Seam> marked)
-    {
-        var requires = RegistrationGenerator.Requirements(marked, project.AdmissionStage, project.Declarations);
-        return McpToolEmit.New(EndpointEmit.GlobalType("Neemle.ApiLite.ApiLiteProtocolModule")) with
+    private static CsExpression Module(Project project, Protocol protocol, List<CsExpression> requires) =>
+        McpToolEmit.New(EndpointEmit.GlobalType("Neemle.ApiLite.ApiLiteProtocolModule")) with
         {
             Initializer = McpToolEmit.Initializer(
                 Set("Assembly", Cs.Literal(project.Assembly)),
-                Set("Surface", EndpointEmit.Global("Neemle.ApiLite.AuthSurface").Member(protocol.Surface)),
+                Set("Surface", EndpointEmit.Global("Neemle.ApiLite.AuthSurface." + protocol.Surface)),
                 Set("Enabled", protocol.Enabled),
                 Set("Paths", protocol.Paths),
                 Set("Map", protocol.Map),
                 Set("Requires", McpToolEmit.ArrayOf(
                     EndpointEmit.GlobalType("Neemle.ApiLite.ApiLiteRequirement"), requires.ToArray()))),
         };
-    }
 
     private static CsExpression Set(string member, CsExpression value) => Cs.Assign(Cs.Id(member), value);
 
