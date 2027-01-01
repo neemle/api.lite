@@ -1,0 +1,31 @@
+name: apil274-review
+
+on:
+  push:
+    branches:
+      - apil274-review-final
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - r1-missing-operation
+          - r1-runtime-marker
+          - r2-marker-reference
+          - r2-retired-placeholder
+          - r2-probe-filename
+    steps:
+      - uses: actions/checkout@v7
+      - name: Reviewer test, in a container with no network
+        run: |
+          docker run --rm --network none --user 1000:1000 --workdir /src \
+            --mount "type=bind,src=$PWD,dst=/src,readonly" mcr.microsoft.com/dotnet/sdk:10.0 \
+            bash "/src/tests/shell/apil274-review-${{ matrix.test }}.sh"
