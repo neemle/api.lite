@@ -29,7 +29,8 @@ internal sealed record OperationCallRoute(
             .. Outside(parts[0], ':').Where(x => x.Length > 0)
                 .Select(x => x.IndexOf('(') < 0 ? x.ToLowerInvariant() : x),
         ];
-        var open = fallback is not null || declaration.StartsWith("*", StringComparison.Ordinal);
+        var open = fallback is not null
+            || declaration.StartsWith("*", StringComparison.Ordinal) && constraints.Length == 0;
         var required = !optional && (constraints.Contains("required") || !open);
         return new OperationCallRoute(name, required, fallback, [.. constraints]);
     }
