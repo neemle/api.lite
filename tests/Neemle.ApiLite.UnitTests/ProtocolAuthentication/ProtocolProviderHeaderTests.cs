@@ -20,7 +20,7 @@ public sealed class ProtocolProviderHeaderTests
         get
         {
             var rows = new TheoryData<string, string?>();
-            foreach (var style in new[] { "appends", "assigns", "joins", "removes" })
+            foreach (var style in new[] { "appends", "assigns", "joins" })
             {
                 rows.Add(style, null);
                 rows.Add(style, Application);
@@ -57,13 +57,16 @@ public sealed class ProtocolProviderHeaderTests
         }
     }
 
-    [Theory(DisplayName = "[SEC][APIL-272 AC1] a provider that writes only where there is no header does so as on "
-        + "REST, before the operation is known and after")]
-    [InlineData(null)]
-    [InlineData(Application)]
-    public async Task A_write_if_absent_is_rests(string? application)
+    // What these do depends on what the header holds, which another writer changes; alone, each is answered as on REST.
+    [Theory(DisplayName = "[SEC][APIL-272 AC1] the one provider that writes only where there is no header, or removes "
+        + "it, does so as on REST, before the operation is known and after")]
+    [InlineData("fills", null)]
+    [InlineData("fills", Application)]
+    [InlineData("removes", null)]
+    [InlineData("removes", Application)]
+    public async Task A_lone_writer_is_rests(string style, string? application)
     {
-        var host = ProtocolAuthHost.Start(o => o.Auth.Use(new Writer("a", "fills")));
+        var host = ProtocolAuthHost.Start(o => o.Auth.Use(new Writer("a", style)));
         var rest = host.Context(Prepare(application));
         await host.RestAsync("a", rest);
         var unknown = host.Context(Prepare(application));
