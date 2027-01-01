@@ -106,7 +106,6 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
 
     // One marked action of one protocol: its name and what refuses it, nothing for one the protocol carries. Only a
     // refused one holds where its marker is written, so an edit that moves a carried action leaves its read unchanged.
-    // Call is what its operation call is written from, none for one no call is written for.
     internal sealed record MarkedAction(
         string Name, string Protocol, EquatableArray<string> Refusals, DeclarationLocation? Site,
         OperationCallModel? Call);

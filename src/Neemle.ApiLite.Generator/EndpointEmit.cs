@@ -142,7 +142,6 @@ internal static class EndpointEmit
             ? StampedValue(hook.Own.IdType, GateQuestions.Stamped(HostFacts(facts), hook.Own))
             : Cs.Id(IdLocal(hook.Own.Token));
 
-    // The controller of an action and the call of the action on it, as every generated caller of one writes them.
     internal static CsStatement Controller(EndpointAction a) =>
         Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray()));
 
