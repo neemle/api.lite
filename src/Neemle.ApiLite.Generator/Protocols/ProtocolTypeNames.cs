@@ -33,7 +33,8 @@ internal sealed class ProtocolTypeNames
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
     private static IEnumerable<(string, WireShape.Value, bool, int?)> Members(WireShape.Message message) =>
-        message.Members.Select(member => (member.Name, member.Value, member.Defaulted, member.Number));
+        message.Members.OrderBy(member => member.Name, StringComparer.Ordinal)
+            .Select(member => (member.Name, member.Value, member.Defaulted, member.Number));
 
     private static bool Refers(WireShape.Message message, HashSet<string> differing) =>
         message.Members.Any(member =>

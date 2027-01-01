@@ -11,6 +11,12 @@ public sealed class ProtocolClashTests
         what, protocol, "the name '" + name + "' is given to " + string.Join(" and to ", owners)
             + "; give one another name on its marker, or rename the type");
 
+    private static string Declared(
+        string what, string protocol, string name, params string[] owners) => Refused(
+        what, protocol, "the name '" + name + "' is given to " + string.Join(" and to ", owners)
+            + "; no marker names a type, so rename one, or declare a type of its own where one is a closing of a "
+            + "generic type");
+
     private static string Get(string marker, string name = "Read", string returns = "string", string route = "a") =>
         marker + " [Get(\"" + route + "\")] public Task<Outcome<" + returns + ">> " + name + "() => null!;\n";
 
@@ -129,7 +135,7 @@ public sealed class ProtocolClashTests
             """));
 
         Assert.Equal(
-            [Taken("Shop.OrdersController.Add", "gRPC", "AccountInput",
+            [Declared("Shop.OrdersController.Add", "gRPC", "AccountInput",
                 "the request side of the type Shop.Account", "the type Shop.AccountInput")],
             errors);
     }
@@ -163,7 +169,7 @@ public sealed class ProtocolClashTests
                 + Get("[Grpc]", "Find", "List<" + second + ">", "b"));
 
         Assert.Equal(
-            [Taken("Shop.OrdersController.Read", "gRPC", name, "the type " + one, "the type " + other)],
+            [Declared("Shop.OrdersController.Read", "gRPC", name, "the type " + one, "the type " + other)],
             Errors(declarations));
     }
 
@@ -179,7 +185,7 @@ public sealed class ProtocolClashTests
             + Controller("OrdersController", Get("[Grpc]", returns: "Row"));
 
         Assert.Equal(
-            [Taken("Shop.OrdersController.Read", "gRPC", "Kind",
+            [Declared("Shop.OrdersController.Read", "gRPC", "Kind",
                 "the enum Shop.A.Kind", "the enum Shop.B.Kind")],
             Errors(declarations));
     }
@@ -236,7 +242,7 @@ public sealed class ProtocolClashTests
             + Controller("OrdersController", Get("[Grpc]", returns: "Row"));
 
         Assert.Equal(
-            [Taken("Shop.OrdersController.Read", "gRPC", "A_B_C",
+            [Declared("Shop.OrdersController.Read", "gRPC", "A_B_C",
                 "the value B_C of the enum A", "the value C of the enum A_B")],
             Errors(declarations));
     }

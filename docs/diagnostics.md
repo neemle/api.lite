@@ -720,14 +720,17 @@ action or the controller:
 - two fields of one gRPC message have one protobuf JSON name, as `order_id` and `orderId` do, or two values of one enum
   are one value name to protobuf, as `mW` and `MW` are;
 - one name is given twice in a gRPC package or a SOAP service: two request or response names, or a type named like one,
-  or two types of one name (two closings of a generic type included).
+  or two types of one name (two closings of a generic type included). An operation or a service is renamed on its
+  marker. No marker names a type: where two types collide, rename one, or declare a type of its own where one is a
+  closing of a generic type.
 
 The names are these. A gRPC package is the assembly name in lower case, each character outside `a-z 0-9 _ .` written
 `_`; a service is the controller class without `Controller`; a method or operation is the action method. A SOAP
 namespace is `urn:<package>:<Service>` and a SOAP action `<namespace>/<Operation>`. A gRPC method has the messages
 `<Service><Method>Request` and `<Service><Method>Response`, a SOAP operation the elements `<Operation>` and
-`<Operation>Response`. A type keeps its own name; where its request and its result side differ, the request side is
-`<Name>Input`. A gRPC enum value is `<Enum>_<Member>`. The optional arguments of the markers (`[Grpc(method)]`,
+`<Operation>Response`. A type keeps its own name; where the members of its request and its result side differ, the
+request side is `<Name>Input`. They differ where a member is on one side only, or has another value, default or pinned
+field number; their order and their validation rules do not count. A gRPC enum value is `<Enum>_<Member>`. The optional arguments of the markers (`[Grpc(method)]`,
 `[Soap(operation)]`) and of the class attributes `[GrpcService(package, name)]` and
 `[SoapService(namespace, name)]` replace the defaults; these are read by name, and the package ships none of them yet.
 
