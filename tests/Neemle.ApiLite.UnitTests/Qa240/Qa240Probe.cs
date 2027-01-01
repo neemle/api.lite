@@ -44,6 +44,8 @@ public sealed class Qa240Probe(ITestOutputHelper output)
                 [Grpc] [Get("catchint/{**v:int}")] public Task<Outcome<int>> CatchInt(int? v) => Seen.Ran(v);
                 [Grpc] [Get("catchplain/{**v}")] public Task<Outcome<int>> CatchPlain(int? v) => Seen.Ran(v);
                 [Grpc] [Get("catchdec/{**v:decimal}")] public Task<Outcome<int>> CatchDec(decimal? v) => Seen.Ran(v);
+                [Grpc] [Get("catchnn/{**v:int}")] public Task<Outcome<int>> CatchNn(int v) => Seen.Ran(v);
+                [Grpc] [Get("catchidef/{**v:int=3}")] public Task<Outcome<int>> CatchIDef(int? v) => Seen.Ran(v);
                 [Grpc] [Get("catchdef/{**v=a/b}")] public Task<Outcome<int>> CatchDef(string v) => Seen.Ran(v);
                 [Grpc] [Get("opt/{v?}")] public Task<Outcome<int>> Opt(string v) => Seen.Ran(v);
                 [Grpc] [Get("optint/{v:int?}")] public Task<Outcome<int>> OptInt(int? v) => Seen.Ran(v);
@@ -130,6 +132,12 @@ public sealed class Qa240Probe(ITestOutputHelper output)
         yield return Q("CatchInt", "catchint/5", "v=5");
         yield return Q("CatchPlain", "catchplain");
         yield return Q("CatchDec", "catchdec");
+        yield return Q("CatchInt", "catchint/", "v=");
+        yield return Q("CatchInt", "catchint/x", "v=x");
+        yield return Q("CatchDec", "catchdec/2.5", "v=2.5");
+        yield return Q("CatchDec", "catchdec/", "v=");
+        yield return Q("CatchNn", "catchnn");
+        yield return Q("CatchIDef", "catchidef");
         yield return Q("CatchDef", "catchdef");
         yield return Q("CatchDef", "catchdef/", "v=");
 
