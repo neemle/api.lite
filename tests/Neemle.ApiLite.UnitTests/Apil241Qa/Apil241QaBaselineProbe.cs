@@ -30,7 +30,7 @@ internal static class QaKit
 
         public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken) =>
             Task.FromResult(context.Request.Headers.Authorization.ToString() == "Bearer " + token
-                ? AuthResult.Authenticated(new AuthPrincipal("u-" + name, name, CredentialKind.Pat))
+                ? AuthResult.Authenticated(new AuthPrincipal("u-" + Name, Name, CredentialKind.Pat))
                 : AuthResult.Anonymous());
     }
 
