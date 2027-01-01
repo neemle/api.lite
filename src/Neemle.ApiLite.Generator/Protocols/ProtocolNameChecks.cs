@@ -95,7 +95,7 @@ internal static class ProtocolNameChecks
                     + string.Join(" and to ", owners.Select(entry => entry.Owner)) + "; " + WayOut(owners))));
 
     private static string WayOut(IReadOnlyList<ProtocolScopeNames.Entry> owners) =>
-        owners.All(owner => owner.Spelled)
+        owners.Count(owner => owner.Spelled) > 1
             ? "no marker names a type, so rename one, or declare a type of its own where one is a closing of a "
                 + "generic type"
             : "give one another name on its marker, or rename the type";
