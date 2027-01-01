@@ -8,7 +8,9 @@ internal sealed record OperationCallRoute(
     string Name, bool Required, string? Default, EquatableArray<string> Constraints)
 {
     internal string? RuleOnEmpty(bool parsed) =>
-        Required || parsed ? null : Constraints.FirstOrDefault(x => x != "required");
+        Required || parsed
+            ? null
+            : Constraints.FirstOrDefault(x => x != "required") ?? Constraints.FirstOrDefault();
 
     internal static IEnumerable<OperationCallRoute> All(string route) =>
         RouteTokenReader.Parameters(route).Select(x => Read(x.Name, x.Declaration));
