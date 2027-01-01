@@ -7,6 +7,9 @@ MUTANTS = {
     "nullable-object-body-flattened": [
         (SHAPE, "&& !body.Nullable && body.ThreeState", "&& body.ThreeState"),
     ],
+    "gated-token-without-a-field": [
+        (SHAPE, "!operation.Parameters.Any(parameter => Takes(parameter, token))", "false"),
+    ],
     "clash-not-reported": [
         (SHAPE, ".Where(named => named.Count() > 1)", ".Where(named => named.Count() > int.MaxValue)"),
     ],

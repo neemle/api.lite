@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mutant: [nullable-object-body-flattened, clash-not-reported]
+        mutant: [nullable-object-body-flattened, clash-not-reported, gated-token-without-a-field]
     steps:
       - uses: actions/checkout@v7
         with:
