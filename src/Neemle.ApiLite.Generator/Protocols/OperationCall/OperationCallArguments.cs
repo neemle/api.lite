@@ -35,13 +35,14 @@ internal static class OperationCallArguments
             yield return SentEmpty(parameter.Name, rule, source);
     }
 
-    private static CsStatement SentEmpty(string name, string kind, ArgumentSource source)
+    private static CsStatement SentEmpty(string name, string rule, ArgumentSource source)
     {
         var sent = Cs.Id(OperationCallSource.Request).Member("Values").Member("ContainsKey")
             .Call(Cs.Literal(name));
         var empty = EndpointEmit.Global("System.String").Member("IsNullOrEmpty").Call(source.RouteText(name));
         var refused = Cs.Binary(CsOperator.AndAlso, sent, empty);
-        return EndpointEmit.Refuse(refused, RouteBinding.Refusal(name, kind), source);
+        var text = rule == "required" ? $"route parameter '{name}' is required" : RouteBinding.Refusal(name, rule);
+        return EndpointEmit.Refuse(refused, text, source);
     }
 
     private static CsStatement Decimal(string name, ArgumentSource source)
