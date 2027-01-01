@@ -5,8 +5,6 @@ using static Neemle.ApiLite.Tests.OperationCallFixture;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-237 AC5 (UC-058 S8): on a masked action the operation call answers what the action's MCP tool answers. Each row
-// is asked of both.
 [Trait("Layer", "Unit")]
 public sealed class OperationCallMaskTests
 {
@@ -139,7 +137,6 @@ public sealed class OperationCallMaskTests
         Assert.Equal("Order 7 is not yours", result.Text);
     }
 
-    // The tool of the same action, called as /mcp calls it, with the script the call left current.
     private static McpSecurityHarness.Answer Tool(string tool)
     {
         var assembly = Built.Value;

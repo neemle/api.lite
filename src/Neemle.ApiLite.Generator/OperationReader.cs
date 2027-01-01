@@ -19,7 +19,6 @@ internal static class OperationReader
         return controller.GetMembers().OfType<IMethodSymbol>().SelectMany(method => VerbsOf(method, prefix));
     }
 
-    // The verbs of one method, under its controller's route prefix: no other method of the controller is looked at.
     internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route,
         ImmutableHashSet<string> Tokens)> VerbsOf(
         IMethodSymbol method, (bool OptIn, string GlobalPrefix, string CtrlPrefix) prefix)
@@ -50,7 +49,6 @@ internal static class OperationReader
         (Argument(tool, "EntryMask").Value as string ?? "").Trim(),
         [.. Listed(Argument(tool, "PublishedRefusals")).Select(x => x.Value as string ?? "")]);
 
-    // The operation of one verb of a method, for a reader that holds the method and needs no other of the controller.
     internal static Operation Read(
         IMethodSymbol method, string verb, string rawRoute, string route, ModelDeclarations declarations)
     {

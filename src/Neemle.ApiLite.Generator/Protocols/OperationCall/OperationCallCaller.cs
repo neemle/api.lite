@@ -4,9 +4,6 @@ using Neemle.CSharpComposer.Model;
 
 namespace Neemle.ApiLite.Generator;
 
-// Who calls an action that requires authentication, and the host's actor scope for that caller: the statements the REST
-// endpoint starts with. The protocol ran the provider chain before the call, so the host's IAuthenticator answers as it
-// does on REST; with no caller the action is not reached.
 internal static class OperationCallCaller
 {
     private const string Subject = "__uid";

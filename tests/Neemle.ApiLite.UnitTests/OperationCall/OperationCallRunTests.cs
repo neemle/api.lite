@@ -6,7 +6,6 @@ using static Neemle.ApiLite.Tests.OperationCallFixture;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-237: what a run of the operation call does, next to what the REST endpoint of the same action does.
 [Trait("Layer", "Unit")]
 public sealed class OperationCallRunTests
 {
@@ -52,7 +51,7 @@ public sealed class OperationCallRunTests
                 public Task<Outcome<int>> Count(CancellationToken first, CancellationToken second)
                 {
                     script.Token = first;
-                    script.Second = second;
+                    script.SecondToken = second;
                     return script.Answer(42);
                 }
 
@@ -105,7 +104,7 @@ public sealed class OperationCallRunTests
         await Call(Configured.Value, "OrdersController_Count", Context(script, User), call.Token);
 
         Assert.Equal(call.Token, script.Token);
-        Assert.Equal(call.Token, script.Second);
+        Assert.Equal(call.Token, script.SecondToken);
     }
 
     [Theory(DisplayName = "[APIL-237 AC4] the value is the bytes REST sends for it, and a success carries no text")]
@@ -246,7 +245,6 @@ public sealed class OperationCallRunTests
         Assert.Null(result.Value);
     }
 
-    // The message of REST's error body.
     private static string? Message(EndpointRuntimeHarness.Captured rest)
     {
         using var body = JsonDocument.Parse(rest.Body);

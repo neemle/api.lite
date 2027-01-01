@@ -5,9 +5,6 @@ using static Neemle.ApiLite.Tests.OperationCallFixture;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-237: no operation call passes over what its action declares. An action is not run for a request that carries
-// nothing and a caller whom every declared check refuses. It holds with no call written for the action, which is how it
-// is before APIL-238, 239 and 240 add their steps, and with a call that answers a refusal, which is how it is after.
 [Trait("Layer", "Unit")]
 public sealed class OperationCallNeverSkipsTests
 {

@@ -6,7 +6,6 @@ using static Neemle.ApiLite.Tests.OperationCallFixture;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-237 AC1 and AC6: which files the operation calls are, and what is in them.
 [Trait("Layer", "Unit")]
 public sealed class OperationCallFileTests : IDisposable
 {
@@ -187,7 +186,6 @@ public sealed class OperationCallFileTests : IDisposable
         Assert.Equal(compiled, written);
     }
 
-    // The runner as the build runs it, over the fixture; what the protocol generator wrote, by file name.
     private (int Exit, string Text, Dictionary<string, string> Written) Precompile(string[] options)
     {
         var platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)

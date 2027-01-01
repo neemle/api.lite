@@ -7,12 +7,10 @@ using Neemle.ApiLite.Generator;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-237: builds a fixture with the generators a marked web application runs, and calls its operation calls.
 internal static class OperationCallFixture
 {
     internal const string Prefix = "ApiLite.Operation.";
 
-    // Markers.cs and Shop.cs as one assembly that references the platform, the runtime and this test assembly.
     internal static GeneratorCompileHarness.Outcome Generate(
         string source, BuildProperties properties, params IIncrementalGenerator[] generators)
     {
@@ -27,7 +25,6 @@ internal static class OperationCallFixture
         return GeneratorCompileHarness.Run(compilation, properties, generators);
     }
 
-    // A fresh set of the generators of a marked web application, MCP included.
     internal static IIncrementalGenerator[] Application() =>
     [
         new ProtocolGenerator(), new JsonCodecGenerator(), new ApiGenerator(), new OpenApiGenerator(),
@@ -48,7 +45,6 @@ internal static class OperationCallFixture
             ["build_property.ApiLiteUniqueViolationCatch"] = uniqueCatch,
         });
 
-    // The names of the operation call files of a run, without their common start and end.
     internal static string[] Files(GeneratorCompileHarness.Outcome run) =>
     [
         .. run.Result.Results.SelectMany(r => r.GeneratedSources)
@@ -58,7 +54,6 @@ internal static class OperationCallFixture
             .Order(StringComparer.Ordinal),
     ];
 
-    // The operation call of one action, named as "Controller_Action"; none where no call was written for it.
     internal static MethodInfo? Find(Assembly assembly, string action) =>
         assembly.GetTypes()
             .SingleOrDefault(t => t.Namespace == "Neemle.ApiLite.Generated"
@@ -66,7 +61,6 @@ internal static class OperationCallFixture
                 && t.Name.EndsWith("Call", StringComparison.Ordinal))
             ?.GetMethod("CallAsync", BindingFlags.NonPublic | BindingFlags.Static);
 
-    // A call with a request that carries nothing.
     internal static Task<CallResult> Call(
         Assembly assembly, string action, HttpContext context, CancellationToken token = default)
     {
@@ -76,7 +70,6 @@ internal static class OperationCallFixture
         return (Task<CallResult>)call.Invoke(null, [context, request, token])!;
     }
 
-    // A request of the caller, whose script is the current one from here on.
     internal static DefaultHttpContext Context(
         OperationScript script, string? user, Action<IServiceCollection>? more = null)
     {
@@ -87,7 +80,6 @@ internal static class OperationCallFixture
         return new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
     }
 
-    // What the REST endpoint of a route answers the same caller and script.
     internal static async Task<EndpointRuntimeHarness.Captured> Rest(
         Assembly assembly, string route, HttpContext context)
     {

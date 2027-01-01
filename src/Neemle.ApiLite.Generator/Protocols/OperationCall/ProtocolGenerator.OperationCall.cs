@@ -4,8 +4,6 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
 
-// The operation calls: one file for each marked action a call is written for, whatever protocols mark it. A protocol
-// reads the call from the MarkedAction of its own read and names it by OperationCallModel.ClassName.
 public sealed partial class ProtocolGenerator
 {
     private static void RegisterOperationCalls(
