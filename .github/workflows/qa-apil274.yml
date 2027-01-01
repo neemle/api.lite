@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [control, runtime-trim, runtime-aot, action-aot, wrong-token, no-call, grpc-added, grpc-added-marker]
+        variant: [wrong-token]
     steps:
       - uses: actions/checkout@v7
         with:

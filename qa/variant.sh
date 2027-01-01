@@ -22,9 +22,9 @@ case "$1" in
     grep -qF 'Array.CreateInstance' "$probe/OperationCall.cs"
     ;;
   wrong-token)
-    sed -i 's/Enumerable.Repeat(Cs.Id("__ct")/Enumerable.Repeat(Cs.Id("default")/' \
+    sed -i 's/Enumerable.Repeat(Cs.Id("__ct")/Enumerable.Repeat(EndpointEmit.Ctx.Member("RequestAborted")/' \
       "$gen/OperationCall/OperationCallAction.cs"
-    grep -qF 'Cs.Id("default")' "$gen/OperationCall/OperationCallAction.cs"
+    grep -qF RequestAborted "$gen/OperationCall/OperationCallAction.cs"
     ;;
   no-call)
     sed -i '/^        RegisterOperationCalls(context, bindings, grpc, soap);$/d' "$gen/ProtocolGenerator.cs"

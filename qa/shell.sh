@@ -29,7 +29,7 @@ for variant in head no-require line-marker plain-rm added-grpc retired retired-l
   for name in $tests; do
     code=0
     docker run --rm --network none --user 1000:1000 --workdir /src --mount "type=bind,src=$PWD,dst=/src,readonly" \
-      mcr.microsoft.com/dotnet/sdk:10.0 bash "/src/tests/shell/apil274-$name.sh" > /tmp/out.log 2>&1 || code=$?
+      mcr.microsoft.com/dotnet/sdk:10.0 bash "/src/tests/shell/apil274-review-$name.sh" > /tmp/out.log 2>&1 || code=$?
     echo "RESULT $variant $name exit=$code"
     grep -E 'run\.sh: |accepted a publish|consumer still|placeholder was staged|rm: |No such' /tmp/out.log | tail -n 4
   done
