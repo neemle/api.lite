@@ -58,12 +58,16 @@ public sealed class ProtocolProviderHeaderTests
     }
 
     // What these do depends on what the header holds, which another writer changes; alone, each is answered as on REST.
-    [Theory(DisplayName = "[SEC][APIL-272 AC1] the one provider that writes only where there is no header, or removes "
-        + "it, does so as on REST, before the operation is known and after")]
+    // "prefixes" and "wraps" replace the header with one that holds the header they were shown, which is where the
+    // walk's own mark would stay if it were not taken out.
+    [Theory(DisplayName = "[SEC][APIL-272 AC1] the one provider that writes only where there is no header, removes it "
+        + "or writes around it, does so as on REST, before the operation is known and after")]
     [InlineData("fills", null)]
     [InlineData("fills", Application)]
     [InlineData("removes", null)]
     [InlineData("removes", Application)]
+    [InlineData("prefixes", Application)]
+    [InlineData("wraps", Application)]
     public async Task A_lone_writer_is_rests(string style, string? application)
     {
         var host = ProtocolAuthHost.Start(o => o.Auth.Use(new Writer("a", style)));
@@ -108,6 +112,8 @@ public sealed class ProtocolProviderHeaderTests
             if (style == "joins") headers.AppendCommaSeparatedValues(Header, own);
             if (style == "fills") headers.TryAdd(Header, own);
             if (style == "removes") headers.Remove(Header);
+            if (style == "prefixes") headers.WWWAuthenticate = own + "," + headers.WWWAuthenticate;
+            if (style == "wraps") headers.WWWAuthenticate = own + "," + headers.WWWAuthenticate + "," + own;
         }
     }
 }
