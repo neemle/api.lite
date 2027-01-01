@@ -21,7 +21,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private const string Runtime = "global::Neemle.ApiLite.";
     private const string McpHostBase = "Neemle.ApiLite.McpHost";
     private const string McpCaller = "Neemle.ApiLite.McpCaller";
-    private const string ModuleInitializer = "global::System.Runtime.CompilerServices.ModuleInitializer";
+    internal const string ModuleInitializer = "global::System.Runtime.CompilerServices.ModuleInitializer";
     private const int NamedActions = 3;
 
     // The name of the step that reads a controller into a registration seam: tracked so a test can see what it holds.
@@ -74,54 +74,73 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     {
         if (controllers.IsDefaultOrEmpty) return;
 
-        var needs = new List<(string Service, string Site)>();
-        var types = new Dictionary<string, CsType>(System.StringComparer.Ordinal);
-        var restricted = new List<(string Site, string Schemes)>();
-        foreach (var seam in controllers.OrderBy(s => s.Controller.Namespace + "." + s.Controller.Type, System.StringComparer.Ordinal))
-        {
-            var c = seam.Controller;
-            foreach (var (key, type) in seam.Dependencies)
-            {
-                types[key] = ToCs(type);
-                needs.Add((key, c.Type + " (constructor)"));
-            }
-            foreach (var a in c.Actions)
-            {
-                var site = c.Type + "." + a.Name;
-                needs.Add((b.AdmissionStage, site));
-                if (!a.Authorize) continue;
-                needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-                if (a.Schemes is { } schemes) restricted.Add((RestrictedSite(c, a), schemes));
-                var plan = ModelHooks.Plan(a, declarations);
-                if (plan is not null)
-                    needs.AddRange(plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
-                if (a.Permission is null) continue;
-                if (plan?.Root.Methods.Permission is null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
-                if (!a.PermissionDenialAudits.IsDefaultOrEmpty && plan?.Audit is { } audit)
-                    needs.Add((ModelHooks.Plain(audit.Service), site));
-            }
-        }
-
-        var requirements = needs
-            .GroupBy(n => n.Service, System.StringComparer.Ordinal)
-            .OrderBy(g => g.Key, System.StringComparer.Ordinal)
-            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)), Cs.Literal(Sites(g.Select(x => x.Site)))));
-
         var generated = "global::" + CsEmit.GeneratedNamespace + ".";
-        var module = New(Runtime + "ApiLiteModule",
+        var module = EmitModule(controllers, b.AdmissionStage, declarations, requirements => New(
+            Runtime + "ApiLiteModule",
             new[]
             {
                 Cs.Literal(assembly),
                 Cs.Lambda(CsEmit.TypeReference(generated + token + "Endpoints").Member("MapApi").Call(Cs.Id("app")), Cs.LambdaParameter("app")) with { IsStatic = true },
                 CsEmit.TypeReference(generated + token + "OpenApi").Member("Paths"),
                 CsEmit.TypeReference(generated + token + "OpenApi").Member("Schemas"),
-            }.Concat(requirements).Concat(Restrictions(restricted)).ToArray());
+            }.Concat(requirements).ToArray()));
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(token + "Registration").Internal().Static()
             .Method(Cs.Void, "Register").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
             .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("Register").Call(module))).End()
             .End().Render();
         spc.AddSource(Hint, code);
+    }
+
+    internal static CsExpression EmitModule(
+        IEnumerable<Seam> controllers, string admissionStage, ModelDeclarations declarations,
+        System.Func<List<CsExpression>, CsExpression> module)
+    {
+        var needed = new ServiceNeeds([], new Dictionary<string, CsType>(System.StringComparer.Ordinal), []);
+        foreach (var seam in controllers.OrderBy(
+            s => s.Controller.Namespace + "." + s.Controller.Type, System.StringComparer.Ordinal))
+        {
+            AddConstructorNeeds(needed, seam);
+            foreach (var a in seam.Controller.Actions)
+            {
+                var site = seam.Controller.Type + "." + a.Name;
+                var plan = ModelHooks.Plan(a, declarations);
+                AddCallerNeeds(needed, seam.Controller, a, admissionStage);
+                AddPlanNeeds(needed, a, plan, site);
+                if (a.Permission is not null && plan?.Root.Methods.Permission is null)
+                    needed.Needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+            }
+        }
+
+        return module(Grouped(needed));
+    }
+
+    private static void AddConstructorNeeds(ServiceNeeds needed, Seam seam)
+    {
+        foreach (var (key, type) in seam.Dependencies)
+        {
+            needed.Types[key] = ToCs(type);
+            needed.Needs.Add((key, seam.Controller.Type + " (constructor)"));
+        }
+    }
+
+    private static void AddCallerNeeds(
+        ServiceNeeds needed, ApiGenerator.Controller c, ApiGenerator.Action a, string admissionStage)
+    {
+        var site = c.Type + "." + a.Name;
+        needed.Needs.Add((admissionStage, site));
+        if (!a.Authorize) return;
+        needed.Needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+        if (a.Schemes is { } schemes) needed.Restricted.Add((RestrictedSite(c, a), schemes));
+    }
+
+    private static void AddPlanNeeds(ServiceNeeds needed, ApiGenerator.Action a, ModelHookPlan? plan, string site)
+    {
+        if (plan is null) return;
+        needed.Needs.AddRange(
+            plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
+        if (a.Permission is null || a.PermissionDenialAudits.IsDefaultOrEmpty || plan.Audit is not { } audit) return;
+        needed.Needs.Add((ModelHooks.Plain(audit.Service), site));
     }
 
     private static string Sites(IEnumerable<string> sites)
@@ -307,7 +326,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, the declared audit) the REST endpoints with the same attributes need.
-    private static McpNeeds McpRequirements(SecuredTools tools, ApiLiteBindings b, ModelDeclarations declarations)
+    private static ServiceNeeds McpRequirements(SecuredTools tools, ApiLiteBindings b, ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
         // A mapper's type is taken from its symbol: a token nested in a generic class is no name to read back.
@@ -343,15 +362,14 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add((ModelHooks.Plain(audit.Service), site));
             if (McpToolGenerator.WriteAuditService(tool, declarations) is { } written) needs.Add((written, site));
         }
-        return new McpNeeds(needs, types, restricted);
+        return new ServiceNeeds(needs, types, restricted);
     }
 
-    // What a host's tools ask for, before the sites are grouped by service.
-    private sealed record McpNeeds(
+    private sealed record ServiceNeeds(
         List<(string Service, string Site)> Needs, Dictionary<string, CsType> Types,
         List<(string Site, string Schemes)> Restricted);
 
-    private static List<CsExpression> Grouped(McpNeeds needed) =>
+    private static List<CsExpression> Grouped(ServiceNeeds needed) =>
         needed.Needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
             .Select(g => New(
@@ -429,11 +447,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         ApiGenerator.Controller Controller, EquatableArray<(string Key, TypeShape Type)> Dependencies);
 
     // No seam for a controller without a public constructor: ApiGenerator reports it (APILITE050).
-    private static Seam? Read(INamedTypeSymbol controller, ModelDeclarations declarations)
+    internal static Seam? Read(
+        INamedTypeSymbol controller, ModelDeclarations declarations,
+        IEnumerable<(IMethodSymbol Method, Operation Operation)>? reads = null)
     {
         if (ApiGenerator.PublicConstructor(controller) is not { } ctor) return null;
         var dependencies = ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
-        return new Seam(ApiGenerator.ReadController(controller, declarations), dependencies);
+        return new Seam(ApiGenerator.ReadController(controller, declarations, reads: reads), dependencies);
     }
 
     private static string Key(ITypeSymbol type) =>

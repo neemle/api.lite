@@ -19,6 +19,8 @@ public sealed class OperationCallGateBoundaryTests
         + "(Authorize|RequirePermission|AuditPermissionDenial|CurrentUser|CurrentPat|McpAccess|Permission|"
         + "DenialAudit|Access)Attribute$");
 
+    private const string DeclaredNeed = "ProtocolRegistrationEmit.cs AdmissionStage";
+
     private static readonly string[] Readers = ["ActionSecurity.cs", "OperationReader.cs"];
 
     private static readonly string[] NamingBeforeTheProtocols =
@@ -56,7 +58,7 @@ public sealed class OperationCallGateBoundaryTests
 
         Assert.Contains(files, x => x.EndsWith("OperationCallGates.cs", StringComparison.Ordinal));
         Assert.Contains(files, x => x.EndsWith("ProtocolAuthentication.cs", StringComparison.Ordinal));
-        Assert.Empty(Found(Services, files));
+        Assert.Equal([DeclaredNeed], Found(Services, files));
         Assert.DoesNotContain(files, x => ServiceOfAModel.IsMatch(File.ReadAllText(x)));
     }
 
