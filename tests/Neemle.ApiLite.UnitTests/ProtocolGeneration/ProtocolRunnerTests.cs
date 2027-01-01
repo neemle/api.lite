@@ -63,19 +63,19 @@ public sealed class ProtocolRunnerTests : IDisposable
 
     private static readonly string Unmarked = Orders("[Get(\"one\")] public Task Read() => Task.CompletedTask;");
 
-    private (int Exit, string Text) Finish(
-        CSharpCompilation read, IReadOnlyList<SyntaxTree> sources, params ISourceGenerator[] generators)
+    private ApiRun Pass(CSharpCompilation compilation, params ISourceGenerator[] generators) =>
+        new ApiPass(Out, generators, CSharpParseOptions.Default, new Dictionary<string, string>()).Run(compilation);
+
+    private (int Exit, string Text) Report(ApiRun run, IReadOnlyList<SyntaxTree> sources)
     {
-        var run = new ApiPass(Out, generators, CSharpParseOptions.Default, new Dictionary<string, string>())
-            .Run(Compile(Unmarked));
         var output = new StringWriter();
-        return (RunReport.Finish(run with { Read = read }, sources, Out, output), output.ToString());
+        return (RunReport.Finish(run, sources, Out, output), output.ToString());
     }
 
     private (int Exit, string Text) Finish(string declared, params ISourceGenerator[] generators)
     {
         var read = Compile(declared);
-        return Finish(read, [.. read.SyntaxTrees], generators);
+        return Report(Pass(Compile(Unmarked), generators) with { Read = read }, [.. read.SyntaxTrees]);
     }
 
     [Theory(DisplayName = "[APIL-236 AC5] a marked action and no file of the protocol generator is PRECOMPILE002")]
@@ -107,7 +107,7 @@ public sealed class ProtocolRunnerTests : IDisposable
         var read = GeneratorCompileHarness.Compile(
             "PeerAlias", [.. sources, alias], GeneratorCompileHarness.ShippedReferences());
 
-        var (exit, text) = Finish(read, sources, new ProtocolGenerator().AsSourceGenerator());
+        var (exit, text) = Report(Pass(read, new ProtocolGenerator().AsSourceGenerator()), sources);
 
         Assert.Equal(1, exit);
         Assert.Contains("PRECOMPILE002: generator Neemle.ApiLite.Generator.ProtocolGenerator", text);

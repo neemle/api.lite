@@ -1,4 +1,6 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.ProtocolFixture;
 
@@ -158,5 +160,56 @@ public sealed class ProtocolGeneratorTests
         Assert.Equal(
             ["APILITE069 Shop.OrdersController.Reset cannot be carried by gRPC: " + NoVerb],
             Messages(Run(consumer)));
+    }
+
+    [Fact(DisplayName = "[APIL-236 803 FULL round 3] the silence check takes one semantic model for a tree")]
+    public void Protocol_silence_check_reuses_the_semantic_model_of_a_tree()
+    {
+        var members = string.Join("\n", Enumerable.Range(0, 1000).Select(i =>
+            $"[Get(\"{i}\")] public Task Read{i}() => Task.CompletedTask;"));
+        var compilation = Compile(Orders(members));
+
+        bool OncePerTree() => MarksWithOneModelPerTree(compilation);
+        Func<bool> actual = () => ProtocolGenerator.Marks(compilation);
+
+        for (var i = 0; i < 3; i++)
+        {
+            Allocated(actual);
+            Allocated(OncePerTree);
+        }
+
+        var baseline = Enumerable.Range(0, 5).Min(_ => Allocated(OncePerTree));
+        var observed = Enumerable.Range(0, 5).Min(_ => Allocated(actual));
+
+        Assert.True(observed <= baseline * 2,
+            $"Marks allocated {observed} bytes against {baseline} bytes with one model per tree.");
+    }
+
+    private static bool MarksWithOneModelPerTree(Compilation compilation) =>
+        compilation.SyntaxTrees.Any(tree =>
+        {
+            SemanticModel? model = null;
+            return tree.GetRoot()
+                .DescendantNodes(static n =>
+                    n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax
+                        or TypeDeclarationSyntax)
+                .OfType<MethodDeclarationSyntax>()
+                .Where(static method => method.AttributeLists.Count > 0)
+                .Any(method =>
+                {
+                    model ??= compilation.GetSemanticModel(tree);
+                    return model.GetDeclaredSymbol(method)!.GetAttributes()
+                        .Any(a => a.MetadataClassName() is
+                            ProtocolGenerator.GrpcMarker or ProtocolGenerator.SoapMarker);
+                });
+        });
+
+    private static long Allocated(Func<bool> scan)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var found = scan();
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.False(found);
+        return bytes;
     }
 }
