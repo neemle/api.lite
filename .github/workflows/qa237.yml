@@ -1,0 +1,87 @@
+name: qa237
+
+on:
+  push:
+    branches:
+      - qa237-probes
+
+permissions:
+  contents: read
+
+jobs:
+  probes:
+    name: unit probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the QA probes
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+            --logger "console;verbosity=detailed" --filter "FullyQualifiedName~Qa237Probes"
+
+  mutant:
+    name: ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - controller-before-authentication
+          - request-token
+          - mask-notfound-only
+          - mask-keeps-the-status
+          - mask-skipped
+          - catch-dropped
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: python3 -I .github/qa237/mutate.py ${{ matrix.mutant }}
+      - name: Build the mutant
+        run: |
+          rm -rf tests/Neemle.ApiLite.UnitTests/Qa237
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: The item's tests, expected red
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "FullyQualifiedName~Tests.OperationCall"
+
+  aot:
+    name: NativeAOT demo with marked actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Publish, run and compare
+        run: bash .github/qa237/aot.sh
+
+  parity:
+    name: runner vs compiler, base vs head
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare the generated files
+        run: |
+          mkdir -p .dev-temp/base-src
+          git archive d9e2c8b6aaad4581973b5a9fc77805b81258f6a4 | tar -x -C .dev-temp/base-src
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            bash .github/qa237/parity.sh
