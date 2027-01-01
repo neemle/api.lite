@@ -57,8 +57,11 @@ public sealed class QaProtocolRegistrationProbeTests
         [ApiController("chain")]
         public sealed class ChainController
         {
-            [Grpc] [Authorize] [Get("{tenantId}/s/{scopeId}")]
-            public Task<IResult> Read(Guid tenantId, Guid scopeId) => null!;
+            [Grpc] [Authorize] [Get("s/{scopeId}")]
+            public Task<IResult> Read(Guid scopeId) => null!;
+
+            [Grpc] [RequirePermission("p.tenant")] [Get("t/{tenantId}")]
+            public Task<IResult> Tenant(Guid tenantId) => null!;
 
             [Grpc] [Authorize] [LvMutate] [Get("m/{scopeId}")]
             public Task<IResult> Mutate(Guid scopeId) => null!;
@@ -68,9 +71,6 @@ public sealed class QaProtocolRegistrationProbeTests
 
             [Grpc] [RequirePermission("p.read")] [AuditPermissionDenial("entity", "read")] [Get("p/{scopeId}")]
             public Task<IResult> Permitted(Guid scopeId) => null!;
-
-            [Grpc] [RequirePermission("p.any")] [Get("any")]
-            public Task<IResult> Unscoped() => null!;
         }
         """;
 

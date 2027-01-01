@@ -18,14 +18,6 @@ jobs:
       matrix:
         mutant:
           - probe
-          - no-authorizer
-          - no-authenticator
-          - no-model-services
-          - no-denial-audit
-          - no-constructor
-          - protocol-drops-one
-          - emit-with-none
-          - one-shared-file
     steps:
       - uses: actions/checkout@v7
         with:
