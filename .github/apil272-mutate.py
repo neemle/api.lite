@@ -4,7 +4,15 @@ import sys
 HELPER = "src/Neemle.ApiLite.Runtime/Protocols/ProtocolAuthentication.cs"
 STEP = "src/Neemle.ApiLite.Runtime/Auth/Chain/AuthChainStep.cs"
 
+WALK = "src/Neemle.ApiLite.Runtime/Auth/Chain/ProviderWalk.cs"
+
 MUTANTS = {
+    # The mark is left in a header the provider replaced.
+    "mark-kept": [
+        (WALK, ": text.Replace(Mark + \",\", \"\", StringComparison.Ordinal).Replace(Mark, \"\", StringComparison.Ordinal)\n"
+               "                .Trim(',');",
+         ": text;"),
+    ],
     # The helper ignores the operation's scheme list; REST, the oracle, keeps it.
     "scheme-list-ignored": [
         (HELPER, "await step.RefusalAsync(ctx, list)", "await step.RefusalAsync(ctx, null)"),
