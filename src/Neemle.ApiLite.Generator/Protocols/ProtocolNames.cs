@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -15,14 +16,13 @@ internal static class ProtocolNames
     internal const string ValueWrapper = "Value";
     internal const string HeldCollection = "values";
     internal const string HeldValue = "value";
+    internal const string ResultField = "result";
 
     private const string ControllerSuffix = "Controller";
 
     private static readonly Regex Identifier = new(@"^[A-Za-z_][A-Za-z0-9_]*\z");
     private static readonly Regex Packaged = new(@"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*\z");
     private static readonly Regex AsciiXmlName = new(@"^[A-Za-z_][A-Za-z0-9_.\-]*\z");
-    private static readonly Regex XmlName = new(@"^[\p{L}_][\p{L}\p{M}\p{Nd}_.\-]*\z");
-    private static readonly Regex AbsoluteUri = new(@"^[A-Za-z][A-Za-z0-9+.\-]*:[!#-~]+\z");
 
     internal static string Package(string assembly) =>
         new(assembly.ToLowerInvariant().Select(c => Kept(c) ? c : '_').ToArray());
@@ -54,11 +54,15 @@ internal static class ProtocolNames
         (protocol == Grpc ? Identifier : AsciiXmlName).IsMatch(name);
 
     internal static bool IsName(string protocol, string name) =>
-        (protocol == Grpc ? Identifier : XmlName).IsMatch(name);
+        protocol == Grpc ? Identifier.IsMatch(name) : IsXmlName(name);
 
     internal static bool IsPackage(string package) => Packaged.IsMatch(package);
 
-    internal static bool IsNamespace(string space) => AbsoluteUri.IsMatch(space);
+    internal static bool IsNamespace(string space) =>
+        space.All(c => c is > ' ' and < '\u007f') && Uri.IsWellFormedUriString(space, UriKind.Absolute);
+
+    private static bool IsXmlName(string name) =>
+        XmlConvert.IsStartNCNameChar(name.FirstOrDefault()) && name.All(XmlConvert.IsNCNameChar);
 
     private static bool Kept(char c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.';
 }

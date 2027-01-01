@@ -18,7 +18,8 @@ internal sealed record ProtocolContents(
         foreach (var body in shape.Bodies)
             requests.Root(body.Value, new Field(body.Name, "a parameter of " + operation.Action.Display));
         var results = new Side(shape.Results, fields);
-        if (shape.Result is { } result) results.Root(result, null);
+        if (shape.Result is { } result)
+            results.Root(result, new Field(ProtocolNames.ResultField, "the result of " + operation.Action.Display));
         return new ProtocolContents(requests.Reached, results.Reached, [.. shape.Enums.Where(Named)], fields);
     }
 
@@ -41,13 +42,13 @@ internal sealed record ProtocolContents(
 
         internal IReadOnlyList<WireShape.Message> Reached => [.. reached.Values];
 
-        internal void Root(WireShape.Value value, Field? field)
+        internal void Root(WireShape.Value value, Field field)
         {
             if (value is { Form: WireShape.Form.Object, Nullable: false, ThreeState: WireShape.ThreeState.None })
                 Members(messages.First(message => message.Id == value.Type));
             else
             {
-                if (field is not null) fields.Add(field);
+                fields.Add(field);
                 Follow(value);
             }
 

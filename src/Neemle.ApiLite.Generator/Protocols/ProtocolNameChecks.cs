@@ -11,7 +11,7 @@ internal static class ProtocolNameChecks
         operations.OrderBy(one => one.Action.Signature, StringComparer.Ordinal)
             .GroupBy(one => one.Protocol, StringComparer.Ordinal)
             .SelectMany(protocol => Found(protocol.ToList()))
-            .DistinctBy(found => (found.What, found.Protocol, found.Reason))
+            .DistinctBy(found => (found.What, found.Protocol, found.Reason, found.Declaration))
             .Select(found => ProtocolDiagnostics.Refusal(found.Site, found.What, found.Protocol, found.Reason));
 
     private static IEnumerable<Finding> Found(List<ProtocolOperation> operations) =>
@@ -78,10 +78,11 @@ internal static class ProtocolNameChecks
         operation.Protocol == ProtocolNames.Grpc ? "[GrpcService]" : "[SoapService]";
 
     private static Finding OfAction(ProtocolOperation operation, string reason) =>
-        new(operation.Action.Display, operation.Protocol, reason, operation.Action.Site);
+        new(operation.Action.Display, operation.Protocol, reason, operation.Action.Site, operation.Action.Signature);
 
     private static Finding OfService(ProtocolOperation operation, string reason) =>
-        new(operation.Owner.Type, operation.Protocol, reason, operation.Action.Site);
+        new(operation.Owner.Type, operation.Protocol, reason, operation.Action.Site, "");
 
-    private sealed record Finding(string What, string Protocol, string Reason, DeclarationLocation Site);
+    private sealed record Finding(
+        string What, string Protocol, string Reason, DeclarationLocation Site, string Declaration);
 }
