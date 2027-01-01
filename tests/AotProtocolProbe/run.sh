@@ -22,8 +22,8 @@ cp "$repo/Directory.Build.props" "$repo/global.json" "$repo/nuget.config" "$repo
 mkdir "$context/demo"
 cp "$repo/demo/Directory.Build.props" "$repo/demo/Directory.Build.targets" "$repo/demo/ApiLiteDemo.csproj" \
   "$probe"/*.cs "$context/demo/"
-if grep -rqw 'GrpcAttribute' "$context/src/Neemle.ApiLite.Runtime"; then
-  rm "$context/demo/GrpcAttribute.cs"
+if grep -rqzwE 'class[[:space:]]+GrpcAttribute' "$context/src/Neemle.ApiLite.Runtime"; then
+  rm -f "$context/demo/GrpcAttribute.cs"
 fi
 
 build=(docker build --progress=plain --no-cache-filter build -f "$repo/docker/demo/Dockerfile" --iidfile "$image_id"
@@ -40,12 +40,12 @@ bash "$repo/tests/AotValidationProbe/warnings.sh" "$log" || exit 1
 output="$(docker run --rm --network none --no-healthcheck "$(cat "$image_id")" 2>&1)" || status=$?
 echo "$output"
 [ "$status" -eq 0 ] || { echo "run.sh: the probe exited $status" >&2; exit 1; }
-failures=0
-for file in $(cd "$probe" && printf '%s\n' *.cs OperationCall.cs | sort -u); do
-  name="${file%.cs}"
-  case "$name" in Program | GrpcAttribute) continue ;; esac
-  grep -qxF "probe $name: ok" <<<"$output" ||
-    { echo "run.sh: $name.cs ran no probe" >&2; failures=$((failures + 1)); }
+require() {
+  grep -qxF "probe $1: ok" <<<"$output" || { echo "run.sh: $1.cs ran no probe" >&2; exit 1; }
+}
+require OperationCall
+for source in "$probe"/*.cs; do
+  name="$(basename "$source" .cs)"
+  case "$name" in Program | GrpcAttribute) ;; *) require "$name" ;; esac
 done
-echo "run.sh: $failures probe file(s) without a passing probe"
-[ "$failures" -eq 0 ]
+echo "run.sh: every probe passed"
