@@ -1,0 +1,31 @@
+name: apil238-review
+
+on:
+  push:
+    branches:
+      - apil238-review
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: reviewer tests, no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Run the reviewer tests
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "FullyQualifiedName~ReviewTests&FullyQualifiedName~Tests.Operation"
