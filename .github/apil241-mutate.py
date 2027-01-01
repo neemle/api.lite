@@ -9,8 +9,8 @@ FEED = ".Concat((protocols ?? []).SelectMany(p => p.Requires.Select(r => (p.Asse
 MUTANTS = {
     # One surface missing from both feeds of the start-up checks.
     "one-surface-missing-from-the-feed": [
-        (STARTUP, "var others = (protocols ?? []).OrderBy(",
-         "var others = (protocols ?? []).Where(p => p.Surface != AuthSurface.Soap).OrderBy("),
+        (STARTUP, "var others = (protocols ?? []).SelectMany(",
+         "var others = (protocols ?? []).Where(p => p.Surface != AuthSurface.Soap).SelectMany("),
         (EXTENSIONS, FEED,
          FEED.replace("(protocols ?? [])", "(protocols ?? []).Where(p => p.Surface != AuthSurface.Soap)")),
     ],
