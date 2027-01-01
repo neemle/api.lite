@@ -47,6 +47,12 @@ public sealed class OperationCallArgumentBuildTests
                 [Grpc] [Post("i/{id}")] public Task<Outcome<int>> Bodied(Guid id, Payload payload) => Ran();
 
                 [Grpc] [Get("j")] [Put("j")] public Task<Outcome<int>> Twice(int page) => Ran();
+
+                [Grpc] [Get("k/{x}/{y}")] [Put("k/{y}/{x}")]
+                public Task<Outcome<int>> Swapped(string x, string y) => Ran();
+
+                [Grpc] [Get("l/{id}")] [Put("l/{id:decimal}")]
+                public Task<Outcome<int>> Narrowed(decimal id) => Ran();
             }
         }
         """;
@@ -67,6 +73,7 @@ public sealed class OperationCallArgumentBuildTests
                     + Rule,
                 "APILITE069 Shop.Routes.Loosened cannot be carried by gRPC: " + Differs,
                 "APILITE069 Shop.Routes.Moved cannot be carried by gRPC: " + Differs,
+                "APILITE069 Shop.Routes.Narrowed cannot be carried by gRPC: " + Differs,
                 "APILITE069 Shop.Routes.Numbered cannot be carried by gRPC: its route constrains 'id' with 'int'"
                     + Rule,
                 "APILITE069 Shop.Routes.Redefaulted cannot be carried by gRPC: " + Differs,
@@ -81,7 +88,7 @@ public sealed class OperationCallArgumentBuildTests
     {
         var calls = Files(Run.Value).Select(x => x[..x.LastIndexOf('_')]);
 
-        Assert.Equal(["Routes_Alike", "Routes_Twice", "Routes_Typed", "Routes_Unread"], calls);
+        Assert.Equal(["Routes_Alike", "Routes_Swapped", "Routes_Twice", "Routes_Typed", "Routes_Unread"], calls);
     }
 
     [Fact(DisplayName = "[APIL-240] every call that binds arguments compiles with warnings as errors and has no "
@@ -94,7 +101,7 @@ public sealed class OperationCallArgumentBuildTests
             .Where(t => Path.GetFileName(t.FilePath).StartsWith(Prefix, StringComparison.Ordinal)).ToList();
         var strict = ((CSharpCompilation)run.Output).Options.WithGeneralDiagnosticOption(ReportDiagnostic.Error);
 
-        Assert.Equal(21, calls.Count);
+        Assert.Equal(24, calls.Count);
         Assert.Empty(((CSharpCompilation)run.Output).WithOptions(strict).GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error && calls.Contains(d.Location.SourceTree!))
             .Select(d => d.Id + " " + d.GetMessage()));

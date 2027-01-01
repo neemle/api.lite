@@ -14,16 +14,18 @@ internal static class OperationCallRouteRefusal
         IReadOnlyList<ApiGenerator.Action> routed, IReadOnlyList<ModelHookPlan?> plans)
     {
         if (routed.Select(x => x.Params).Distinct().Count() > 1) return DifferentBindings;
-        if (routed.Select(Absences).Distinct().Count() > 1) return DifferentBindings;
+        var absences = routed.Select((action, index) => Absences(action, plans[index]));
+        if (absences.Distinct().Count() > 1) return DifferentBindings;
         return routed.Select((action, index) => Unchecked(action, plans[index])).FirstOrDefault(x => x is not null);
     }
 
-    private static EquatableArray<(bool, string?)> Absences(ApiGenerator.Action action) =>
+    private static EquatableArray<(string, bool, string?, bool)> Absences(
+        ApiGenerator.Action action, ModelHookPlan? plan) =>
     [
-        .. action.Params
-            .Where(x => x.Kind == "route")
-            .Select(x => OperationCallRoute.Of(action.Route, x.Name))
-            .Select(x => (x?.Required ?? false, x?.Default)),
+        .. OperationCallRoute.All(action.Route)
+            .Where(x => ReadAs(x.Name, action, plan) is not null)
+            .Select(x => (x.Name.ToUpperInvariant(), x.Required, x.Default, x.Constraints.Contains("decimal")))
+            .OrderBy(x => x.Item1, StringComparer.Ordinal),
     ];
 
     private static string? Unchecked(ApiGenerator.Action action, ModelHookPlan? plan)

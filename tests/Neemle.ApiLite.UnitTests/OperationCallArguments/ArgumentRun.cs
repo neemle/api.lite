@@ -34,7 +34,7 @@ internal static class ArgumentRun
         var result = await (Task<CallResult>)call.Invoke(null, [context, sent, token])!;
 
         Assert.Equal(0, body.Length);
-        return new ArgumentSeen(result.Status, result.Text, script.Log);
+        return new ArgumentSeen(result.Status, result.Text, script.Log) { Token = script.Token };
     }
 
     internal static async Task<ArgumentSeen> Rest(ArgumentRequest request)

@@ -18,6 +18,10 @@ internal static class ArgumentCases
         "RoutesController_Maybe" => At(action, "routes/maybe/{number:int?}").With("number=3"),
         "RoutesController_Files" => At(action, "routes/files/{**path}").With("path=a/b"),
         "RoutesController_Pages" => At(action, "routes/pages/{page:int=7}/{lang=en}").With("page=2&lang=uk"),
+        "RoutesController_Kept" => At(action, "routes/kept/{**path:required}").With("path=a/b"),
+        "RoutesController_Priced" => At(action, "routes/priced/{price:decimal?}").With("price=2.5"),
+        "RoutesController_Loose" =>
+            At(action, "routes/loose/{id}/{request}/{ct}/{error}").With("id=a&request=b&ct=c&error=d"),
         "QueriesController_Numbers" => At(action, "queries/numbers").With(Values),
         "QueriesController_Others" => At(action, "queries/others").With(Others),
         "QueriesController_Optional" =>
