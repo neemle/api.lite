@@ -20,7 +20,21 @@ public static class ContextJsonBody
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: false, out var charset);
         UnquoteCharset(request);
-        var utf8 = RequestBody.Utf8Text(sent, charset) ?? throw new JsonException(JsonText.NotValidText);
+        Check(RequestBody.Utf8Text(sent, charset), body);
+    }
+
+    public static T? Read<T>(byte[] utf8, JsonTypeInfo<T> body)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        ArgumentNullException.ThrowIfNull(body);
+        var text = RequestBody.Utf8Text(utf8);
+        Check(text, body);
+        return JsonSerializer.Deserialize(text, body);
+    }
+
+    private static void Check(byte[]? utf8, JsonTypeInfo body)
+    {
+        if (utf8 is null) throw new JsonException(JsonText.NotValidText);
         using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
         {
             CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = body.Options.MaxDepth,
