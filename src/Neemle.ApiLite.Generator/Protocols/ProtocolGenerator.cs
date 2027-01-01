@@ -30,6 +30,7 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
             static (o, _) => ApiLiteBindings.From(o.GlobalOptions).UsesJsonLite);
         RegisterGrpc(context, Read(context, standDown, jsonLite, GrpcMarker, "gRPC"));
         RegisterSoap(context, Read(context, standDown, jsonLite, SoapMarker, "SOAP"));
+        RegisterNames(context, standDown);
     }
 
     static partial void RegisterGrpc(
