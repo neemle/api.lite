@@ -175,7 +175,7 @@ APILITE_RUNNER_PROBE=<compiler lib dir>:<common lib dir>:<composer lib dir>:<gen
 | --- | --- |
 | `PRECOMPILE000` | the runner was called without its three positional arguments |
 | `PRECOMPILE001` | a generator threw |
-| `PRECOMPILE002` | a generator emitted nothing although the sources declare an `[ApiController]` or `[McpToolHost]` type (a reference is probably missing) |
+| `PRECOMPILE002` | a generator emitted nothing although the sources declare what it writes for: an `[ApiController]` or `[McpToolHost]` type (a reference is probably missing), or a `[Grpc]` or `[Soap]` method (this version of the package writes no file for either protocol yet, or a reference is missing) |
 | `PRECOMPILE003` | a compile item does not exist |
 | `PRECOMPILE004` | a reference does not exist |
 | `PRECOMPILE005` | a compile item does not parse |
