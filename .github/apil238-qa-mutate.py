@@ -19,13 +19,12 @@ REPLACED = {
     "refused-audit-filed": [(EMIT, "DenialAuditEntity.Filed(action, plan)", "DenialAuditEntity.Declared(action, plan)")],
 }
 
+NAMED = '\ninternal static class QaProbe {{ internal const string Named = "{}"; }}\n'
+REGISTRATION = "src/Neemle.ApiLite.Generator/Protocols/ProtocolRegistrationEmit.cs"
+
 APPENDED = {
-    "emitter-names-authorizer": (
-        GATES, '\ninternal static class QaProbe { internal const string Named = "global::Neemle.ApiLite.IAuthorizer"; }\n'),
-    "emitter-names-security-attribute": (
-        MASKING, '\ninternal static class QaProbe { internal const string Named = "Neemle.ApiLite.AuthorizeAttribute"; }\n'),
-    "runtime-names-admission-stage": (
-        TOKEN, "\ninternal static class QaProbe { internal const string Named = nameof(IAdmissionStage); }\n"),
+    "excepted-file-names-a-second-service": (REGISTRATION, NAMED.format("AdmitAsync")),
+    "another-file-names-the-stage": (GATES, NAMED.format("AdmissionStage")),
 }
 
 name = sys.argv[1]

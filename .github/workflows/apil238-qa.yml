@@ -17,7 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         mutant:
-          - emitter-names-authorizer
+          - control
+          - excepted-file-names-a-second-service
+          - another-file-names-the-stage
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,4 +38,4 @@ jobs:
             -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
             --logger "console;verbosity=normal" \
-            --filter "FullyQualifiedName~Tests.OperationCall"
+            --filter "FullyQualifiedName~Tests.OperationCall|FullyQualifiedName~Tests.ProtocolRegistration"
