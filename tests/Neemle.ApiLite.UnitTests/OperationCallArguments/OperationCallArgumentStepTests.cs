@@ -20,6 +20,12 @@ public sealed class OperationCallArgumentStepTests
             var valid = ArgumentCases.Of(name);
             Assert.Equal(valid.Route, action.Route);
             await Same(valid, CallStatus.Ok);
+            if (action.Params.Any(x => x.Kind == "abort"))
+            {
+                rules.Add("abort");
+                await Token(valid);
+            }
+
             foreach (var (rule, broken) in action.Params.SelectMany(p => ArgumentProbes.Of(valid, p)))
             {
                 rules.Add(rule);
@@ -28,8 +34,8 @@ public sealed class OperationCallArgumentStepTests
         }
 
         Assert.Equal(
-            ["Format", "MaxLength", "Maximum", "MinLength", "Minimum", "Single", "Values", "parser", "repeated",
-                "required"],
+            ["Format", "MaxLength", "Maximum", "MinLength", "Minimum", "Single", "Values", "abort", "dated",
+                "finite", "padded", "parser", "repeated", "required", "subject"],
             rules.ToArray());
     }
 
@@ -41,6 +47,15 @@ public sealed class OperationCallArgumentStepTests
         Assert.Equal(["abort", "current", "pat", "query", "route"], bound);
         Assert.Equal(
             ["Current", "Pat", "Context", "Token", "Route", "Query", "Body"], Enum.GetNames<ParameterRole>());
+    }
+
+    private static async Task Token(ArgumentRequest request)
+    {
+        using var source = new CancellationTokenSource();
+
+        var call = await Call(request, source.Token);
+
+        Assert.Equal(source.Token, call.Token);
     }
 
     private static List<(string Name, ApiGenerator.Action Action)> Actions()

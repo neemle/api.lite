@@ -8,9 +8,9 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class OperationCallSource
 {
-    internal const string Request = "__request";
+    internal const string Request = "__call__request";
 
-    private const string Query = "__query";
+    private const string Query = "__call__query";
 
     private const string TextValues = "Microsoft.Extensions.Primitives.StringValues";
 
@@ -32,26 +32,25 @@ internal static class OperationCallSource
     {
         if (!action.Params.Any(x => x.Kind == "query")) yield break;
         var names = EndpointEmit.Global("System.StringComparer").Member("OrdinalIgnoreCase");
-        var grouped = Linq("GroupBy").Call(Values, Of("Key"), Of("Value"), names);
-        var joined = Cs.Lambda(
-            Linq("Aggregate").Call(Cs.Id("__g"), EndpointEmit.Global(TextValues).Member("Concat")),
-            Cs.LambdaParameter("__g")) with { IsStatic = true };
-        var merged = Linq("ToDictionary").Call(grouped, Of("Key"), joined, names);
+        var key = Of(Cs.Id("__s").Member("Key"));
+        var grouped = Linq.Member("GroupBy").Call(Values, key, Of(Cs.Id("__s").Member("Value")), names);
+        var concat = EndpointEmit.Global(TextValues).Member("Concat");
+        var joined = Of(Linq.Member("Aggregate").Call(Cs.Id("__s"), concat));
+        var merged = Linq.Member("ToDictionary").Call(grouped, key, joined, names);
         var type = EndpointEmit.GlobalType("Microsoft.AspNetCore.Http.QueryCollection");
         yield return Cs.Var(Query, McpToolEmit.New(type, merged));
     }
 
-    private static CsExpression Linq(string method) =>
-        EndpointEmit.Global("System.Linq.Enumerable").Member(method);
+    private static CsExpression Linq => EndpointEmit.Global("System.Linq.Enumerable");
 
-    private static CsExpression Of(string member) =>
-        Cs.Lambda(Cs.Id("__s").Member(member), Cs.LambdaParameter("__s")) with { IsStatic = true };
+    private static CsExpression Of(CsExpression body) =>
+        Cs.Lambda(body, Cs.LambdaParameter("__s")) with { IsStatic = true };
 
     private static CsExpression Sent(string route, string name)
     {
         var read = EndpointEmit.Global("System.Collections.Generic.CollectionExtensions")
             .Member("GetValueOrDefault");
-        var sent = OperationCallRoute.Of(route, name)?.Default is { } fallback
+        var sent = OperationCallRoute.Of(route, name).Default is { } fallback
             ? read.Call(
                 Values, Cs.Literal(name),
                 McpToolEmit.New(EndpointEmit.GlobalType(TextValues), Cs.Literal(fallback)))

@@ -9,9 +9,14 @@ internal static class ArgumentProbes
     internal static IEnumerable<(string Rule, ArgumentRequest Request)> Of(
         ArgumentRequest valid, ApiGenerator.AParam p)
     {
+        if (p is { Kind: "current", TypeFull: "System.Guid" })
+            yield return ("subject", valid with { User = "alice" });
         if (p.Kind is not ("route" or "query")) yield break;
         var typed = p.QueryType is not (null or "string" or "multi");
         if (typed) yield return ("parser", valid.Set(p.Name, "not-a-value"));
+        if (typed) yield return ("padded", valid.Set(p.Name, " " + valid.Values.First(x => x.Name == p.Name).Value));
+        if (p.QueryType is "double" or "float") yield return ("finite", valid.Set(p.Name, "NaN"));
+        if (p.QueryType is "datetime" or "dateonly") yield return ("dated", valid.Set(p.Name, "12:00"));
         if (p.QueryRequired && (p.Kind == "query" || typed && Routed(valid.Route, p.Name)))
             yield return ("required", valid.Without(p.Name));
         if (p.Kind == "query" && p.QueryType != "multi")

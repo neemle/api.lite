@@ -115,6 +115,16 @@ internal static class ArgumentHost
 
                 [Grpc] [Get("pages/{page:int=7}/{lang=en}")]
                 public Task<Outcome<int>> Pages(int page, string lang) => Seen.Ran(page, lang);
+
+                [Grpc] [Get("kept/{**path:required}")]
+                public Task<Outcome<int>> Kept(string path) => Seen.Ran(path);
+
+                [Grpc] [Get("priced/{price:decimal?}")]
+                public Task<Outcome<int>> Priced(decimal? price) => Seen.Ran(price);
+
+                [Grpc] [Get("loose/{id}/{request}/{ct}/{error}")]
+                public Task<Outcome<int>> Loose(object id, string request, string ct, string error) =>
+                    Seen.Ran(id, request, ct, error);
             }
         }
 
@@ -200,7 +210,11 @@ internal static class ArgumentHost
 
                 [Soap] [Get("subject/{id}")]
                 public Task<Outcome<int>> Subject([CurrentPat] Pat? pat, Guid id, [CurrentUser] string user,
-                    CancellationToken cancellation, int page) => Seen.Ran(pat, id, user, page);
+                    CancellationToken cancellation, int page)
+                {
+                    OperationScript.Current.Token = cancellation;
+                    return Seen.Ran(pat, id, user, page);
+                }
             }
         }
 

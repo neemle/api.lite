@@ -28,7 +28,7 @@ internal static class RouteTokenReader
         return names;
     }
 
-    internal static IEnumerable<string> Parameters(string route)
+    internal static IEnumerable<(string Name, string Declaration)> Parameters(string route)
     {
         var names = new List<string>();
         var i = 0;
@@ -38,7 +38,7 @@ internal static class RouteTokenReader
             var found = names.Count;
             if (Doubled(route, i)) next = i + 2;
             else if (route[i] == '{') next = Parameter(route, i, names);
-            if (names.Count > found) yield return route.Substring(i + 1, next - i - 2);
+            if (names.Count > found) yield return (names[found], route.Substring(i + 1, next - i - 2));
             i = next;
         }
     }

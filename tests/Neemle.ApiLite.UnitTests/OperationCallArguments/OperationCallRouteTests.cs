@@ -21,11 +21,13 @@ public sealed class OperationCallRouteTests
     [InlineData("a/{t:regex(^a=b$)}")]
     [InlineData("a/{n:int:min(1)}/x/{s:length(2,3)=ab}")]
     [InlineData("a/{prefix}-{name:alpha}.{ext?}")]
+    [InlineData("a/{{literal}}/{id}")]
+    [InlineData("a/{**path:required}")]
     public void A_token_is_read_as_routing_reads_it(string template)
     {
         var routed = RoutePatternFactory.Parse(template).Parameters
             .Select(p => Told(
-                p.Name, !(p.IsOptional || p.IsCatchAll || p.Default is not null), p.Default as string,
+                p.Name, Needed(p), p.Default as string,
                 p.ParameterPolicies.Select(x => x.Content!)));
 
         var read = OperationCallRoute.All(template)
@@ -33,6 +35,16 @@ public sealed class OperationCallRouteTests
 
         Assert.Equal(routed, read);
     }
+
+    [Theory(DisplayName = "[APIL-240] a brace that opens no parameter names none")]
+    [InlineData("a/{")]
+    [InlineData("a/{}")]
+    public void A_broken_brace_names_nothing(string template) =>
+        Assert.Empty(OperationCallRoute.All(template));
+
+    private static bool Needed(RoutePatternParameterPart part) =>
+        !part.IsOptional && part.Default is null
+        && (!part.IsCatchAll || part.ParameterPolicies.Any(x => x.Content == "required"));
 
     private static string Told(string name, bool required, string? fallback, IEnumerable<string?> constraints) =>
         name + " " + required + " " + (fallback ?? "none") + " " + string.Join(";", constraints);

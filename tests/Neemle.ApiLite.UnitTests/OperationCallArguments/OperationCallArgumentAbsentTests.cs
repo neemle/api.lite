@@ -36,6 +36,7 @@ public sealed class OperationCallArgumentAbsentTests
     [InlineData("RoutesController_Optional", "id", "args ''")]
     [InlineData("RoutesController_Maybe", "number", "args null")]
     [InlineData("RoutesController_Files", "path", "args ''")]
+    [InlineData("RoutesController_Priced", "price", "args null")]
     public async Task An_absent_optional_value(string action, string name, string arguments)
     {
         var request = ArgumentCases.Of(action).Without(name);
@@ -71,6 +72,9 @@ public sealed class OperationCallArgumentAbsentTests
     [InlineData("RoutesController_Others", "s", "route parameter 's' is required")]
     [InlineData("RoutesController_Named", "name", "route parameter 'name' is required")]
     [InlineData("RoutesController_Named", "tag", "route parameter 'tag' is required")]
+    [InlineData("RoutesController_Kept", "path", "route parameter 'path' is required")]
+    [InlineData("RoutesController_Loose", "id", "route parameter 'id' is required")]
+    [InlineData("RoutesController_Loose", "error", "route parameter 'error' is required")]
     [InlineData("CallersController_Subject", "id", "route parameter 'id' must be a valid guid")]
     public async Task An_absent_route_value(string action, string name, string text)
     {

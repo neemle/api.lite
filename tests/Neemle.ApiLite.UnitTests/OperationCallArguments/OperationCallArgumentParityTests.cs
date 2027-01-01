@@ -14,6 +14,9 @@ public sealed class OperationCallArgumentParityTests
     [InlineData("RoutesController_Maybe")]
     [InlineData("RoutesController_Files")]
     [InlineData("RoutesController_Pages")]
+    [InlineData("RoutesController_Kept")]
+    [InlineData("RoutesController_Priced")]
+    [InlineData("RoutesController_Loose")]
     [InlineData("QueriesController_Numbers")]
     [InlineData("QueriesController_Others")]
     [InlineData("QueriesController_Optional")]
@@ -129,6 +132,19 @@ public sealed class OperationCallArgumentParityTests
 
         Assert.Equal((await Rest(upper)).Arguments, call.Arguments);
         await Refused(numbers.Set("I", "6"));
+    }
+
+    [Theory(DisplayName = "[APIL-240 AC1] a number a decimal route constraint refuses is refused by the call")]
+    [InlineData("RoutesController_Numbers", "m", "1e2")]
+    [InlineData("RoutesController_Priced", "price", "1e2")]
+    [InlineData("RoutesController_Priced", "price", "1,000")]
+    public async Task A_number_the_router_refuses(string action, string name, string value)
+    {
+        var call = await Call(ArgumentCases.Of(action).Set(name, value));
+
+        Assert.Equal(CallStatus.BadRequest, call.Status);
+        Assert.Equal("route parameter '" + name + "' must be a valid decimal", call.Text);
+        Assert.Null(call.Arguments);
     }
 
     private static async Task Refused(ArgumentRequest request)
