@@ -9,21 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  names:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Print names and diagnostics
-        run: |
-          mkdir -p .dev-temp/home
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
-            mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
-            --logger "console;verbosity=detailed" --filter "FullyQualifiedName~QaApil273Probe"
-
   consumer:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -33,10 +18,10 @@ jobs:
           persist-credentials: false
       - name: Pack, then build and serve a consumer
         run: |
-          mkdir -p .dev-temp/home "$RUNNER_TEMP/work"
+          mkdir -p .dev-temp/home "$RUNNER_TEMP/work/home"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
             mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/work/home -v "$PWD:/src:ro" \
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/work/home -e DOTNET_CLI_HOME=/work/home -v "$PWD:/src:ro" \
             -v "$RUNNER_TEMP/work:/work" -w /work mcr.microsoft.com/dotnet/sdk:10.0 bash /src/qa/consumer.sh
 
