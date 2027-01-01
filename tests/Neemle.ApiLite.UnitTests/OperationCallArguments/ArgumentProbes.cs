@@ -9,6 +9,8 @@ internal static class ArgumentProbes
     internal static IEnumerable<(string Rule, ArgumentRequest Request)> Of(
         ArgumentRequest valid, ApiGenerator.AParam p)
     {
+        if (p is { Kind: "query", QueryRequired: false, Doc.HasCheckedConstraint: true } && p.QueryType != "multi")
+            yield return ("omitted", valid.Without(p.Name));
         if (p is { Kind: "current", TypeFull: "System.Guid" })
             yield return ("subject", valid with { User = "alice" });
         if (p.Kind is not ("route" or "query")) yield break;
