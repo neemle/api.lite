@@ -260,6 +260,9 @@ unit_shell_tests() {
   shell_test stock-clients-review-speed 1000:1000
   shell_test stock-clients-review-speed-r2 1000:1000
   shell_test stock-clients-review-security-r3 1000:1000
+  shell_test apil274-review-r1-missing-operation 1000:1000
+  shell_test apil274-review-r1-runtime-marker 1000:1000
+  shell_test apil274-review-r2-retired-placeholder 1000:1000
 }
 
 run_stage() {
