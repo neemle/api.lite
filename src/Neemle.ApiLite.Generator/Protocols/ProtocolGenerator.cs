@@ -5,18 +5,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.ApiLite.Generator;
 
-// The generator of the protocols next to REST and MCP (APIL-144, Decision v3 D3). It starts from the protocol markers
-// only, so an assembly without one gets no file, type or diagnostic of it. A marker is read from the sources of the
-// compilation that carries it, as a verb is: a marked action of a referenced project is that project's. Each protocol
-// has its own file and its own hook there; this file reads the markers and refuses what no protocol can carry. The
-// attribute types are matched by metadata name: each ships with the part that first serves its protocol.
 [Generator]
 public sealed partial class ProtocolGenerator : IIncrementalGenerator
 {
     internal const string GrpcMarker = "Neemle.ApiLite.GrpcAttribute";
     internal const string SoapMarker = "Neemle.ApiLite.SoapAttribute";
 
-    // The name of the step that reads a marked action, of either protocol: tracked so a test can see what it holds.
     internal const string ReadStep = "ApiLiteProtocolRead";
 
     private const string NoVerb =
@@ -42,15 +36,12 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
         RegisterOperationCalls(context, bindings, grpc, soap);
     }
 
-    // The hooks: what a protocol writes for its marked actions is registered in its own file.
     static partial void RegisterGrpc(
         IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<MarkedAction> actions);
 
     static partial void RegisterSoap(
         IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<MarkedAction> actions);
 
-    // Whether a method of the sources carries a protocol marker, for a caller that holds a compilation and no run of
-    // this generator. Asked of the symbols: other libraries use attributes named Grpc and Soap too.
     internal static bool Marks(Compilation compilation) =>
         compilation.SyntaxTrees.Any(tree =>
             tree.GetRoot()
@@ -104,8 +95,6 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
             method.ContainingType.ToDisplayString() + "." + method.Name, protocol, [.. refusals], site, call);
     }
 
-    // One marked action of one protocol: its name and what refuses it, nothing for one the protocol carries. Only a
-    // refused one holds where its marker is written, so an edit that moves a carried action leaves its read unchanged.
     internal sealed record MarkedAction(
         string Name, string Protocol, EquatableArray<string> Refusals, DeclarationLocation? Site,
         OperationCallModel? Call);
