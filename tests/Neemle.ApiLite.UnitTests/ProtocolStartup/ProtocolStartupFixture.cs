@@ -4,7 +4,7 @@ using Neemle.ApiLite.Tests.AuthFixtures;
 namespace Neemle.ApiLite.Tests;
 
 // APIL-241: what the protocol start-up tests share. The registry keeps protocol modules in a list of their own, which
-// RegistryAlone does not know, so Isolated empties and restores it inside RegistryAlone's lock.
+// RegistryAlone does not know, so ProtocolsAlone empties and restores it inside RegistryAlone's lock.
 internal static class ProtocolStartupFixture
 {
     internal const string Cannot = "Neemle.ApiLite: the authentication providers cannot start:\n";
@@ -32,7 +32,7 @@ internal static class ProtocolStartupFixture
         Requires = needs ?? [],
     };
 
-    internal static void Isolated(Action action) => RegistryAlone.Run(() =>
+    internal static void ProtocolsAlone(Action action) => RegistryAlone.Run(() =>
     {
         var registered = (List<ApiLiteProtocolModule>)typeof(ApiLiteRegistry)
             .GetField("protocolModules", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
@@ -58,7 +58,7 @@ internal static class ProtocolStartupFixture
         ProviderHarness.Routes routes, ApiLiteModule rest, params ApiLiteProtocolModule[] protocols)
     {
         string? refused = null;
-        Isolated(() =>
+        ProtocolsAlone(() =>
         {
             ApiLiteRegistry.Register(rest);
             foreach (var protocol in protocols) ApiLiteRegistry.RegisterProtocol(protocol);

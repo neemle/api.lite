@@ -77,7 +77,7 @@ public sealed class ProtocolMappingTests
     }
 
     [Fact(DisplayName = "[APIL-241] a module replaces the one of the same assembly and surface, and no other")]
-    public void The_registry_keeps_one_per_assembly_and_surface() => Isolated(() =>
+    public void The_registry_keeps_one_per_assembly_and_surface() => ProtocolsAlone(() =>
     {
         var last = Module(AuthSurface.Grpc, "AsmA");
         var soap = Module(AuthSurface.Soap, "AsmA");
@@ -95,7 +95,7 @@ public sealed class ProtocolMappingTests
         services => services.AddApiLite(options => options.ResponseHeaders["X-Host-Tag"] = "a"),
         app =>
         {
-            Isolated(() =>
+            ProtocolsAlone(() =>
             {
                 ApiLiteRegistry.Register(ProviderHarness.Module("RestAsm"));
                 ApiLiteRegistry.RegisterProtocol(Module(AuthSurface.Grpc, "ProtocolAsm", map: mapping =>
@@ -122,6 +122,6 @@ public sealed class ProtocolMappingTests
 
         Assert.Equal(body, await response.Content.ReadAsStringAsync());
         Assert.Equal(carried, response.Headers.TryGetValues("X-Host-Tag", out var values));
-        Assert.Equal(carried ? ["a"] : [], values ?? []);
+        Assert.Equal(carried ? "a" : "", string.Join(",", values ?? []));
     }
 }
