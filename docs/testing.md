@@ -34,7 +34,8 @@ The stages run in the order below and the first failure stops the run: a later s
 - **6, `curl-prod`**: the stage-3 curl suite, unchanged, against the production image (`docker/demo/Dockerfile`: the
    demo published as a fully static NativeAOT musl executable in a `FROM scratch` image, see [demo-image.md](demo-image.md)),
    built and run by `run.sh` on the host's Docker; the suite runs in a test container on the demo container's network
-   (`docker/test/curl/run-remote.sh`, which starts nothing). Implemented.
+   (`docker/test/curl/run-remote.sh`, which starts nothing). After the suite the stock clients of
+   `docker/test/clients` run against the same image, see [Stock clients](#stock-clients). Implemented.
 - **7, `prod`**: the same suite against the root `docker-compose.yml` stack (`docker compose up --build`, a project and
    a free host port of its own), after checking the read-only file system, the dropped capabilities and the loopback
    publish the compose file adds. Both stages log the image they ran (`image-info.log`: its id, which names the exact
@@ -256,6 +257,42 @@ append exactly one line to `cases.tsv`.
 also names its `Map` call), and add its positive, negative and security cases to the `cases-*.sh` file of its group and
 to the `CASES_*` list at the end of that file. A new MCP tool goes into `tools.txt` and gets an accepted call, a refused
 call and a security case.
+
+## Stock clients
+
+A NativeAOT publish without warnings proves nothing about a wire protocol: the published binary has to answer a client
+the project did not write (Architecture Decision v3, D8, on APIL-144). Stage 6 therefore runs, after the curl suite,
+every client folder `docker/test/clients/<name>/` against the production image it started. A folder holds a
+`Dockerfile` and `pass.txt`, the pass list; `docker/test/clients/README` is the contract of both and of the client's
+output. The repository holds no client yet: with no folder the stage makes no extra call.
+
+With one or more folders, `run.sh` (`run_stock_clients` in `docker/test/prod-target.sh`):
+
+1. Checks every folder first: a name of lower-case letters, digits and dashes, a `Dockerfile` and a `pass.txt`.
+2. Creates an `--internal` network in gateway mode `isolated` (IPv4 and IPv6), so that there is no route out and the
+   Docker host has no address on it, checks what Docker made, and connects the demo to it under the name `demo`. A
+   client is on that network only and gets no mount and no capability. The stage sets `SERVER_HOST=demo` for it and sets
+   the proxy variables empty, because the Docker client would otherwise add the proxy of its own configuration,
+   credentials included; the client's image and Docker add their own variables, such as `PATH`.
+
+   With a client folder the stage needs **Docker Engine 28.0 or newer**, the first with gateway mode `isolated`: 25 and
+   26 accept the option and ignore it, which leaves the host reachable, and 27 refuses it. On an engine that leaves the
+   host an address the stage fails before any client runs. With no client folder there is no such requirement.
+3. Builds and runs each client in turn, waiting at most 120 s for it to end, logs its output and verdict as
+   `client-<name>.log` (the image build as `build-client-<name>.log`) and removes it.
+4. Fails the stage when any client failed, after all of them ran.
+
+A client fails when its image does not build or its container does not start, when it does not end in time or ends with
+a status other than 0 (no failed case) and 1 (a failed case), when a status and the result lines disagree, when a case
+it printed `FAIL` for is not listed as `expect-fail` with that exact reason, when an `expect-fail` case passed, when a
+listed case printed no result, when a case printed two, and when the pass list is empty or has a line of neither form.
+It fails too when Docker cannot say whether it ended, cannot give its whole output or cannot remove its container.
+
+Client containers are removed before the demo, and the network after it, also when the stage fails. The containers,
+images and network end in or carry the ident of the worktree (`apilite-client-<ident>-<name>`,
+`apilite-client-<name>:<ident>`, `apilite-clients-<ident>`), so two worktrees do not stop each other's. The images stay
+until `docker image rm`. Client packages are locked and have an intake note (§804.1), as the README says; the stage
+does not check that.
 
 ## CI
 
@@ -731,6 +768,18 @@ container of the same image with no network and the repository mounted read-only
   warning, a NuGet audit warning (`NU1901` to `NU1904`) and a warning of another step.
 - `apil228-audit-substring.sh`, as container user 1000:1000: the gate refuses a compiler warning whose message quotes an
   audit warning code.
+- `stock-clients.sh`, as container user 1000:1000: the stock-client step of stage 6 against a fake `docker` (see
+  [Stock clients](#stock-clients)): with no client folder the calls are unchanged; a planted failing client, a listed
+  case that did not run, a wrong or passing expected failure, a wrong exit status, a client that does not build, start
+  or end, a network with an address of the Docker host and a broken folder each fail the stage for their own reason;
+  CRLF line ends are read as LF; what a killed run left is removed first; a client container gets the internal network,
+  `SERVER_HOST` and empty proxy variables, is removed before the demo and is named after its worktree.
+- `stock-clients-review-speed.sh`, as container user 1000:1000: the time Docker takes to answer counts toward a
+  client's deadline.
+- `stock-clients-review-speed-r2.sh`, as container user 1000:1000: a client whose end is read after the deadline is
+  taken as timed out.
+- `stock-clients-review-security-r3.sh`, as container user 1000:1000: a proxy of the Docker client's configuration does
+  not reach a client's container.
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.
