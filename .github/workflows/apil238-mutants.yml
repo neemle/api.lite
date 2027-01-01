@@ -35,6 +35,7 @@ jobs:
           - different-models-accepted
           - gate-refusal-ignored
           - whole-controller-read-per-action
+          - audit-entity-id-dropped
     steps:
       - uses: actions/checkout@v7
         with:
