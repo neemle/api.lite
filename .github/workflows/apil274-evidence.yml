@@ -1,0 +1,25 @@
+name: apil274-evidence
+
+on:
+  push:
+    branches:
+      - apil274-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, added-file, shipped-marker, silent-file, planted-generated, planted-action]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply the variant
+        run: bash evidence/variant.sh "${{ matrix.variant }}"
+      - name: Protocol probe with marked actions, NativeAOT
+        run: bash tests/AotProtocolProbe/run.sh
