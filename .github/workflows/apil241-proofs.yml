@@ -1,0 +1,86 @@
+# APIL-241 proofs. This branch is never merged and has no pull request.
+name: apil241-proofs
+
+on:
+  push:
+    branches:
+      - apil241-proofs
+
+permissions:
+  contents: read
+
+jobs:
+  # The unit stage without the one existing test that a third registry list turns red and that only the owner may edit.
+  unit:
+    name: unit stage without the registry allow-list test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run stage unit
+        env:
+          APILITE_TEST_FILTER: "FullyQualifiedName!~The_runtime_holds_no_registry"
+        run: docker/test/run.sh unit
+
+  integration-tests:
+    name: integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the integration tests
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj -c Release
+
+  curl-prod:
+    name: curl-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run stage curl-prod
+        run: docker/test/run.sh curl-prod
+
+  mutant:
+    name: mutant ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - one-surface-missing-from-the-feed
+          - refusals-without-the-feed
+          - missing-without-the-feed
+          - path-clash-check-removed
+          - off-switch-ignored
+          - response-headers-bypassed
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: python3 -I .github/apil241-mutate.py ${{ matrix.mutant }}
+      - name: Build the mutant
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Run the start-up tests, expected red
+        run: |
+          filter="FullyQualifiedName~ProtocolSurfaceRefusalTests|FullyQualifiedName~ProtocolServiceAndPathTests"
+          filter="$filter|FullyQualifiedName~ProtocolMappingTests|FullyQualifiedName~ProtocolMcpAnonymousTests"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "$filter"
