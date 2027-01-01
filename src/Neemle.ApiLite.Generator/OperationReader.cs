@@ -12,6 +12,11 @@ internal static class OperationReader
         VerbActions(controller).Select(action => (action.Method, Read(
             action.Method, action.Verb, action.RawRoute, action.Route, declarations)));
 
+    internal static IEnumerable<(IMethodSymbol Method, Operation Operation)> Read(
+        IMethodSymbol method, ModelDeclarations declarations) =>
+        VerbsOf(method, ApiGenerator.ReadRoutePrefix(method.ContainingType)).Select(action => (action.Method, Read(
+            action.Method, action.Verb, action.RawRoute, action.Route, declarations)));
+
     internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route,
         ImmutableHashSet<string> Tokens)> VerbActions(INamedTypeSymbol controller)
     {
