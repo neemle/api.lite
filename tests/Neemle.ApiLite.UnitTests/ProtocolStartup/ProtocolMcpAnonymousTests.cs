@@ -47,7 +47,7 @@ public sealed class ProtocolMcpAnonymousTests
         });
         services.AddSingleton<IAuthenticator>(authenticator);
         var routes = new Routes(services.BuildServiceProvider());
-        Isolated(() =>
+        ProtocolsAlone(() =>
         {
             ApiLiteRegistry.RegisterMcpHost(new("asm", "H", _ => new PublicHost()));
             ApiLiteRegistry.Register(ProviderHarness.Module("RestAsm"));

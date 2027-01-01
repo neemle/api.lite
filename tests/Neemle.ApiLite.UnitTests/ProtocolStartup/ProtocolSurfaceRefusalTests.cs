@@ -73,7 +73,7 @@ public sealed class ProtocolSurfaceRefusalTests
     [InlineData(AuthSurface.WebSocket)]
     public void The_legacy_host_starts(AuthSurface surface)
     {
-        string[]? providers = null;
+        string[] providers = [];
         var module = Module(
             surface, "ProtocolAsm", [Protected("Orders.Get")],
             map: mapping => providers = [.. mapping.Authentication.On(surface).Providers.Select(p => p.Name)]);
