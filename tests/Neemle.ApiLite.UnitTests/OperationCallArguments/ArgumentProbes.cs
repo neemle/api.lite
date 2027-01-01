@@ -25,6 +25,8 @@ internal static class ArgumentProbes
             yield return ("repeated", valid.Set(p.Name, "1", "1"));
         if (p.Doc is not { HasCheckedConstraint: true } doc) yield break;
         foreach (var (rule, values) in Broken(doc)) yield return (rule, valid.Set(p.Name, values));
+        if (p.QueryType == "multi" && !doc.Single && !doc.Values.IsDefaultOrEmpty)
+            yield return ("Values", valid.Set(p.Name, doc.Values[0], "none-of-them"));
     }
 
     private static bool Routed(string route, string name) =>

@@ -19,12 +19,13 @@ internal static class OperationCallRouteRefusal
         return routed.Select((action, index) => Unchecked(action, plans[index])).FirstOrDefault(x => x is not null);
     }
 
-    private static EquatableArray<(string, bool, string?, bool)> Absences(
+    private static EquatableArray<(string, bool, string?, bool, bool)> Absences(
         ApiGenerator.Action action, ModelHookPlan? plan) =>
     [
         .. OperationCallRoute.All(action.Route)
             .Where(x => ReadAs(x.Name, action, plan) is not null)
-            .Select(x => (x.Name.ToUpperInvariant(), x.Required, x.Default, x.Constraints.Contains("decimal")))
+            .Select(x => (x.Name.ToUpperInvariant(), x.Required, x.Default, x.Constraints.Contains("decimal"),
+                !x.Required && x.Constraints.Any(c => c != "required")))
             .OrderBy(x => x.Item1, StringComparer.Ordinal),
     ];
 
