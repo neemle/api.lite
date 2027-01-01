@@ -9,51 +9,18 @@ permissions:
   contents: read
 
 jobs:
-  probe:
+  places:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          path: new
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: dc54187e344ecc4d9c48a25adec5e2b2217c79d6
-          path: old
-      - name: Names and shape dump on both heads
+      - name: Print member places
         run: |
-          for side in old new; do
-            mkdir -p "$side/tests/Neemle.ApiLite.UnitTests/QaDelta" "$side/.dev-temp/home"
-            cp new/qa/probe/*.cs "$side/tests/Neemle.ApiLite.UnitTests/QaDelta/"
-            echo "######## $side"
-            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD/$side:/src" -w /src \
-              mcr.microsoft.com/dotnet/sdk:10.0 \
-              dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
-              --logger "console;verbosity=detailed" --filter "FullyQualifiedName~QaDeltaProbe|FullyQualifiedName~QaShapeDumpProbe" \
-              > "$side.log" 2>&1 || echo "dotnet test failed on $side"
-            grep -E '^ *(SHAPE|NAMES) |Total tests|Passed:|Failed|error' "$side.log" | sed -E 's/^ +//' > "$side.out"
-            grep -E 'Total tests|Passed:|Failed' "$side.out" || true
-            grep '^SHAPE ' "$side.out" > "$side.shape" || true
-            grep '^NAMES ' "$side.out" > "$side.names" || true
-            rm -rf "$side/tests/Neemle.ApiLite.UnitTests/QaDelta"
-          done
-          echo "SHAPE lines old=$(wc -l < old.shape) new=$(wc -l < new.shape)"
-          if diff old.shape new.shape; then echo "SHAPE identical"; else echo "SHAPE DIFFERENT"; fi
-          echo "######## names on the new head"
-          cat new.names
-          echo "######## names, old against new"
-          diff old.names new.names || true
-      - name: Generated sources and REST answers on both heads
-        run: |
-          mkdir -p feeds work/home
-          for side in old new; do
-            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD/$side:/src" -w /src \
-              mcr.microsoft.com/dotnet/sdk:10.0 \
-              dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 > "$side-pack.log" 2>&1
-            mkdir -p "feeds/$side" && cp "$side"/artifacts/*.nupkg "feeds/$side/"
-          done
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/work/home -e DOTNET_CLI_HOME=/work/home \
-            -v "$PWD/new/qa:/qa:ro" -v "$PWD/feeds:/feeds:ro" -v "$PWD/work:/work" -w /work \
-            mcr.microsoft.com/dotnet/sdk:10.0 bash /qa/app.sh
+          mkdir -p tests/Neemle.ApiLite.UnitTests/QaDelta .dev-temp/home
+          cp qa/probe/QaPlaceProbe.cs tests/Neemle.ApiLite.UnitTests/QaDelta/
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+            --logger "console;verbosity=detailed" --filter "FullyQualifiedName~QaPlaceProbe"
