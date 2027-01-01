@@ -17,6 +17,6 @@ internal sealed class ApiPass(
         var files = result.Results.SelectMany(run => run.GeneratedSources.Select(source => (
             Path: Path.GetFullPath(Path.Combine(outDir, run.Generator.GetGeneratorType().FullName!, source.HintName)),
             Text: source.SourceText)));
-        return new ApiRun(result, files.ToList());
+        return new ApiRun(result, files.ToList(), compilation);
     }
 }
