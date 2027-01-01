@@ -12,7 +12,8 @@
 #   docker/test/run.sh implemented   stages 1, 2 and 3, in that order
 #   docker/test/run.sh all           every stage in rulebook order
 #   docker/test/run.sh curl-prod     stage 6: build the production image of the demo (docker/demo/Dockerfile), run it
-#                                    and drive it with the stage-3 curl suite, unchanged
+#                                    and drive it with the stage-3 curl suite, unchanged; then run every stock client of
+#                                    docker/test/clients against it and hold each to its pass list
 #   docker/test/run.sh prod          stage 7: the same suite against the root docker-compose.yml stack (docker compose
 #                                    up --build), after checking what the compose file adds (read-only, capabilities)
 #   docker/test/run.sh sast          stage 8: CodeQL (pinned bundle) over the first-party C#, after planted sources prove
@@ -232,6 +233,35 @@ shell_test() {
     | compose run --rm -T tests bash docker/test/stage.sh log unit "shell-$name"
 }
 
+# unit_shell_tests: the shell tests of stage unit, every file of tests/shell, one after the other.
+unit_shell_tests() {
+  shell_test apil13-result-boundary 1000:1000
+  shell_test apil13-root-refusal 0:0
+  shell_test apil13-boundary-round-two 1000:1000
+  shell_test apil13-stage-boundary 1000:1000
+  shell_test apil21-test-image-tag 1000:1000
+  shell_test apil21-sdk-info 1000:1000
+  shell_test apil21-sdk-log-link 1000:1000
+  shell_test apil21-tag-collision 1000:1000
+  shell_test apil21-path-refusals 1000:1000
+  shell_test apil21-run-sequence 1000:1000
+  shell_test apil17-demo-image-policy 1000:1000
+  shell_test apil18-prod-stages 1000:1000
+  shell_test apil187-sbom-verify 1000:1000
+  shell_test apil189-sast-gates 1000:1000
+  shell_test apil189-dast-gates 1000:1000
+  shell_test apil189-leak-gates 1000:1000
+  shell_test apil227-misplaced-linking 1000:1000
+  shell_test apil227-expect-delay 1000:1000
+  shell_test apil227-linking-argument 1000:1000
+  shell_test apil228-publish-warnings 1000:1000
+  shell_test apil228-audit-substring 1000:1000
+  shell_test stock-clients 1000:1000
+  shell_test stock-clients-review-speed 1000:1000
+  shell_test stock-clients-review-speed-r2 1000:1000
+  shell_test stock-clients-review-security-r3 1000:1000
+}
+
 run_stage() {
   local stage="$1"
   current="stage $stage"
@@ -240,31 +270,7 @@ run_stage() {
   in_container prepare "$stage"
   # Before the shell tests, so even a run that fails early says which SDK it ran on.
   in_container sdk "$stage"
-  case "$stage" in
-    unit)
-      shell_test apil13-result-boundary 1000:1000
-      shell_test apil13-root-refusal 0:0
-      shell_test apil13-boundary-round-two 1000:1000
-      shell_test apil13-stage-boundary 1000:1000
-      shell_test apil21-test-image-tag 1000:1000
-      shell_test apil21-sdk-info 1000:1000
-      shell_test apil21-sdk-log-link 1000:1000
-      shell_test apil21-tag-collision 1000:1000
-      shell_test apil21-path-refusals 1000:1000
-      shell_test apil21-run-sequence 1000:1000
-      shell_test apil17-demo-image-policy 1000:1000
-      shell_test apil18-prod-stages 1000:1000
-      shell_test apil187-sbom-verify 1000:1000
-      shell_test apil189-sast-gates 1000:1000
-      shell_test apil189-dast-gates 1000:1000
-      shell_test apil189-leak-gates 1000:1000
-      shell_test apil227-misplaced-linking 1000:1000
-      shell_test apil227-expect-delay 1000:1000
-      shell_test apil227-linking-argument 1000:1000
-      shell_test apil228-publish-warnings 1000:1000
-      shell_test apil228-audit-substring 1000:1000
-      ;;
-  esac
+  if [ "$stage" = unit ]; then unit_shell_tests; fi
   in_container run "$stage"
   echo "=== stage $stage: PASS"
   current=""
@@ -272,7 +278,8 @@ run_stage() {
 
 # run_target_stage <curl-prod|prod>: stage 6 or 7. The target (the production image, or the root compose stack) starts
 # on the host's Docker, shows the runtime it resolved to, is probed with its own health check, and the stage-3 suite
-# runs against it from a test container on its network. The target stops when this run ends.
+# runs against it from a test container on its network. Stage 6 then runs the stock clients (run_stock_clients in
+# docker/test/prod-target.sh). The target stops when this run ends.
 run_target_stage() {
   local stage="$1"
   current="stage $stage"
@@ -285,6 +292,7 @@ run_target_stage() {
   if [ "$stage" = prod ]; then stack_facts 2>&1 | log_to "$stage" stack-facts; fi
   probe_health "$target_container"
   in_target_container run "$stage"
+  if [ "$stage" = curl-prod ]; then run_stock_clients; fi
   $target_cleanup
   target_cleanup=""
   echo "=== stage $stage: PASS"
