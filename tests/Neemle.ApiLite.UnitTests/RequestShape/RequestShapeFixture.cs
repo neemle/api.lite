@@ -9,12 +9,13 @@ internal static class RequestShapeFixture
     internal static RequestShape Read(CSharpCompilation compilation, string action)
     {
         var controller = compilation.GetTypeByMetadataName("Shapes.Actions")!;
-        var (method, operation) = OperationReader.Read(controller, ModelDeclarations.Read(compilation))
+        var declarations = ModelDeclarations.Read(compilation);
+        var (method, operation) = OperationReader.Read(controller, declarations)
             .Single(read => read.Method.Name == action);
         var options = new BuildProperties(new Dictionary<string, string>()).GlobalOptions;
         var wire = WireShape.Of(
             method, operation, compilation, OpenApiWireSettings.From(options), ApiLiteBindings.From(options));
-        return RequestShape.Of(operation, wire);
+        return RequestShape.Of(operation, wire, declarations);
     }
 
     // The name the caller sends, the place it goes to and the REST name there; "*" is the whole body.
