@@ -4,8 +4,6 @@ using Neemle.CSharpComposer.Model;
 
 namespace Neemle.ApiLite.Generator;
 
-// The one builder of what reads a JSON body parameter, over a source: the codec's read, the configured-map checks,
-// the validator or collector with its [Check], and the required-member finding.
 internal static class BodyEmit
 {
     private const string Missing = "__missing";
@@ -14,9 +12,8 @@ internal static class BodyEmit
 
     private const string Invalid = "invalid JSON body";
 
-    // REST's own: the request is read, and every refusal is answered 400.
     internal static BodyBinding.Source Rest { get; } = new(
-        EndpointEmit.Ctx.Member("Request"), Request: true,
+        EndpointEmit.Ctx.Member("Request"), IsRequest: true,
         new BodyBinding.Sink(
             EndpointEmit.Rest.Refuse,
             message => Answered(Response("ErrorBody").Call(message)),
@@ -43,10 +40,9 @@ internal static class BodyEmit
     private static CsStatement When(CsExpression condition, CsStatement[] refusal) =>
         Cs.If(condition, Cs.Body(refusal));
 
-    // A request is judged by its content type and charset before its body is read; bytes have neither.
     private static IEnumerable<CsStatement> Admission(BodyBinding body, BodyBinding.Source source)
     {
-        if (!source.Request) yield break;
+        if (!source.IsRequest) yield break;
         var json = EndpointEmit.Global("Microsoft.AspNetCore.Http.HttpRequestJsonExtensions")
             .Member("HasJsonContentType").Call(source.Sent);
         yield return When(Cs.Unary(CsOperator.Not, json), source.Refuse.Text(NotJson));
@@ -57,21 +53,19 @@ internal static class BodyEmit
 
     private static CsStatement Missed(BodyBinding body, BodyBinding.Source source)
     {
-        if (!source.Request) return Found(body, source.Refuse);
-        if (!body.ListErrors) return When(Present(), source.Refuse.Answer(Cs.Id(Missing)));
+        if (!source.IsRequest) return Found(body, source.Refuse);
+        if (!body.ListErrors) return When(Present(), source.Refuse.ErrorBody(Cs.Id(Missing)));
         const string listed = "__listed";
         return When(
             EndpointEmit.Is(Required("ListBody").Call(Cs.Id(Missing)), EndpointEmit.Bound(listed)),
-            source.Refuse.Answer(Cs.Id(listed)));
+            source.Refuse.ErrorBody(Cs.Id(listed)));
     }
 
     private static CsExpression Present() => Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing)));
 
-    // Over bytes the finding is texts, not an answer: the first as a message, in list mode all of them as entries.
     private static CsStatement Found(BodyBinding body, BodyBinding.Sink refuse) =>
         body.ListErrors ? Listed(refuse) : When(Present(), refuse.Message(Cs.Id(Missing)));
 
-    // List mode over bytes: every missing member is an entry of a sink, as ListBody writes them into REST's answer.
     private static CsStatement Listed(BodyBinding.Sink refuse)
     {
         var sink = Cs.Id("__msink");
@@ -102,9 +96,9 @@ internal static class BodyEmit
             ? [Cs.Literal(false)]
             : [Option(body, "PropertyNameCaseInsensitive"), Option(body, "MaxDepth"),
                 Option(body, "PropertyNamingPolicy")];
-        var found = Required(Finder(body.ListErrors, source.Request))
+        var found = Required(Finder(body.ListErrors, source.IsRequest))
             .Call([source.Sent, Cs.Literal(body.Shape), .. matching]);
-        yield return Cs.Var(Missing, source.Request ? found.Await() : found);
+        yield return Cs.Var(Missing, source.IsRequest ? found.Await() : found);
     }
 
     private static CsExpression Option(BodyBinding body, string name) => TypeInfo(body).Member("Options").Member(name);
@@ -121,18 +115,17 @@ internal static class BodyEmit
     private static CsExpression ContextBody(string member) =>
         EndpointEmit.Global("Neemle.ApiLite.ContextJsonBody").Member(member);
 
-    // What a body the codec refuses is answered with: a member left out or sent as null comes before the codec.
     private static CsBody InvalidJson(BodyBinding body, BodyBinding.Source source)
     {
         if (body.Shape is null) return Cs.Body(source.Refuse.Text(Invalid));
-        if (!source.Request)
+        if (!source.IsRequest)
         {
             CsStatement[] refused = [Found(body, source.Refuse), .. source.Refuse.Text(Invalid)];
             return Cs.Body(refused);
         }
         var missing = body.ListErrors ? Required("ListBody").Call(Cs.Id(Missing)) : Cs.Id(Missing);
         var invalid = Cs.Literal(EndpointEmit.Error(Invalid));
-        return Cs.Body(source.Refuse.Answer(Cs.Binary(CsOperator.Coalesce, missing, invalid)));
+        return Cs.Body(source.Refuse.ErrorBody(Cs.Binary(CsOperator.Coalesce, missing, invalid)));
     }
 
     private static IEnumerable<CsStatement> Read(BodyBinding body, CsExpression value, BodyBinding.Source source)
@@ -142,7 +135,7 @@ internal static class BodyEmit
         var catches = body.JsonContext is null
             ? new[] { invalid }
             : new[] { invalid, EndpointEmit.Catch(ContextReadFailure, InvalidJson(body, source)) };
-        var attempt = source.Request
+        var attempt = source.IsRequest
             ? Awaited(body, value, source.Sent)
             : Cs.Body(EndpointEmit.Assign(value, EndpointEmit.NotNull(Decoded(body, source.Sent))));
         yield return Cs.Try(attempt, new Values<CsCatch>(catches));
@@ -155,7 +148,6 @@ internal static class BodyEmit
     private static CsExpression Typed(CsExpression reader, BodyBinding body) =>
         reader with { TypeArguments = new Values<CsType>(new[] { EndpointEmit.GlobalType(body.TypeFull) }) };
 
-    // A request: the context path checks it first, and both paths await.
     private static CsBody Awaited(BodyBinding body, CsExpression value, CsExpression request)
     {
         var read = body.JsonContext is null
@@ -167,7 +159,6 @@ internal static class BodyEmit
             : Cs.Body(Cs.Statement(ContextBody("CheckAsync").Call(request, TypeInfo(body)).Await()), assign);
     }
 
-    // Bytes: one call, which on the context path checks and reads.
     private static CsExpression Decoded(BodyBinding body, CsExpression bytes) =>
         body.JsonContext is null
             ? Typed(Codec().Member("ReadBody"), body).Call(bytes)
@@ -183,7 +174,7 @@ internal static class BodyEmit
                 Cs.Literal(map.Name), Instance(body, value).Member(map.Member), Cs.Literal(map.ArrayValues),
                 Cs.Literal(map.ObjectValues));
             yield return When(
-                EndpointEmit.Is(check, EndpointEmit.Bound(refusal)), refuse.Answer(Cs.Id(refusal)));
+                EndpointEmit.Is(check, EndpointEmit.Bound(refusal)), refuse.ErrorBody(Cs.Id(refusal)));
         }
     }
 

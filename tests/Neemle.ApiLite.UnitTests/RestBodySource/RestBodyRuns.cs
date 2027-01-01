@@ -13,9 +13,6 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-271: one fixture built for one error mode and one JSON path. Each of its actions is served by the generated
-// REST endpoint and also by a method made of the body builder's statements, whose body is a byte[] that no request
-// holds and whose sink hands the refusal back.
 internal sealed class RestBodyRuns
 {
     private const string Fixture = """
@@ -73,8 +70,7 @@ internal sealed class RestBodyRuns
         }
         """;
 
-    // What System.Text.Json's generator would write; no generator but the library's runs over a fixture.
-    private const string Context = """
+    private const string HandWrittenContext = """
         #nullable enable
         using System;
         using System.Text.Json;
@@ -131,9 +127,8 @@ internal sealed class RestBodyRuns
     internal static RestBodyRuns For(bool list, bool stj) =>
         Built.GetOrAdd((list, stj), key => new(() => new RestBodyRuns(key.List, key.Stj))).Value;
 
-    // The builder over values that are not from a request: a refusal is returned, not written.
     private static BodyBinding.Source OverBytes => new(
-        Cs.Id("sent"), Request: false,
+        Cs.Id("sent"), IsRequest: false,
         new BodyBinding.Sink(
             text => [Cs.Return(Cs.Literal("error:" + text))],
             message => [Cs.Return(Cs.Binary(CsOperator.Add, Cs.Literal("error:"), message))],
@@ -153,7 +148,7 @@ internal sealed class RestBodyRuns
     private static GeneratorCompileHarness.Outcome Generated(BuildProperties properties, bool stj)
     {
         var trees = new List<SyntaxTree> { GeneratorCompileHarness.Parse(Fixture) };
-        if (stj) trees.Add(GeneratorCompileHarness.Parse(Context));
+        if (stj) trees.Add(GeneratorCompileHarness.Parse(HandWrittenContext));
         var compilation = GeneratorCompileHarness.Compile(
             "RestBodies_" + Guid.NewGuid().ToString("N"), trees, GeneratedFixture.HostReferences());
         var run = GeneratorCompileHarness.Run(
@@ -179,7 +174,6 @@ internal sealed class RestBodyRuns
             .Body(statements.ToArray()).End().End().Render();
     }
 
-    // What REST answers a request holding these bytes.
     internal async Task<string> OverRest(string action, byte[] body)
     {
         var route = controller.Actions.Single(a => a.Name == action).Route;
@@ -197,19 +191,18 @@ internal sealed class RestBodyRuns
         return Refused(captured.Text);
     }
 
-    // What the builder's statements answer the same bytes with, written the same way.
     internal async Task<string> OverBytesOnly(string action, byte[] body)
     {
         var run = assembly.GetType("Built_" + action)!.GetMethod("Run")!;
         var answer = await (Task<object>)run.Invoke(null, [body])!;
         if (answer is ValidationErrorSink sink) return Entries(sink.Errors, sink.Truncated);
-        if (answer is string text) return text.StartsWith("answer:", StringComparison.Ordinal) ? Single(text) : text;
+        if (answer is string text)
+            return text.StartsWith("answer:", StringComparison.Ordinal) ? ConfiguredMapText(text) : text;
         await using var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         return "ok:" + (await EndpointRuntimeHarness.CaptureAsync((IResult)answer, services)).Text;
     }
 
-    // Over bytes only the configured-map check, which the application binds, hands a ready answer; it holds one text.
-    private static string Single(string answer)
+    private static string ConfiguredMapText(string answer)
     {
         using var document = JsonDocument.Parse(answer["answer:".Length..]);
         var member = Assert.Single(document.RootElement.EnumerateObject());

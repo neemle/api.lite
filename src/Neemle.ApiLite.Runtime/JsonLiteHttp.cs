@@ -5,10 +5,9 @@ using Neemle.JsonLite;
 namespace Neemle.ApiLite;
 
 // JSON at the HTTP boundary, through the json.lite codec this assembly's generator registered for T. The generated
-// endpoint reads its body with ReadBodyAsync, and ReadBody reads the same from bytes. The other members are for JSON
-// the application exchanges over HTTP outside a generated endpoint (a token or header carrying a JSON document, the
-// body of an outbound request or of a response it reads back), so that it holds the typed value and never the text.
-// T must be a codec root (see docs/json.md).
+// endpoint reads its body with ReadBodyAsync; the other members are for JSON the application exchanges over HTTP outside
+// a generated endpoint (a token or header carrying a JSON document, the body of an outbound request or of a response it
+// reads back), so that it holds the typed value and never the text. T must be a codec root (see docs/json.md).
 public static class JsonLiteHttp
 {
     public const string ContentType = "application/json; charset=utf-8";
@@ -25,8 +24,6 @@ public static class JsonLiteHttp
         return Decode<T>(bytes);
     }
 
-    // The same for a request body that is already bytes: UTF-8, as a body whose content type declares no charset is
-    // read, and held to what ReadBodyAsync holds a request to. An empty array throws like an empty body.
     public static T ReadBody<T>(byte[] utf8)
     {
         ArgumentNullException.ThrowIfNull(utf8);

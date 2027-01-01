@@ -3,8 +3,6 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-271 AC4: the reader of a configured container over bytes answers as it does over a request. The other readers
-// are compared through the builder (RestBodySourceTests).
 [Trait("Layer", "Unit")]
 public sealed class ByteEntryPointTests
 {

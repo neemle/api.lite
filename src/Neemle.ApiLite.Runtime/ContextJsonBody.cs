@@ -23,7 +23,6 @@ public static class ContextJsonBody
         Check(RequestBody.Utf8Text(sent, charset), body);
     }
 
-    // The check of CheckAsync and then the read by the context, for a request body that is already UTF-8 bytes.
     public static T? Read<T>(byte[] utf8, JsonTypeInfo<T> body)
     {
         ArgumentNullException.ThrowIfNull(utf8);

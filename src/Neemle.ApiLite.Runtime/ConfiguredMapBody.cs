@@ -37,8 +37,6 @@ public readonly record struct ConfiguredMapBody(
         return bytes is null ? NotRead : Admit(bytes, container, allowsStringArrayValues, allowsObjectValues);
     }
 
-    // The same for a request body that is already bytes: UTF-8, as a body whose content type declares no charset is
-    // read.
     public static ConfiguredMapBody Read(
         byte[] utf8, string container, bool allowsStringArrayValues, bool allowsObjectValues)
     {

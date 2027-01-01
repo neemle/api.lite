@@ -26,8 +26,6 @@ public static class RequiredBody
         return found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
     }
 
-    // FindAsync and FindAllAsync for a request body that is already bytes: UTF-8, as a body whose content type declares
-    // no charset is read. FindMessage gives the text of the first such member, not the answer FindAsync makes of it.
     public static string? FindMessage(
         byte[] utf8, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
@@ -74,6 +72,7 @@ public static class RequiredBody
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null) =>
         SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
 
+    // The one walk behind both: it goes no further than the entries asked for.
     private static async Task<IReadOnlyList<ValidationError>> SearchAsync(
         HttpRequest request, string shape, Spelling spelling, int maxDepth, int limit)
     {
@@ -82,8 +81,6 @@ public static class RequiredBody
         return Search(RequestBody.Utf8Text(sent, charset), shape, spelling, maxDepth, limit);
     }
 
-    // The one walk behind all four: it goes no further than the entries asked for, and finds nothing in bytes that are
-    // no text.
     private static IReadOnlyList<ValidationError> Search(
         byte[]? utf8, string shape, Spelling spelling, int maxDepth, int limit)
     {

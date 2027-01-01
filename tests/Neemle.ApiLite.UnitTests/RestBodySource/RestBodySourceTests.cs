@@ -3,8 +3,6 @@ using static System.StringComparison;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-271 AC3: bytes that are not from a request are accepted, refused and listed as REST does it. Every row states a
-// part of the answer, so that the two cannot agree on a wrong one.
 [Trait("Layer", "Unit")]
 public sealed class RestBodySourceTests
 {
@@ -23,7 +21,6 @@ public sealed class RestBodySourceTests
         Assert.Equal(rest, await runs.OverBytesOnly(sent.Action, sent.Body));
     }
 
-    // The row in both error modes: first as the first mode answers it, listed as list mode does.
     private static async Task Both(string action, string body, string first, string listed, bool stj = false)
     {
         await Same(false, stj, (action, RestBodyRuns.Utf8(body)), first);

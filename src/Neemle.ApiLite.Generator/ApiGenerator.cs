@@ -165,7 +165,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
-    // What reads a body parameter: REST passes BodyEmit.Rest, another source holds the body's bytes.
     internal static IEnumerable<CsStatement> BodyStatements(
         AParam p, string? json, ApiLiteBindings b, BodyBinding.Source source) =>
         BodyEmit.Statements(new BodyBinding(
