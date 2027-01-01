@@ -12,7 +12,7 @@ internal static class ArgumentProbes
         if (p is { Kind: "current", TypeFull: "System.Guid" })
             return [("subject", valid with { User = "alice" })];
         if (p.Kind is not ("route" or "query")) return [];
-        return Parsed(valid, p).Concat(Counted(valid, p)).Concat(Ruled(valid, p));
+        return Parsed(valid, p).Concat(Counted(valid, p)).Concat(Omitted(valid, p)).Concat(Ruled(valid, p));
     }
 
     private static IEnumerable<(string Rule, ArgumentRequest Request)> Parsed(
@@ -20,6 +20,7 @@ internal static class ArgumentProbes
     {
         if (p.QueryType is null or "string" or "multi") yield break;
         yield return ("parser", valid.Set(p.Name, "not-a-value"));
+        if (p is { Kind: "route", QueryType: "decimal" }) yield return ("parser", valid.Set(p.Name, "1,000"));
         yield return ("padded", valid.Set(p.Name, " " + valid.Values.First(x => x.Name == p.Name).Value));
         if (p.QueryType is "double" or "float") yield return ("finite", valid.Set(p.Name, "NaN"));
         if (p.QueryType is "datetime" or "dateonly")
@@ -39,12 +40,20 @@ internal static class ArgumentProbes
         yield return ("repeated", valid.Set(p.Name, sent, ""));
     }
 
+    private static IEnumerable<(string Rule, ArgumentRequest Request)> Omitted(
+        ArgumentRequest valid, ApiGenerator.AParam p)
+    {
+        var read = p.QueryType is not (null or "string" or "multi")
+            || p.Doc is { HasCheckedConstraint: true } && p.QueryType != "multi";
+        var left = p.Kind == "query"
+            || RoutePatternFactory.Parse(valid.Route).GetParameter(p.Name) is { IsOptional: true, Default: null };
+        if (read && left && !p.QueryRequired) yield return ("omitted", valid.Without(p.Name));
+    }
+
     private static IEnumerable<(string Rule, ArgumentRequest Request)> Ruled(
         ArgumentRequest valid, ApiGenerator.AParam p)
     {
         if (p.Doc is not { HasCheckedConstraint: true } doc) yield break;
-        if (p is { Kind: "query", QueryRequired: false } && p.QueryType != "multi")
-            yield return ("omitted", valid.Without(p.Name));
         foreach (var (rule, values) in Broken(doc)) yield return (rule, valid.Set(p.Name, values));
         if (p.QueryType == "multi" && !doc.Single && !doc.Values.IsDefaultOrEmpty)
             yield return ("Values", valid.Set(p.Name, doc.Values[0], "none-of-them"));
