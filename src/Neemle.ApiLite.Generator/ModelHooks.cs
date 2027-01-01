@@ -52,6 +52,14 @@ internal static class ModelHooks
                 is { Question: not null } or { Chain.Count: > 1 };
     }
 
+    internal static ModelHookPlan? Plan(ActionSecurity.Security security, ModelDeclarations declarations)
+    {
+        var tokens = HookTokens(security.SkipResourceGates, security.ModelTokens);
+        return Runs(security.Authorize, tokens)
+            ? Plan(tokens[0], security.Gates, security.DenialAudits, declarations)
+            : null;
+    }
+
     private static ModelHookPlan? Plan(
         string token, EquatableArray<GateUse> gates,
         EquatableArray<ApiGenerator.PermissionDenialAuditDeclaration> audits, ModelDeclarations declarations)
