@@ -730,7 +730,8 @@ namespace is `urn:<package>:<Service>` and a SOAP action `<namespace>/<Operation
 `<Service><Method>Request` and `<Service><Method>Response`, a SOAP operation the elements `<Operation>` and
 `<Operation>Response`. A type keeps its own name; where the members of its request and its result side differ, the
 request side is `<Name>Input`. They differ where a member is on one side only, or has another value, default or pinned
-field number; their order and their validation rules do not count. A gRPC enum value is `<Enum>_<Member>`. The optional arguments of the markers (`[Grpc(method)]`,
+field number; their order and their validation rules do not count. A gRPC enum value is `<Enum>_<Member>`. The optional
+arguments of the markers (`[Grpc(method)]`,
 `[Soap(operation)]`) and of the class attributes `[GrpcService(package, name)]` and
 `[SoapService(namespace, name)]` replace the defaults; these are read by name, and the package ships none of them yet.
 
