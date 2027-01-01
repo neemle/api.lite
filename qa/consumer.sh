@@ -23,6 +23,7 @@ build() {
     | sed -E 's/ \[[^]]*\]$//' | sort -u > "/work/$app-$label.diag"
   cat "/work/$app-$label.diag"
   echo "errors=$(grep -c ': error ' "/work/$app-$label.diag")"
+  tail -30 "/work/$app-$label.log" | cut -c1-600
 }
 
 parity() {

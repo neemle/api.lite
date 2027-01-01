@@ -89,6 +89,25 @@ public sealed class QaApil273Probe(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Envelopes_held_by_one_type()
+    {
+        Show("a DTO holding two closings of one generic", """
+            public record Page<T>(List<T> Items);
+            public sealed record User(string Name);
+            public sealed record Order(string Id);
+            public sealed record Dashboard(Page<User> Users, Page<Order> Orders);
+            """ + Controller("DashboardController", Get("Task<Outcome<Dashboard>> Read()")));
+        Show("inherited type beside a declared <Name>Input", """
+            public class Entity { public Guid Id { get; set; } }
+            public sealed class Line : Entity { public string Sku { get; set; } = ""; }
+            public sealed record LineInput(string Code);
+            """ + Controller("LinesController", """
+            [Grpc] [Put("")] public Task<Outcome<List<Line>>> Save(List<Line> lines) => null!;
+            [Grpc] [Get("")] public Task<Outcome<List<LineInput>>> Inputs() => null!;
+            """));
+    }
+
+    [Fact]
     public void Given_names()
     {
         Show("named arguments and constants", """
@@ -145,7 +164,8 @@ public sealed class QaApil273Probe(ITestOutputHelper output)
         Show("typed results union", Controller("OrdersController", Get(
             "Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<string>, "
             + "Microsoft.AspNetCore.Http.HttpResults.NotFound>> Read()")));
-        Show("ValueTask of IResult", Controller("OrdersController", Get("ValueTask<IResult> Read()")));
+        Show("ValueTask of IResult", Controller("OrdersController",
+            "[Grpc] [Soap] [Get(\"\")] public ValueTask<IResult> Read() => default;\n"));
         Show("stream", Controller("OrdersController", Get("IAsyncEnumerable<string> Read()")));
         Show("stream in Outcome", Controller("OrdersController", Get("Task<Outcome<IAsyncEnumerable<string>>> Read()")));
         Show("Stream body", Controller("OrdersController",
