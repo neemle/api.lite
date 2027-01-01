@@ -5,21 +5,16 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241 AC5: a protocol's runtime can be trimmed because nothing outside its folder names a type of it, another
-// protocol included. The sources are parsed, not the assembly, so that a use inside a method body is seen too. The
-// folders are the surfaces after REST and MCP; Protocols/ is the common layer of all of them and is not one.
 [Trait("Layer", "Unit")]
 public sealed class ProtocolBoundaryTests
 {
     private static readonly string Runtime =
         Path.Combine(LibraryTree.Root, "src", "Neemle.ApiLite.Runtime");
 
-    private static readonly string[] Folders =
+    private static readonly string[] ProtocolFolders =
         [.. Enum.GetNames<AuthSurface>().Except([nameof(AuthSurface.Rest), nameof(AuthSurface.Mcp)])];
 
-    // The runtime's sources as (path under the runtime with '/', syntax tree). Comments and string contents are no
-    // identifiers of a tree, so neither counts as a use and neither hides one.
-    private static (string Path, SyntaxTree Tree)[] Sources() =>
+    private static (string Path, SyntaxTree Tree)[] ParsedRuntimeSources() =>
     [
         .. LibraryTree.SourceFiles(Runtime).Select(file => Source(
             Path.GetRelativePath(Runtime, file).Replace('\\', '/'), File.ReadAllText(file))),
@@ -30,9 +25,7 @@ public sealed class ProtocolBoundaryTests
 
     private static bool In(string folder, string path) => path.StartsWith(folder + "/", StringComparison.Ordinal);
 
-    // The name a use of a declaration is written with: a type's, and an extension method's, which is called without
-    // its class being named.
-    private static string? NameOf(SyntaxNode node) => node switch
+    private static string? NameAUseSpells(SyntaxNode node) => node switch
     {
         BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
         DelegateDeclarationSyntax type => type.Identifier.ValueText,
@@ -47,10 +40,9 @@ public sealed class ProtocolBoundaryTests
     [
         .. sources.Where(source => In(folder, source.Path))
             .SelectMany(source => source.Tree.GetRoot().DescendantNodes())
-            .Select(NameOf).OfType<string>().Distinct().Order(StringComparer.Ordinal),
+            .Select(NameAUseSpells).OfType<string>().Distinct().Order(StringComparer.Ordinal),
     ];
 
-    // Every line outside one protocol's folder that names a type or an extension method of it.
     private static IEnumerable<string> UsesOf((string Path, SyntaxTree Tree)[] sources, string folder)
     {
         var names = NamesOf(sources, folder);
@@ -67,13 +59,13 @@ public sealed class ProtocolBoundaryTests
     }
 
     private static string[] Uses((string Path, SyntaxTree Tree)[] sources) =>
-        [.. Folders.SelectMany(folder => UsesOf(sources, folder)).Distinct().Order(StringComparer.Ordinal)];
+        [.. ProtocolFolders.SelectMany(folder => UsesOf(sources, folder)).Distinct().Order(StringComparer.Ordinal)];
 
     [Fact(DisplayName = "[APIL-241 AC5] the only uses of a protocol's type outside its folder are the two option "
         + "properties of ApiLiteOptions, so MapApiLite names none")]
     public void Nothing_outside_a_protocol_folder_names_its_types()
     {
-        var sources = Sources();
+        var sources = ParsedRuntimeSources();
 
         Assert.Contains("GrpcOptions", NamesOf(sources, "Grpc"));
         Assert.Contains("SoapOptions", NamesOf(sources, "Soap"));

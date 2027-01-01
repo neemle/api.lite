@@ -3,8 +3,6 @@ using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241: what the protocol start-up tests share. The registry keeps protocol modules in a list of their own, which
-// RegistryAlone does not know, so ProtocolsAlone empties and restores it inside RegistryAlone's lock.
 internal static class ProtocolStartupFixture
 {
     internal const string Cannot = "Neemle.ApiLite: the authentication providers cannot start:\n";
@@ -20,7 +18,6 @@ internal static class ProtocolStartupFixture
     {
         Assembly = assembly,
         Surface = surface,
-        // A generated module reads its own protocol's switch; WebSocket has no options yet.
         Enabled = options => surface switch
         {
             AuthSurface.Grpc => options.Grpc.Enabled,
@@ -49,12 +46,10 @@ internal static class ProtocolStartupFixture
         }
     });
 
-    // Maps a host with one REST module that needs nothing and these protocol modules. The answer is what start-up
-    // refused with, null when it started.
-    internal static string? Start(ProviderHarness.Routes routes, params ApiLiteProtocolModule[] protocols) =>
-        Start(routes, ProviderHarness.Module("RestAsm"), protocols);
+    internal static string? StartRefusal(ProviderHarness.Routes routes, params ApiLiteProtocolModule[] protocols) =>
+        StartRefusal(routes, ProviderHarness.Module("RestAsm"), protocols);
 
-    internal static string? Start(
+    internal static string? StartRefusal(
         ProviderHarness.Routes routes, ApiLiteModule rest, params ApiLiteProtocolModule[] protocols)
     {
         string? refused = null;

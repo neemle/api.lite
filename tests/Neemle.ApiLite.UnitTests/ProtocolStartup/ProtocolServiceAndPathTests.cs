@@ -4,8 +4,6 @@ using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241 AC2 (APIL-144 AC10, UC-061 S6 and S7): a missing service of a marked action and a path two registrations
-// claim stop start-up. AC6: a host with no protocol keeps the REST and MCP texts, byte for byte.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolServiceAndPathTests
@@ -22,7 +20,7 @@ public sealed class ProtocolServiceAndPathTests
     [InlineData(AuthSurface.WebSocket)]
     public void A_missing_service_stops_start_up(AuthSurface surface)
     {
-        var refused = Start(Build(_ => { }), Module(surface, "ProtocolAsm", [Authorizer]));
+        var refused = StartRefusal(Build(_ => { }), Module(surface, "ProtocolAsm", [Authorizer]));
 
         Assert.Equal(Missing + NeedsAuthorizer("ProtocolAsm: Orders.Get"), refused);
     }
@@ -30,7 +28,7 @@ public sealed class ProtocolServiceAndPathTests
     [Fact(DisplayName = "[APIL-241 AC2] a service REST and a protocol need is named once, with both sites")]
     public void A_service_both_need_is_named_once()
     {
-        var refused = Start(
+        var refused = StartRefusal(
             Build(_ => { }), ProviderHarness.Module("RestAsm", Authorizer),
             Module(AuthSurface.Grpc, "ProtocolAsm", [Authorizer]));
 
@@ -39,7 +37,7 @@ public sealed class ProtocolServiceAndPathTests
 
     [Fact(DisplayName = "[APIL-241 AC2] a registered service lets the protocol start")]
     public void A_registered_service_starts() =>
-        Assert.Null(Start(
+        Assert.Null(StartRefusal(
             Build(_ => { }, typeof(IAuthorizer)), Module(AuthSurface.Grpc, "ProtocolAsm", [Authorizer])));
 
     [Fact(DisplayName = "[APIL-241 AC6] a host with no protocol reads the REST and MCP lines as before")]
@@ -62,7 +60,7 @@ public sealed class ProtocolServiceAndPathTests
     [Fact(DisplayName = "[APIL-241 AC2] two registrations on one path stop start-up naming both, in assembly order")]
     public void Two_registrations_on_one_path_stop_start_up()
     {
-        var refused = Start(
+        var refused = StartRefusal(
             Build(_ => { }),
             Module(AuthSurface.Grpc, "AsmB", paths: ["/shop.Orders"]),
             Module(AuthSurface.Grpc, "AsmA", paths: ["/shop.Orders"]));
@@ -73,7 +71,7 @@ public sealed class ProtocolServiceAndPathTests
     [Fact(DisplayName = "[APIL-241 AC2] two protocols of one assembly on one path stop start-up")]
     public void Two_protocols_on_one_path_stop_start_up()
     {
-        var refused = Start(
+        var refused = StartRefusal(
             Build(_ => { }),
             Module(AuthSurface.Soap, "AsmA", paths: ["/wire"]), Module(AuthSurface.Grpc, "AsmA", paths: ["/wire"]));
 
@@ -83,7 +81,7 @@ public sealed class ProtocolServiceAndPathTests
     [Fact(DisplayName = "[APIL-241 AC2] paths that routing reads as one clash, and every clashing path has its line")]
     public void Case_and_slashes_do_not_tell_paths_apart()
     {
-        var refused = Start(
+        var refused = StartRefusal(
             Build(_ => { }),
             Module(AuthSurface.Soap, "AsmA", paths: ["/soap/Orders", "/soap/Items"]),
             Module(AuthSurface.Soap, "AsmB", paths: ["soap/orders/", "/SOAP/items"]));
@@ -103,7 +101,7 @@ public sealed class ProtocolServiceAndPathTests
             Paths = options => [options.Soap.Path], Map = _ => { }, Requires = [],
         };
 
-        var refused = Start(
+        var refused = StartRefusal(
             Build(options => options.Soap.Path = "/wire"), moved,
             Module(AuthSurface.Grpc, "AsmB", paths: ["/wire"]));
 
@@ -112,7 +110,7 @@ public sealed class ProtocolServiceAndPathTests
 
     [Fact(DisplayName = "[APIL-241 AC2] one registration that names its path twice is no clash, nor are two paths")]
     public void One_registration_may_name_its_path_twice() =>
-        Assert.Null(Start(
+        Assert.Null(StartRefusal(
             Build(_ => { }),
             Module(AuthSurface.Soap, "AsmA", paths: ["/soap/Orders", "/soap/orders/"]),
             Module(AuthSurface.Grpc, "AsmA", paths: ["/shop.Orders"])));

@@ -33,7 +33,6 @@ public static class ApiLiteExtensions
                 "Neemle.ApiLite: MapApiLite() was called without AddApiLite(); call builder.Services.AddApiLite() "
                 + "before builder.Build()");
         var (modules, hosts) = Registrations();
-        // A disabled protocol is dropped here: it has no route, requirement or path, so nothing of it is checked.
         var protocols = ApiLiteRegistry.ProtocolModules.Where(p => p.Enabled(options))
             .OrderBy(p => p.Assembly, StringComparer.Ordinal).ThenBy(p => p.Surface).ToList();
         var registered = Require(services, options, modules, hosts, protocols);
@@ -71,7 +70,6 @@ public static class ApiLiteExtensions
         return (modules, hosts);
     }
 
-    // Everything that stops start-up, in the order it is reported. The answer is the service check it asked with.
     private static FacadeAwareServiceCheck Require(
         IServiceProvider services, ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules,
         IReadOnlyList<ApiLiteMcpHostRegistration> hosts, IReadOnlyList<ApiLiteProtocolModule> protocols)
@@ -96,8 +94,6 @@ public static class ApiLiteExtensions
             throw new InvalidOperationException($"Neemle.ApiLite: {what}:\n" + string.Join("\n", lines));
     }
 
-    // One line per path that more than one protocol registration claims, naming each. One registration may name its
-    // path twice (a GET beside a POST). Routing ignores case and a slash at either end.
     private static IReadOnlyList<string> PathClashes(
         ApiLiteOptions options, IReadOnlyList<ApiLiteProtocolModule> protocols) =>
     [

@@ -7,14 +7,11 @@ using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241 AC3 and AC4: a disabled protocol is asked for nothing; an enabled one maps through the response-header
-// surface with the host's options and providers.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolMappingTests
 {
-    // Every member but the switch throws or refuses: a protocol that is off must not be asked for any of them.
-    private static ApiLiteProtocolModule Off(AuthSurface surface) => new()
+    private static ApiLiteProtocolModule SwitchedOffAndFailingIfAsked(AuthSurface surface) => new()
     {
         Assembly = "ProtocolAsm",
         Surface = surface,
@@ -40,7 +37,7 @@ public sealed class ProtocolMappingTests
     {
         var routes = Build(SwitchOff);
 
-        Assert.Null(Start(routes, Off(surface)));
+        Assert.Null(StartRefusal(routes, SwitchedOffAndFailingIfAsked(surface)));
 
         Assert.Equal(["/openapi.json"], ProtocolStartupFixture.Paths(routes));
     }
@@ -50,8 +47,8 @@ public sealed class ProtocolMappingTests
     {
         var routes = Build(options => options.Grpc.Enabled = false);
 
-        var refused = Start(
-            routes, Off(AuthSurface.Grpc),
+        var refused = StartRefusal(
+            routes, SwitchedOffAndFailingIfAsked(AuthSurface.Grpc),
             Module(AuthSurface.Soap, "ProtocolAsm", map: m => m.Endpoints.MapPost("/soap/Orders", () => "")));
 
         Assert.Null(refused);
@@ -64,7 +61,7 @@ public sealed class ProtocolMappingTests
         var seen = new List<ProtocolMapping>();
         var routes = Build(_ => { });
 
-        Start(
+        StartRefusal(
             routes,
             Module(AuthSurface.Grpc, "ProtocolAsm", map: seen.Add),
             Module(AuthSurface.Soap, "ProtocolAsm", map: seen.Add));
