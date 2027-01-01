@@ -1,0 +1,64 @@
+name: apil272-qa
+
+on:
+  push:
+    branches:
+      - apil272-qa
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: qa sweep, probes and mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Protocol tests with the QA sweep
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" \
+            --filter "FullyQualifiedName~Protocol&FullyQualifiedName!~ProtocolHeaderProbeQaTests"
+      - name: Header probes
+        if: always()
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" \
+            --filter "FullyQualifiedName~ProtocolHeaderProbeQaTests" \
+            || echo "QA-PROBE: at least one probe differs from REST"
+      - name: Mutants, each expected red
+        if: always()
+        run: |
+          survived=0
+          for mutant in list-ignored-before-operation list-ignored-for-operation pre-read-stores-principal provider-asked-twice; do
+            python3 -I .github/apil272-qa.py "$mutant"
+            if docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+                mcr.microsoft.com/dotnet/sdk:10.0 \
+                dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release; then
+              if docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+                  -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+                  dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+                  --filter "FullyQualifiedName~ProtocolRefusalParityTests|FullyQualifiedName~ProtocolCheckTests|FullyQualifiedName~ProtocolParitySweepQaTests"; then
+                echo "QA-MUTANT $mutant SURVIVED"; survived=1
+              else
+                echo "QA-MUTANT $mutant RED"
+              fi
+            else
+              echo "QA-MUTANT $mutant DID-NOT-BUILD"; survived=1
+            fi
+            git checkout -- src
+          done
+          exit "$survived"
