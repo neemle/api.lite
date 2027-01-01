@@ -1,0 +1,73 @@
+name: apil272-qa2
+
+on:
+  push:
+    branches:
+      - apil272-qa2
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: qa delta
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          mkdir -p .dev-temp/home
+          cat > .dev-temp/build.sh <<'EOF'
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+          EOF
+          cat > .dev-temp/test.sh <<'EOF'
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "$1"
+          EOF
+          bash .dev-temp/build.sh
+      - name: Protocol tests with the QA sweep and mark paths
+        run: bash .dev-temp/test.sh "FullyQualifiedName~Protocol&FullyQualifiedName!~ProtocolAssignProbeQaTests"
+      - name: Assign probe on the head
+        if: always()
+        run: |
+          if bash .dev-temp/test.sh "FullyQualifiedName~ProtocolAssignProbeQaTests"; then
+            echo "QA-ASSIGN head EQUAL"
+          else
+            echo "QA-ASSIGN head DIFFERS"
+          fi
+      - name: Assign probe with the previous ProviderWalk
+        if: always()
+        run: |
+          cp .github/ProviderWalk.a160ea9c.txt src/Neemle.ApiLite.Runtime/Auth/Chain/ProviderWalk.cs
+          bash .dev-temp/build.sh
+          if bash .dev-temp/test.sh "FullyQualifiedName~ProtocolAssignProbeQaTests"; then
+            echo "QA-ASSIGN previous EQUAL"
+          else
+            echo "QA-ASSIGN previous DIFFERS"
+          fi
+          git checkout -- src
+      - name: Mutants, each expected red
+        if: always()
+        run: |
+          survived=0
+          for mutant in header-not-put-back mark-not-stripped provider-asked-twice; do
+            python3 -I .github/apil272-qa2.py "$mutant"
+            if bash .dev-temp/build.sh; then
+              if bash .dev-temp/test.sh "FullyQualifiedName~ProtocolMarkQaTests|FullyQualifiedName~ProtocolCheckTests|FullyQualifiedName~ProtocolProviderHeaderTests"; then
+                echo "QA-MUTANT $mutant SURVIVED"; survived=1
+              else
+                echo "QA-MUTANT $mutant RED"
+              fi
+            else
+              echo "QA-MUTANT $mutant DID-NOT-BUILD"; survived=1
+            fi
+            git checkout -- src
+          done
+          exit "$survived"
