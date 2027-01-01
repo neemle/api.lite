@@ -84,8 +84,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
 
     internal string Of(ITypeSymbol type, int depth, ISymbol? member = null)
     {
-        var read = Opened(type);
-        var target = McpEnvelopeSchema.Unwrap(read).Target;
+        var (read, target) = Opening(type);
         if (IsAnyJson(target)) return "";
         if (IsFieldObject(target)) return wire.SystemTextJson ? "" : Typed("object");
         if ((Stated(read, target, member) ?? Unopened(target)) is { } stated) return stated;
@@ -117,9 +116,11 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         return members.OfType<ISymbol>();
     }
 
-    internal string? Name(ISymbol member)
+    internal string? Name(ISymbol member) => LeftOut(member) ? null : Spelled(member);
+
+    // The name a member is written under, whether or not an ignore attribute leaves it out.
+    internal string Spelled(ISymbol member)
     {
-        if (LeftOut(member)) return null;
         var source = member is IPropertySymbol property ? WireMembers.NameSource(property, cache) : member;
         var attributes = source.GetAttributes();
         var named = wire.NameAttributes
@@ -139,9 +140,12 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         _ => false,
     };
 
+    // A member System.Text.Json writes as entries of its owner, under no name of its own.
+    internal bool Flattened(ISymbol member) => wire.SystemTextJson && Has(member, ExtensionData);
+
     private bool LeftOut(ISymbol member)
     {
-        if (wire.SystemTextJson && Has(member, ExtensionData)) return true;
+        if (Flattened(member)) return true;
         if (member is IPropertySymbol property)
             return WireMembers.Ignore(property, wire.Ignore, cache) == IgnoreKind.Always;
         return member.GetAttributes().Any(a =>
@@ -150,6 +154,13 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
 
     private static bool Has(ISymbol member, string attribute) =>
         member.GetAttributes().Any(a => a.ClassName() == attribute);
+
+    // The declared type with the wrappers of a member taken off it, and what that type is once a null is allowed for.
+    internal (ITypeSymbol Read, ITypeSymbol Target) Opening(ITypeSymbol declared)
+    {
+        var read = Opened(declared);
+        return (read, McpEnvelopeSchema.Unwrap(read).Target);
+    }
 
     private ITypeSymbol Opened(ITypeSymbol type) =>
         McpEnvelopeSchema.Unwrap(type).Target is INamedTypeSymbol { TypeArguments.Length: 1 } wrapper
@@ -175,7 +186,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         || type.OriginalDefinition.ToDisplayString()
             is McpEnvelopeSchema.JsonLiteValueType or "System.Text.Json.JsonElement";
 
-    private static string? Unopened(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString() switch
+    internal static string? Unopened(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString() switch
     {
         "Neemle.ApiLite.Clearable<T>" or "Neemle.ApiLite.StrictNumeric<T>" => Typed("object"),
         "Neemle.ApiLite.McpFragmentValue<T>" => "",
@@ -221,7 +232,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
         && Marked(declared);
 
-    private string? Stated(ITypeSymbol read, ITypeSymbol target, ISymbol? member)
+    internal string? Stated(ITypeSymbol read, ITypeSymbol target, ISymbol? member)
     {
         var declared = Attributes(member);
         if (Converted(declared))
@@ -268,11 +279,12 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
     private static IEnumerable<INamedTypeSymbol> Contracts(ITypeSymbol type) =>
         type is INamedTypeSymbol named ? named.AllInterfaces.Concat([named]) : type.AllInterfaces;
 
-    internal static ITypeSymbol? DictionaryValue(ITypeSymbol type) => Contracts(type)
+    internal static INamedTypeSymbol? DictionaryContract(ITypeSymbol type) => Contracts(type)
         .FirstOrDefault(i => i.OriginalDefinition.ToDisplayString()
             is "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>"
-                or "System.Collections.Generic.IDictionary<TKey, TValue>")
-        ?.TypeArguments[1];
+                or "System.Collections.Generic.IDictionary<TKey, TValue>");
+
+    internal static ITypeSymbol? DictionaryValue(ITypeSymbol type) => DictionaryContract(type)?.TypeArguments[1];
 
     internal static ITypeSymbol? Item(ITypeSymbol type) =>
         type is IArrayTypeSymbol array
