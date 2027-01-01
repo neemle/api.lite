@@ -50,7 +50,7 @@ internal static class OperationCallReader
             method.ContainingType.ToDisplayString(),
             [.. constructor.Parameters.Select(p => p.Type.ToDisplayString())],
             method.Name, operation.Parameters.Count);
-        var mask = operation.Refusals is { Mask.Length: > 0 } declared ? declared : null;
+        var mask = operation.Refusals is { } declared && declared.Mask.Length > 0 ? declared : null;
         return new OperationCallModel(
             ClassName(method), target, operation.Security.Authorize, operation.Returns.OkType!, mask);
     }
