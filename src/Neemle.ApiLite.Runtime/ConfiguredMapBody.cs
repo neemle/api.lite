@@ -34,7 +34,22 @@ public readonly record struct ConfiguredMapBody(
         ArgumentNullException.ThrowIfNull(container);
 
         var bytes = await RequestBody.ReadDeclaredAsync(request, request.HttpContext.RequestAborted);
-        if (bytes is null) return NotRead;
+        return bytes is null ? NotRead : Admit(bytes, container, allowsStringArrayValues, allowsObjectValues);
+    }
+
+    public static ConfiguredMapBody Read(
+        byte[] utf8, string container, bool allowsStringArrayValues, bool allowsObjectValues)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        ArgumentNullException.ThrowIfNull(container);
+
+        var text = RequestBody.Utf8Text(utf8);
+        return text is null ? NotRead : Admit(text, container, allowsStringArrayValues, allowsObjectValues);
+    }
+
+    private static ConfiguredMapBody Admit(
+        byte[] bytes, string container, bool allowsStringArrayValues, bool allowsObjectValues)
+    {
         JsonDocument parsed;
         try { parsed = JsonDocument.Parse(bytes); }
         catch (JsonException) { return NotRead; }

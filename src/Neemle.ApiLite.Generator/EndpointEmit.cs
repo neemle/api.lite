@@ -58,7 +58,7 @@ internal static class EndpointEmit
         var s = new List<CsStatement>();
         if (a.Authorize) s.AddRange(Authenticate(b, a));
         s.AddRange(GateQuestions.InOrder(Gates(b, a), [Admission(b)], Permission(b, a)));
-        s.Add(Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray())));
+        s.Add(Controller(a));
         s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
         var handler = Cs.AsyncLambda(Cs.Body(s.ToArray()), Cs.LambdaParameter("ctx", Cs.Type("HttpContext")));
@@ -147,9 +147,15 @@ internal static class EndpointEmit
             ? StampedValue(hook.Own.IdType, GateQuestions.Stamped(HostFacts(facts), hook.Own))
             : Cs.Id(IdLocal(hook.Own.Token));
 
+    internal static CsStatement Controller(EndpointAction a) =>
+        Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray()));
+
+    internal static CsExpression ActionCall(EndpointAction a) =>
+        Cs.Id("__c").Member(a.Name).Call(a.CallArgs.ToArray()).Await();
+
     private static CsStatement Invoke(ApiLiteBindings b, EndpointAction a)
     {
-        var call = Cs.Id("__c").Member(a.Name).Call(a.CallArgs.ToArray()).Await();
+        var call = ActionCall(a);
         var held = a.OkStatus && (a.OkJsonLiteType is not null || a.OkTypeName is not null);
         var outcome = held ? Cs.Id("__o") : call;
         var status = Cs.Id("__o").Member("OkStatusCode");
@@ -427,7 +433,7 @@ internal static class EndpointEmit
 
     private static CsExpression Forbidden(ApiLiteBindings b) => Global(b.ApiHelpers).Member("Forbidden").Call();
 
-    private static CsExpression Service(string type) =>
+    internal static CsExpression Service(string type) =>
         (Ctx.Member("RequestServices").Member("GetRequiredService") with { TypeArguments = new Values<CsType>(new[] { GlobalType(type) }) }).Call();
 
     internal static string Error(string message) => ValidationResponse.ErrorBody(message);

@@ -26,6 +26,22 @@ public static class RequiredBody
         return found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
     }
 
+    public static string? FindMessage(
+        byte[] utf8, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        var found = Search(RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, 1);
+        return found.Count == 0 ? null : found[0].Message;
+    }
+
+    public static IReadOnlyList<ValidationError> FindAll(
+        byte[] utf8, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
+    {
+        ArgumentNullException.ThrowIfNull(utf8);
+        return Search(
+            RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
+    }
+
     // A field a rule of the type has already reported keeps the rule's entry: the rule says why in its own words.
     public static void AddTo(ValidationErrorSink sink, string field, string message)
     {
@@ -62,7 +78,13 @@ public static class RequiredBody
     {
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
-        if (RequestBody.Utf8Text(sent, charset) is not { } utf8) return [];
+        return Search(RequestBody.Utf8Text(sent, charset), shape, spelling, maxDepth, limit);
+    }
+
+    private static IReadOnlyList<ValidationError> Search(
+        byte[]? utf8, string shape, Spelling spelling, int maxDepth, int limit)
+    {
+        if (utf8 is null) return [];
         try
         {
             using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
