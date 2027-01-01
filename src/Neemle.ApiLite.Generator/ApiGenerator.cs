@@ -165,10 +165,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
-    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, ApiLiteBindings b) =>
+    internal static IEnumerable<CsStatement> BodyStatements(
+        AParam p, string? json, ApiLiteBindings b, BodyBinding.Source source) =>
         BodyEmit.Statements(new BodyBinding(
             p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.Underlying,
-            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape, ValidationOptions.From(b).ListErrors));
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape, ValidationOptions.From(b).ListErrors),
+            source);
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -271,31 +273,17 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     if (p.InertValidation)
                         spc.ReportDiagnostic(Diagnostic.Create(InertParameterValidation, null, p.Name, a.Name, a.Route));
 
-                    var checks = EndpointEmit.Checks(p.Name, p.Kind, p.QueryType, p.QueryRequired, p.Doc);
-
                     switch (p.Kind)
                     {
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
                         case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
-                        case "current":
-                            callArgs.Add(p.TypeFull == "System.Guid" ? CurrentUserEmit.Id : Cs.Id("__uid"));
-                            continue;
-                        case "pat":
-                            if (!p.Nullable)
+                        case "current" or "pat" or "route" or "query":
+                            if (p is { Kind: "pat", Nullable: false })
                                 spc.ReportDiagnostic(Diagnostic.Create(NonNullableCurrentPat, null, p.Name, a.Name, a.Route));
-                            bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
-                            break;
-                        case "route":
-                            bindings.AddRange(
-                                plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken)
-                                    ? new[] { EndpointEmit.Route(p.Name, EndpointEmit.HookId(plan)) }
-                                    : RouteBinding.Bind(p.Name, p.QueryType, p.QueryRequired));
-                            bindings.AddRange(checks);
-                            break;
-                        case "query":
-                            bindings.AddRange(EndpointEmit.Query(p.Name, p.QueryType!, p.QueryRequired));
-                            bindings.AddRange(checks);
-                            break;
+                            var bound = ArgumentBinding.Of(p, plan, EndpointEmit.Rest);
+                            bindings.AddRange(bound.Statements);
+                            callArgs.Add(bound.Argument);
+                            continue;
                         default:
                             if (json is null && !b.UsesJsonLite)
                             {
@@ -304,7 +292,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(BodyStatements(p, json, b));
+                                bindings.AddRange(BodyStatements(p, json, b, BodyEmit.Rest));
                             }
                             break;
                     }
