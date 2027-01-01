@@ -19,6 +19,7 @@ internal static class ProtocolNameChecks
             .Concat(operations.SelectMany(Invalid))
             .Concat(SameServices(operations))
             .Concat(SameOperations(operations))
+            .Concat(operations.Where(one => one.Protocol == ProtocolNames.Grpc).SelectMany(SameJsonNames))
             .Concat(operations.GroupBy(one => one.Scope, StringComparer.Ordinal)
                 .SelectMany(scope => Names(ProtocolScopeNames.Of(scope.ToList()).ToList())));
 
@@ -56,6 +57,15 @@ internal static class ProtocolNameChecks
                 + string.Join(" and ", methods.Select(one => one.Action.Signature)) + " both give the operation '"
                 + methods[0].Name + "' of the service '" + methods[0].Owner.Name + "'; rename one, or name it on "
                 + OnAction(methods[0])));
+
+    private static IEnumerable<Finding> SameJsonNames(ProtocolOperation operation) =>
+        ProtocolContents.Of(operation).Fields
+            .GroupBy(field => (field.Message, Json: ProtocolNames.JsonName(field.Name)))
+            .Select(alike => (alike.Key.Json, Fields: alike.Select(field => field.Name)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()))
+            .Where(alike => alike.Fields.Count > 1)
+            .Select(alike => OfAction(operation, "the fields '" + string.Join("' and '", alike.Fields)
+                + "' of one message have one protobuf JSON name, '" + alike.Json + "'; rename one"));
 
     private static IEnumerable<Finding> Names(List<ProtocolScopeNames.Entry> entries) =>
         entries

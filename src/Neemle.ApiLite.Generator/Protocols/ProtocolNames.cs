@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -46,9 +47,13 @@ internal static class ProtocolNames
 
     internal static string EnumValue(string enumeration, string member) => enumeration + "_" + member;
 
-    internal static string Nested(string field, string suffix) =>
-        string.Concat(field.Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1))) + suffix;
+    internal static string Nested(string field, string suffix) => Capitalised(field.Split('_')) + suffix;
+
+    internal static string JsonName(string field)
+    {
+        var parts = field.Split('_');
+        return parts[0] + Capitalised(parts.Skip(1));
+    }
 
     internal static bool IsCallName(string protocol, string name) =>
         (protocol == Grpc ? Identifier : AsciiXmlName).IsMatch(name);
@@ -60,6 +65,10 @@ internal static class ProtocolNames
 
     internal static bool IsNamespace(string space) =>
         space.All(c => c is > ' ' and < '\u007f') && Uri.IsWellFormedUriString(space, UriKind.Absolute);
+
+    private static string Capitalised(IEnumerable<string> parts) =>
+        string.Concat(parts.Where(part => part.Length > 0)
+            .Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1)));
 
     private static bool IsXmlName(string name) =>
         XmlConvert.IsStartNCNameChar(name.FirstOrDefault()) && name.All(XmlConvert.IsNCNameChar);

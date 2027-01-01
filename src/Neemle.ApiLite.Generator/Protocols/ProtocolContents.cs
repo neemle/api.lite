@@ -8,18 +8,20 @@ internal sealed record ProtocolContents(
     IReadOnlyList<WireShape.Message> Requests, IReadOnlyList<WireShape.Message> Results,
     IReadOnlyList<WireShape.Enumeration> Enums, IReadOnlyList<ProtocolContents.Field> Fields)
 {
+    private const string Request = "request";
+    private const string Response = "response";
+
     internal static ProtocolContents Of(ProtocolOperation operation)
     {
         var shape = operation.Shape;
-        var fields = operation.Action.Sent
-            .Select(name => new Field(name, "a parameter of " + operation.Action.Display))
-            .ToList();
-        var requests = new Side(shape.Requests, fields);
-        foreach (var body in shape.Bodies)
-            requests.Root(body.Value, new Field(body.Name, "a parameter of " + operation.Action.Display));
-        var results = new Side(shape.Results, fields);
+        var parameter = "a parameter of " + operation.Action.Display;
+        var fields = operation.Action.Sent.Select(name => new Field(name, parameter, Request)).ToList();
+        var requests = new Side(shape.Requests, fields, Request);
+        foreach (var body in shape.Bodies) requests.Root(body.Value, new Field(body.Name, parameter, Request));
+        var results = new Side(shape.Results, fields, Response);
         if (shape.Result is { } result)
-            results.Root(result, new Field(ProtocolNames.ResultField, "the result of " + operation.Action.Display));
+            results.Root(result, new Field(
+                ProtocolNames.ResultField, "the result of " + operation.Action.Display, Response));
         return new ProtocolContents(requests.Reached, results.Reached, [.. shape.Enums.Where(Named)], fields);
     }
 
@@ -33,9 +35,9 @@ internal sealed record ProtocolContents(
     private static bool Named(WireShape.Enumeration one) =>
         !one.Flags && one.Underlying is not (WireShape.Kind.UInt32 or WireShape.Kind.Int64 or WireShape.Kind.UInt64);
 
-    internal sealed record Field(string Name, string Owner);
+    internal sealed record Field(string Name, string Owner, string Message);
 
-    private sealed class Side(EquatableArray<WireShape.Message> messages, List<Field> fields)
+    private sealed class Side(EquatableArray<WireShape.Message> messages, List<Field> fields, string side)
     {
         private readonly Dictionary<string, WireShape.Message> reached = new(StringComparer.Ordinal);
         private readonly Queue<WireShape.Message> pending = new();
@@ -45,21 +47,25 @@ internal sealed record ProtocolContents(
         internal void Root(WireShape.Value value, Field field)
         {
             if (value is { Form: WireShape.Form.Object, Nullable: false, ThreeState: WireShape.ThreeState.None })
-                Members(messages.First(message => message.Id == value.Type));
+                Members(messages.First(message => message.Id == value.Type), side);
             else
             {
                 fields.Add(field);
                 Follow(value);
             }
 
-            while (pending.Count > 0) Members(pending.Dequeue());
+            while (pending.Count > 0)
+            {
+                var declared = pending.Dequeue();
+                Members(declared, side + " " + declared.Id);
+            }
         }
 
-        private void Members(WireShape.Message message)
+        private void Members(WireShape.Message message, string within)
         {
             foreach (var member in message.Members)
             {
-                fields.Add(new Field(member.Name, "a member of " + Plain(message.Id)));
+                fields.Add(new Field(member.Name, "a member of " + Plain(message.Id), within));
                 Follow(member.Value);
             }
         }

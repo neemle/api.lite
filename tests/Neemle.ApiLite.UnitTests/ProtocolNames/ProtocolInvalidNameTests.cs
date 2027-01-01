@@ -1,3 +1,4 @@
+using System.Xml;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.NamesFixture;
@@ -129,6 +130,17 @@ public sealed class ProtocolInvalidNameTests
                 + "', the field name of a parameter of Shop.OrdersController.Read, is no valid gRPC name; rename it")],
             Errors(Orders("[Grpc] " + action)));
         Assert.Empty(Errors(Orders("[Soap] " + action)));
+    }
+
+    [Fact(DisplayName = "[APIL-273 AC3] a SOAP name is one the .NET XML reader reads, and it reads no supplementary "
+        + "character in a name")]
+    public void A_name_the_xml_reader_refuses_is_refused()
+    {
+        const string Name = "\U00020000code";
+        using var reader = XmlReader.Create(new StringReader("<" + Name + "/>"));
+
+        Assert.Throws<XmlException>(() => reader.Read());
+        Assert.False(ProtocolNames.IsName(ProtocolNames.Soap, Name));
     }
 
     [Fact(DisplayName = "[APIL-273 AC3] an enum member gRPC cannot name is refused; SOAP writes it as a value")]

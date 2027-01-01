@@ -184,6 +184,30 @@ public sealed class ProtocolClashTests
             Errors(declarations));
     }
 
+    [Fact(DisplayName = "[APIL-273 AC3] fields of one protobuf JSON name are refused once in a message, and fields of "
+        + "two messages are apart; SOAP keeps both")]
+    public void Two_fields_of_one_json_name_are_refused()
+    {
+        var declarations = """
+            public sealed record Row(
+                [property: JsonPropertyName("order_id")] string Legacy,
+                [property: JsonPropertyName("orderId")] string Current);
+            public sealed record Filter([property: JsonPropertyName("page_size")] int Size);
+            public sealed record Page([property: JsonPropertyName("pageSize")] int Size);
+            """
+            + Controller("OrdersController", """
+                [Grpc] [Soap] [Post("")]
+                public Task<Outcome<Page>> Add(Filter filter) => null!;
+                [Grpc] [Soap] [Get("")] public Task<Outcome<List<Row>>> Read() => null!;
+                """);
+
+        Assert.Equal(
+            [Refused("Shop.OrdersController.Read", "gRPC",
+                "the fields 'orderId' and 'order_id' of one message have one protobuf JSON name, 'orderId'; rename "
+                + "one")],
+            Errors(declarations));
+    }
+
     [Fact(DisplayName = "[APIL-273 AC3] two enum values that give one name are refused")]
     public void Two_values_of_one_name_are_refused()
     {

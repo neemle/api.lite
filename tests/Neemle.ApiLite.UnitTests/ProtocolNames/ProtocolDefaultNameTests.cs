@@ -62,6 +62,14 @@ public sealed class ProtocolDefaultNameTests
     public void A_holder_is_named_after_its_field(string field, string suffix, string name) =>
         Assert.Equal(name, ProtocolNames.Nested(field, suffix));
 
+    [Theory(DisplayName = "[APIL-273 AC3] the protobuf JSON name of a field drops each _ and raises the next letter")]
+    [InlineData("order_id", "orderId")]
+    [InlineData("orderId", "orderId")]
+    [InlineData("_id", "Id")]
+    [InlineData("a__b_", "aB")]
+    public void A_field_has_a_protobuf_json_name(string field, string name) =>
+        Assert.Equal(name, ProtocolNames.JsonName(field));
+
     [Fact(DisplayName = "[APIL-273 AC1] an enum value is <Enum>_<Member> and a holder's own field is value or values")]
     public void The_value_and_inner_field_names()
     {
