@@ -25,11 +25,12 @@ internal static class OperationCallReader
 
     private static List<Routed> Routes(IMethodSymbol method, ModelDeclarations declarations)
     {
-        var rest = ApiGenerator.ReadController(method.ContainingType, declarations).Actions;
-        return OperationReader.Read(method.ContainingType, declarations)
-            .Select((read, index) => new Routed(read.Method, read.Operation, rest[index]))
-            .Where(x => SymbolEqualityComparer.Default.Equals(x.Method, method))
+        var reads = OperationReader.VerbsOf(method, ApiGenerator.ReadRoutePrefix(method.ContainingType))
+            .Select(x => (x.Method, Operation: OperationReader.Read(
+                x.Method, x.Verb, x.RawRoute, x.Route, declarations)))
             .ToList();
+        var rest = ApiGenerator.ReadController(method.ContainingType, declarations, reads: reads).Actions;
+        return reads.Select((read, index) => new Routed(read.Method, read.Operation, rest[index])).ToList();
     }
 
     private static string? Refusal(IReadOnlyList<Routed> routed, Compilation compilation, Settings settings)
