@@ -21,7 +21,7 @@ REPLACED = {
 
 APPENDED = {
     "emitter-names-authorizer": (
-        MASKING, '\ninternal static class QaProbe { internal const string Named = "global::Neemle.ApiLite.IAuthorizer"; }\n'),
+        GATES, '\ninternal static class QaProbe { internal const string Named = "global::Neemle.ApiLite.IAuthorizer"; }\n'),
     "emitter-names-security-attribute": (
         MASKING, '\ninternal static class QaProbe { internal const string Named = "Neemle.ApiLite.AuthorizeAttribute"; }\n'),
     "runtime-names-admission-stage": (

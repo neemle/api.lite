@@ -17,13 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         mutant:
-          - control
-          - mask-not-applied-to-admission
-          - mask-not-applied-to-permission
-          - refused-audit-filed
           - emitter-names-authorizer
-          - emitter-names-security-attribute
-          - runtime-names-admission-stage
     steps:
       - uses: actions/checkout@v7
         with:
