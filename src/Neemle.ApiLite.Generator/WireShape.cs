@@ -11,21 +11,68 @@ namespace Neemle.ApiLite.Generator;
 // APIL-222: the types of an action's request body and of its result, each described once, with the wire names of their
 // members in wire order. Which members and under which names is asked of REST's own readers (OpenApiBodySchema for a
 // request, WireMembers for what the codec writes), and whether a type can be read is asked of the codec itself. It is
-// a value (two reads of one action are equal), holds no Roslyn symbol and constructs nothing.
+// a value (two reads of one action are equal), holds no Roslyn symbol and constructs nothing. Its values, members and
+// types carry what a message table, an XML model and a contract text need (APIL-268), read by WireShapeFacts.
 internal sealed record WireShape(
     EquatableArray<WireShape.Member> Bodies, EquatableArray<WireShape.Message> Requests, WireShape.Value? Result,
     EquatableArray<WireShape.Message> Results, EquatableArray<string> Reasons)
 {
+    internal EquatableArray<Enumeration> Enums { get; init; } = EquatableArray<Enumeration>.Empty;
+
+    internal EquatableArray<Pin> Pins { get; init; } = EquatableArray<Pin>.Empty;
+
     // What a value is on the wire. Refused is a value that has no description: Reasons says why.
     internal enum Form { Scalar, Enum, Json, Object, List, Map, Refused }
 
+    // The .NET type of a scalar, and the underlying type of an enum, which is one of the integers.
+    internal enum Kind
+    {
+        None, Bool, SByte, Int16, Int32, Int64, Byte, UInt16, UInt32, UInt64, Single, Double, Decimal, Char, String,
+        Uri, Guid, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, Bytes,
+    }
+
+    // The wrapper a member is declared with: it tells a value that was not sent from a null or an empty one.
+    internal enum ThreeState { None, Optional, Clearable, StrictNumeric }
+
+    // One thing the OpenAPI document of REST says of a member: a JSON Schema keyword and its value as JSON.
+    internal sealed record Rule(string Keyword, string Value);
+
+    // Name is the member's name in C#; JsonName is what the codec writes for its value where the enum is a string.
+    internal sealed record EnumMember(string Name, string JsonName, decimal Value);
+
+    // An enum of either side, described once. Name is the type's own name, as for a message.
+    internal sealed record Enumeration(
+        string Id, string Name, bool Flags, Kind Underlying, EquatableArray<EnumMember> Members);
+
+    // The field number pinned on a route or query parameter: a body parameter and a member carry their own.
+    internal sealed record Pin(string Name, int Number);
+
     // Type names a scalar or an enum, and for an object the Id of its message; Element is the value of a list or of a
-    // map. Json is a value told as JSON text.
-    internal sealed record Value(Form Form, string Type = "", Value? Element = null);
+    // map. Json is a value told as JSON text. Nullable says the declared type allows a null, Kind is a scalar's, and
+    // ThreeState is the wrapper the declared type has, of an element as of a member.
+    internal sealed record Value(Form Form, string Type = "", Value? Element = null, Kind Kind = Kind.None)
+    {
+        internal bool Nullable { get; init; }
 
-    internal sealed record Member(string Name, Value Value);
+        internal ThreeState ThreeState { get; init; }
+    }
 
-    internal sealed record Message(string Id, EquatableArray<Member> Members);
+    // Defaulted: a member left out keeps a value that is not null, as REST's required members are decided. Required and
+    // Rules are what the OpenAPI document states of a request member; a result has neither. Rules are of the action
+    // at hand: a type that one of several actions states no rules for is to be told without them.
+    internal sealed record Member(string Name, Value Value)
+    {
+        internal bool Defaulted { get; init; }
+
+        internal int? Number { get; init; }
+
+        internal bool Required { get; init; }
+
+        internal EquatableArray<Rule> Rules { get; init; } = EquatableArray<Rule>.Empty;
+    }
+
+    // Name is the type's own name, which the OpenAPI component of it starts from; two types may share it.
+    internal sealed record Message(string Id, string Name, EquatableArray<Member> Members);
 
     // The operation is the reading of the same action; the settings are the ones REST's generators read the build by.
     internal static WireShape Of(
@@ -33,26 +80,42 @@ internal sealed record WireShape(
         ApiLiteBindings bindings)
     {
         var settings = wire.In(compilation);
-        var reasons = new List<string>();
-        var read = new Walk(compilation, settings, false, reasons);
-        var bodies = action.Parameters.Zip(operation.Parameters, (symbol, sent) => (symbol.Type, Sent: sent))
-            .Where(x => x.Sent.Role == ParameterRole.Body)
-            .Select(x => new Member(x.Sent.Name, read.Site(x.Type, null, x.Sent.Name, 0)))
+        var shared = new Sides(ValidationOptions.From(bindings).PublishExisting, [], []);
+        var read = new Walk(compilation, settings, false, shared);
+        var sent = action.Parameters.Zip(operation.Parameters, (symbol, told) => (Symbol: symbol, Sent: told))
+            .ToArray();
+        var bodies = sent.Where(x => x.Sent.Role == ParameterRole.Body)
+            .Select(x => read.Body(x.Symbol, x.Sent.Name))
             .ToImmutableArray();
-        var written = new Walk(compilation, settings, true, reasons);
+        var written = new Walk(compilation, settings, true, shared);
         var result = operation.Returns.Carrier == bindings.Outcome
             ? written.Site(ApiGenerator.OutcomeShape(action.ReturnType)!.TypeArguments[0], null, "result", 0)
             : null;
-        return new WireShape(bodies, read.Finish(), result, written.Finish(), [.. reasons]);
+        var requests = read.Finish();
+        var results = written.Finish();
+        var pins = sent.Where(x => x.Sent.Role is ParameterRole.Route or ParameterRole.Query)
+            .Select(x => (x.Sent.Name, Number: WireShapeFacts.Number(x.Symbol)))
+            .Where(x => x.Number is not null)
+            .Select(x => new Pin(x.Name, x.Number!.Value))
+            .ToImmutableArray();
+        return new WireShape(bodies, requests, result, results, [.. shared.Reasons])
+        {
+            Enums = [.. shared.Enums],
+            Pins = pins,
+        };
     }
 
+    // What the request and the result of an action share: the setting, and what both add to.
+    private sealed record Sides(bool PublishExisting, List<string> Reasons, List<Enumeration> Enums);
+
     // One side of an action: the request, read, or the result, written.
-    private sealed class Walk(
-        Compilation compilation, OpenApiWireSettings wire, bool written, List<string> reasons)
+    private sealed class Walk(Compilation compilation, OpenApiWireSettings wire, bool written, Sides shared)
     {
         // The limit json.lite's planner puts on the parts of one closed type. A generic that nests itself with a
         // growing argument passes it, or the depth limit, and no name is spelt for a type beyond it.
         private const int MaxParts = 256;
+
+        private const string RequiredAttribute = "Neemle.ApiLite.Validation.RequiredAttribute";
 
         private static readonly Value Text = new(Form.Json);
 
@@ -62,6 +125,23 @@ internal sealed record WireShape(
         private readonly Queue<(INamedTypeSymbol Type, string Id, string Path, int Depth)> pending = new();
         private readonly List<(ITypeSymbol Type, string Path)> sites = [];
         private readonly List<string> refusedAt = [];
+        private readonly RequiredMembers required = new(wire, compilation.Assembly);
+
+        // Which messages state their rules, as OpenApiRuleReach decides it for the OpenAPI document.
+        private readonly List<string> unproven = [];
+        private readonly List<(string From, string To)> references = [];
+
+        internal Member Body(IParameterSymbol parameter, string name)
+        {
+            var value = Site(parameter.Type, null, name, 0);
+            if (!WireShapeFacts.Validated(parameter.Type, compilation.Assembly))
+                unproven.AddRange(WireShapeFacts.Referenced(value));
+            return new Member(name, value)
+            {
+                Defaulted = RequiredMembers.Defaulted(parameter, parameter.Type),
+                Number = WireShapeFacts.Number(parameter),
+            };
+        }
 
         // A root or a member: the places a reason of the codec is told at.
         internal Value Site(ITypeSymbol type, ISymbol? member, string path, int depth)
@@ -78,21 +158,55 @@ internal sealed record WireShape(
             while (pending.Count > 0)
             {
                 var next = pending.Dequeue();
-                messages.Add(new Message(next.Id, Members(next.Type, next.Path, next.Depth)));
+                messages.Add(new Message(next.Id, next.Type.Name, Members(next.Type, next.Id, next.Path, next.Depth)));
             }
 
             if (!wire.SystemTextJson) AskCodec();
-            return [.. messages];
+            var silent = OpenApiRuleReach.Below(unproven, references);
+            return [.. messages.Select(message => silent.Contains(message.Id) ? Silent(message) : message)];
         }
 
-        private ImmutableArray<Member> Members(INamedTypeSymbol type, string path, int depth)
+        private static Message Silent(Message message) => message with
+        {
+            Members = [.. message.Members.Select(member => member with { Rules = EquatableArray<Rule>.Empty })],
+        };
+
+        private ImmutableArray<Member> Members(INamedTypeSymbol type, string id, string path, int depth)
         {
             var members = new List<Member>();
+            var enforced = written ? [] : ValidationGenerator.Enforced(type, compilation.Assembly);
             foreach (var (member, spelt) in written ? Written(type) : Read(type))
                 if (spelt is { } name)
-                    members.Add(new Member(
-                        name, Site(OpenApiBodySchema.TypeOf(member), member, path + "." + name, depth)));
+                {
+                    var value = Site(OpenApiBodySchema.TypeOf(member), member, path + "." + name, depth);
+                    // The codec orders and names by the root of an override slot; what an object holds, and what is
+                    // pinned, is the most derived declaration's.
+                    var exposed = written ? WireShapeFacts.Exposed(type, member) : member;
+                    var fact = new Member(name, value)
+                    {
+                        Defaulted = required.HasDefault(type, exposed),
+                        Number = WireShapeFacts.NumberOf(type, exposed, compilation.Assembly, wire.SystemTextJson),
+                    };
+                    members.Add(written ? fact : Stated(type, id, member, fact, enforced));
+                }
+
             return [.. members];
+        }
+
+        // What the OpenAPI document states of a request member. A configured map takes no rules there, and leads to
+        // no other type.
+        private Member Stated(
+            INamedTypeSymbol type, string id, ISymbol member, Member fact, IReadOnlyList<ValidationRule> enforced)
+        {
+            var demanded = member.GetAttributes().Any(a => a.ClassName() == RequiredAttribute)
+                || required.Demands(type, member);
+            if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is not null)
+                return fact with { Required = demanded };
+            var rules = enforced.Where(rule => rule.Member == member.Name).ToList();
+            var referenced = WireShapeFacts.Referenced(fact.Value).ToArray();
+            if (rules.All(rule => rule.Kind != ValidationKinds.ValidKind)) unproven.AddRange(referenced);
+            references.AddRange(referenced.Select(to => (id, to)));
+            return fact with { Required = demanded, Rules = WireShapeFacts.Published(rules, shared.PublishExisting) };
         }
 
         private IEnumerable<(ISymbol Member, string? Name)> Read(INamedTypeSymbol type) =>
@@ -112,11 +226,26 @@ internal sealed record WireShape(
                 return Refuse(path, "a type of more than " + MaxParts + " parts, as a generic that nests itself "
                     + "with a growing argument becomes, has no end to describe");
             var (read, target) = rest.Opening(declared);
+            var nullable = RequiredMembers.AllowsNull(declared) || RequiredMembers.AllowsNull(read);
+            return Formed(read, target, member, path, depth) with
+            {
+                Nullable = nullable,
+                ThreeState = WireShapeFacts.ThreeStateOf(declared),
+            };
+        }
+
+        private Value Formed(ITypeSymbol read, ITypeSymbol target, ISymbol? member, string path, int depth)
+        {
             if (target.TypeKind == TypeKind.TypeParameter)
                 return Refuse(path, "'" + target.Name + "' is an open generic parameter");
             if (OpenApiBodySchema.IsAnyJson(target)) return Text;
             if (OpenApiBodySchema.IsFieldObject(target))
-                return OpenApiBodySchema.DictionaryContract(target) is null ? Text : new Value(Form.Map, Element: Text);
+                return OpenApiBodySchema.DictionaryContract(target) is { } held
+                    ? new Value(Form.Map, Element: Text with
+                    {
+                        Nullable = RequiredMembers.AllowsNull(held.TypeArguments[1]),
+                    })
+                    : Text;
             // "" is how REST publishes a value the host converts itself.
             if (rest.Stated(read, target, member) is "" || OpenApiBodySchema.Unopened(target) is not null)
                 return Text;
@@ -125,9 +254,10 @@ internal sealed record WireShape(
 
         private Value Shaped(ITypeSymbol target, string path, int depth)
         {
-            if (target.TypeKind == TypeKind.Enum) return new Value(Form.Enum, OpenApiBodySchema.Identity(target));
+            if (target.TypeKind == TypeKind.Enum) return Enumerated((INamedTypeSymbol)target);
             if (OpenApiBodySchema.Scalar(target) is not null)
-                return new Value(Form.Scalar, OpenApiBodySchema.Identity(target));
+                return new Value(
+                    Form.Scalar, OpenApiBodySchema.Identity(target), Kind: WireShapeFacts.KindOf(target));
             // A type of the application is expanded into its members, whatever collection it also is.
             if (OpenApiBodySchema.Referable(target) is { } named) return Reference(named, path, depth);
             // A list or a map is a level of its own, as in the OpenAPI document: an interface can collect itself.
@@ -141,10 +271,19 @@ internal sealed record WireShape(
                 : Refuse(path, "'" + target.ToDisplayString() + "' has no JSON shape REST reads");
         }
 
-        // A type met before is only referred to, which is what ends a type that contains itself.
-        private Value Reference(INamedTypeSymbol type, string path, int depth)
+        private Value Enumerated(INamedTypeSymbol type)
         {
             var id = OpenApiBodySchema.Identity(type);
+            if (shared.Enums.All(known => known.Id != id)) shared.Enums.Add(WireShapeFacts.Enumerated(type, id));
+            return new Value(Form.Enum, id);
+        }
+
+        // A type met before is only referred to, which is what ends a type that contains itself. A generic closed
+        // over a nullable reference type is another message than the same one closed over the type itself.
+        private Value Reference(INamedTypeSymbol type, string path, int depth)
+        {
+            var id = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+                .ToDisplayString(RequiredMembers.Annotated);
             if (!found.Contains(id))
             {
                 if (depth >= OpenApiBodySchema.MaxDepth) return TooDeep(path);
@@ -163,7 +302,7 @@ internal sealed record WireShape(
         private Value Refuse(string path, string why)
         {
             refusedAt.Add(path);
-            reasons.Add(path + ": " + why);
+            shared.Reasons.Add(path + ": " + why);
             return new Value(Form.Refused);
         }
 
@@ -200,7 +339,7 @@ internal sealed record WireShape(
                 .Select(site => (site.Path, Types: new[] { site.Type }))
                 .Append((asked[0].Path, Types: all))
                 .First(place => Error(place.Types) is not null);
-            reasons.Add(path + ": " + Error(types));
+            shared.Reasons.Add(path + ": " + Error(types));
         }
 
         // A path with each of its steps closed, so that one path begins another only step by step.
