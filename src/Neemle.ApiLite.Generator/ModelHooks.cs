@@ -52,7 +52,7 @@ internal static class ModelHooks
                 is { Question: not null } or { Chain.Count: > 1 };
     }
 
-    private static ModelHookPlan? Plan(
+    internal static ModelHookPlan? Plan(
         string token, EquatableArray<GateUse> gates,
         EquatableArray<ApiGenerator.PermissionDenialAuditDeclaration> audits, ModelDeclarations declarations)
     {

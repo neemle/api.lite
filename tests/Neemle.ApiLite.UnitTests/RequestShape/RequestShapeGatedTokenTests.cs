@@ -15,12 +15,21 @@ public sealed class RequestShapeGatedTokenTests
         using Neemle.ApiLite.Declarations;
 
         [assembly: ApiLiteModel("tenantId", typeof(Guid), typeof(Shapes.Access), Reach = nameof(Shapes.Access.Reach))]
+        [assembly: ApiLiteModel("orgId", typeof(Guid), typeof(Shapes.Orgs))]
+        [assembly: ApiLiteGate(typeof(Shapes.OrgAdminAttribute), Model = "orgId", Method = nameof(Shapes.Orgs.Admin))]
 
         namespace Shapes
         {
             public sealed class Access
             {
                 public Task<bool> Reach(Guid caller, Guid id) => Task.FromResult(true);
+            }
+
+            public sealed class OrgAdminAttribute : Attribute { }
+
+            public sealed class Orgs
+            {
+                public Task<bool> Admin(Guid caller, Guid id) => Task.FromResult(true);
             }
 
             public sealed record Line(string Label);
@@ -38,6 +47,8 @@ public sealed class RequestShapeGatedTokenTests
                 [Get("t/{tenantId}/open")] public Task<IResult> Open(HttpContext context) => null!;
                 [Authorize] [Get("plain/{other}/ping")] public Task<IResult> Plain() => null!;
                 [Authorize] [Post("t/{tenantId}/named")] public Task<Outcome<Line>> Clash(Named named) => null!;
+                [Authorize] [OrgAdmin] [Get("o/{orgId}/admin")] public Task<IResult> Administer() => null!;
+                [Authorize] [Get("o/{orgId}/list")] public Task<IResult> Listing() => null!;
             }
 
             [Authorize]
@@ -88,10 +99,20 @@ public sealed class RequestShapeGatedTokenTests
         Assert.Empty(shape.Reasons);
     }
 
+    [Fact(DisplayName = "[APIL-269] AC1 a model asked only by a gate attribute gives its token a field where the "
+        + "action carries the gate")]
+    public void A_gate_attribute_makes_the_token_a_field()
+    {
+        var shape = RequestShapeFixture.Read(Compilation, "Administer");
+
+        Assert.Equal(["orgId Route orgId"], RequestShapeFixture.Spelt(shape));
+    }
+
     [Theory(DisplayName = "[APIL-269] AC1 a token no model gate reads is no field: no authentication, no declared "
-        + "model")]
+        + "model, no question to ask")]
     [InlineData("Open")]
     [InlineData("Plain")]
+    [InlineData("Listing")]
     public void A_token_that_is_not_gated_is_no_field(string action)
     {
         var shape = RequestShapeFixture.Read(Compilation, action);
@@ -104,9 +125,8 @@ public sealed class RequestShapeGatedTokenTests
     {
         var compilation = GeneratorCompileHarness.Compile(
             "RequestShapeSkipFixture",
-            Source.Replace("class Skipping", "class Kept", StringComparison.Ordinal)
-                .Replace("class Actions", "class Unused", StringComparison.Ordinal)
-                .Replace("class Kept", "class Actions", StringComparison.Ordinal),
+            Source.Replace("class Actions", "class Unused", StringComparison.Ordinal)
+                .Replace("class Skipping", "class Actions", StringComparison.Ordinal),
             McpGoldenReferences.All());
 
         Assert.Empty(RequestShapeFixture.Read(compilation, "Ping").Fields);

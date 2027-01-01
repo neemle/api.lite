@@ -29,8 +29,8 @@ internal sealed record RequestShape(EquatableArray<RequestShape.Field> Fields, E
         internal int? Number { get; init; }
     }
 
-    // The token no parameter takes comes first, as it does in the URL; then the fields are in parameter order, the
-    // members of a flattened body in wire order at its place.
+    // A gated token no parameter takes comes first; then the fields are in parameter order, the members of a flattened
+    // body in wire order at its place.
     internal static RequestShape Of(Operation operation, WireShape wire, ModelDeclarations declarations)
     {
         var fields = Gated(operation, declarations)
@@ -39,16 +39,17 @@ internal sealed record RequestShape(EquatableArray<RequestShape.Field> Fields, E
         return new RequestShape(fields, [.. Clashes(fields)]);
     }
 
-    // The model gate reads its id from the route whether or not a parameter takes the token. Which tokens it runs for
-    // is REST's own rule (ModelHooks): none without authentication, none where the controller skips resource gates.
+    // The model gate reads its id from the route whether or not a parameter takes the token. Whether it runs, and for
+    // which token, is REST's own decision (ModelHooks): with no plan there is no gate, and REST never reads the value.
     private static IEnumerable<Field> Gated(Operation operation, ModelDeclarations declarations)
     {
         var security = operation.Security;
         var tokens = ModelHooks.HookTokens(security.SkipResourceGates, security.ModelTokens);
-        if (!ModelHooks.Runs(security.Authorize, tokens)) return [];
-        return tokens.Where(token => !operation.Parameters.Any(parameter => Takes(parameter, token)))
-            .Select(token =>
-                new Field(token, Place.Route, token, null) { IdType = declarations.Find(token)!.IdType });
+        if (!ModelHooks.Runs(security.Authorize, tokens)
+            || ModelHooks.Plan(tokens[0], security.Gates, security.DenialAudits, declarations) is not { } plan
+            || operation.Parameters.Any(parameter => Takes(parameter, plan.Own.Token)))
+            return [];
+        return [new Field(plan.Own.Token, Place.Route, plan.Own.Token, null) { IdType = plan.Own.IdType }];
     }
 
     private static bool Takes(Operation.Parameter parameter, string token) =>
