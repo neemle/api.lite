@@ -304,7 +304,10 @@ runner, and `curl-prod` then runs two NativeAOT probes of the validation rules (
 two scripts of `tests/AotPatternProbe`) and one of what needs OpenSSL (`tests/AotOpenSslProbe/run.sh`), which use docker
 only: no stage job installs a .NET SDK or runs a `dotnet`
 command on the runner. The first validation probe also fails at any warning the NativeAOT publish of its image prints,
-the native compile's included (`tests/AotValidationProbe/warnings.sh`). A stage job `needs` the one before it, so the first failing stage stops the run and the later
+the native compile's included (`tests/AotValidationProbe/warnings.sh`).
+`curl-prod` also runs the protocol probe (`tests/AotProtocolProbe/run.sh`, same warning gate): each `.cs` file there
+but `Program.cs` and `*Attribute.cs` must run a passing probe.
+A stage job `needs` the one before it, so the first failing stage stops the run and the later
 stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs

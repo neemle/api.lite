@@ -112,6 +112,8 @@ jobs:
           bash tests/AotPatternProbe/smoke.sh apilite-aot-pattern:local
       - name: OpenSSL in the static image, NativeAOT
         run: bash tests/AotOpenSslProbe/run.sh
+      - name: Protocol probe with marked actions, NativeAOT
+        run: bash tests/AotProtocolProbe/run.sh
 
   # Stage 7: the same suite against the root docker-compose.yml stack.
   prod:
