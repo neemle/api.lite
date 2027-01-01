@@ -1,0 +1,31 @@
+name: apil236-qa
+
+on:
+  push:
+    branches:
+      - qa-apil236-proof
+
+permissions:
+  contents: read
+
+jobs:
+  probes:
+    name: QA probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Probe tests
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+            --logger "console;verbosity=detailed" --filter "FullyQualifiedName~Apil236QaProbeTests"
+      - name: Consumer builds against the packed package
+        if: always()
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 bash .github/qa236/consumer.sh
