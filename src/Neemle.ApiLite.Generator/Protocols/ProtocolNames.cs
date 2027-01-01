@@ -47,7 +47,7 @@ internal static class ProtocolNames
     internal static string EnumValue(string enumeration, string member) => enumeration + "_" + member;
 
     internal static string Nested(string field, string suffix) =>
-        string.Concat(field.Split(['_'], StringSplitOptions.RemoveEmptyEntries)
+        string.Concat(field.Split('_', StringSplitOptions.RemoveEmptyEntries)
             .Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1))) + suffix;
 
     internal static bool IsCallName(string protocol, string name) =>

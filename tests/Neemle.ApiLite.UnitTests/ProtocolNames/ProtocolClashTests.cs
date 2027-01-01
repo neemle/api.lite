@@ -119,7 +119,7 @@ public sealed class ProtocolClashTests
             public sealed class Account
             {
                 public string Name { get; set; } = "";
-                public string Secret { private get; set; } = "";
+                public string Shown => Name;
             }
             public sealed record AccountInput(string Id);
             """ + Controller("OrdersController", """

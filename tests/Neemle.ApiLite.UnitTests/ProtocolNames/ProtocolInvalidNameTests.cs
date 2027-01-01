@@ -104,7 +104,7 @@ public sealed class ProtocolInvalidNameTests
                 Refused("Shop.OrdersController.Read", "gRPC",
                     "'назва', the field name of a member of Shop.Рядок, is no valid gRPC name; rename it"),
             ],
-            Errors(Listed(declarations, "Рядок", "[Grpc]")).OrderByDescending(e => e, StringComparer.Ordinal));
+            Errors(Listed(declarations, "Рядок", "[Grpc]")));
         Assert.Empty(Errors(Listed(declarations, "Рядок", "[Soap]")));
     }
 

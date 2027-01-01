@@ -47,7 +47,7 @@ internal static class NamesFixture
             assembly,
             [GeneratorCompileHarness.Parse(Markers, path: "Markers.cs"),
                 GeneratorCompileHarness.Parse(Shop(declarations), path: "Shop.cs")],
-            GeneratorCompileHarness.WebReferences());
+            McpGoldenReferences.All());
 
     internal static GeneratorDriver Driver(CSharpCompilation compilation, BuildProperties? properties = null) =>
         PipelineFixture.Driver(new ProtocolGenerator(), properties ?? BuildProperties.None)

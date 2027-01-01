@@ -11,7 +11,7 @@ public sealed class ProtocolTypeNameTests
         public sealed class Account
         {
             public string Name { get; set; } = "";
-            public string Secret { private get; set; } = "";
+            public string Shown => Name;
         }
         """;
 
