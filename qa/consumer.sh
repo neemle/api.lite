@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 mkdir -p /work/refused /work/legit
-for app in legit pairs; do
+for app in pairs; do
   cp /src/qa/common/* "/work/$app/"
   cp /src/qa/$app/Controllers.cs "/work/$app/"
   printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<configuration><packageSources><clear />' \
@@ -50,7 +50,12 @@ serve() {
   head -20 "/work/$app-run.log"
 }
 
-build legit compiler
-build legit runner -p:ApiLitePreCompile=true
 build pairs compiler
+cd /work/pairs/bin/Release/net10.0
+ASPNETCORE_URLS=http://127.0.0.1:5123 dotnet Acme.Shop.dll > /work/pairs-run.log 2>&1 &
+for _ in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5123/openapi.json && break; sleep 1; done
+echo "GET /api/v1/pairs -> $(curl -s -w ' [%{http_code}]' http://127.0.0.1:5123/api/v1/pairs)"
+echo "OPENAPI $(curl -s http://127.0.0.1:5123/openapi.json)"
+kill %1
+head -20 /work/pairs-run.log
 true

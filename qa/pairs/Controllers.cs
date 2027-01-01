@@ -6,6 +6,7 @@ namespace Acme.Shop
     public sealed class PairsController
     {
         [Get("")]
-        public Task<Outcome<List<KeyValuePair<string, int>>>> Read() => null!;
+        public Task<Outcome<List<KeyValuePair<string, int>>>> Read() =>
+            Task.FromResult(Outcome<List<KeyValuePair<string, int>>>.Ok([new("pair-key", 7)]));
     }
 }
