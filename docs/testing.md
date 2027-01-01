@@ -306,7 +306,10 @@ only: no stage job installs a .NET SDK or runs a `dotnet`
 command on the runner. The first validation probe also fails at any warning the NativeAOT publish of its image prints,
 the native compile's included (`tests/AotValidationProbe/warnings.sh`).
 `curl-prod` also runs the protocol probe (`tests/AotProtocolProbe/run.sh`, same warning gate): each `.cs` file there
-but `Program.cs` and `*Attribute.cs` must run a passing probe.
+but `Program.cs` and `GrpcAttribute.cs`, and `OperationCall.cs` in any case, must run a probe: it calls
+`Probes.Add` from a `[ModuleInitializer]` and throws to fail; `OperationCall.cs` names the generated class
+`<Class>_<Method>_<hash>Call`, `<hash>` being `OperationCallReader.StableHash` of
+`<assembly>|<documentation ID of the method>` in 16 lowercase hex digits.
 A stage job `needs` the one before it, so the first failing stage stops the run and the later
 stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
