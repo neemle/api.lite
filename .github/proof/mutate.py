@@ -20,6 +20,14 @@ MUTANTS = {
     "list-first-member": [
         (WALK, FIND_ALL + ");", FIND_ALL.replace("ValidationErrorSink.Cap + 1", "1") + ");"),
     ],
+    # QA's LOW gap: the byte finder stops matching names without case.
+    "findmessage-cased": [
+        (WALK, "var found = Search(RequestBody.Utf8Text(utf8), shape, new Spelling(ignoreCase, naming), maxDepth, 1);",
+         "var found = Search(RequestBody.Utf8Text(utf8), shape, new Spelling(false, naming), maxDepth, 1);"),
+    ],
+    "findall-cased": [
+        (WALK, FIND_ALL + ");", FIND_ALL.replace("new Spelling(ignoreCase", "new Spelling(false") + ");"),
+    ],
 }
 
 for path, old, new in MUTANTS[sys.argv[1]]:

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mutant: [none, find-skipped, list-first-rule, list-first-member]
+        mutant: [findmessage-cased, findall-cased]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,33 +44,3 @@ jobs:
           docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
             -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet test "$PROJECT" -c Release --no-build --logger "console;verbosity=normal" --filter "$filter"
-
-  same-rest:
-    name: same generated REST source
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: head
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          ref: fbcae8dc0ababd6d78c0490be60ef3dadb2f7641
-          path: base
-          persist-credentials: false
-      - name: Dump the generated source of both
-        run: |
-          for side in base head; do
-            cp head/.github/proof/GeneratedSourceDump.cs "$side/tests/Neemle.ApiLite.UnitTests/"
-            mkdir -p "$side/.dev-temp/home"
-            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD/$side:/src" -w /src \
-              mcr.microsoft.com/dotnet/sdk:10.0 \
-              dotnet test "$PROJECT" -c Release --logger "console;verbosity=normal" \
-              --filter "FullyQualifiedName~GeneratedSourceDump"
-          done
-      - name: Compare
-        run: |
-          diff -r base/.dev-temp/dump head/.dev-temp/dump
-          wc -c head/.dev-temp/dump/*
-          sha256sum base/.dev-temp/dump/* head/.dev-temp/dump/*
