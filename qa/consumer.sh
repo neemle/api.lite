@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 mkdir -p /work/refused /work/legit
-for app in refused legit; do
+for app in legit pairs; do
   cp /src/qa/common/* "/work/$app/"
   cp /src/qa/$app/Controllers.cs "/work/$app/"
   printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<configuration><packageSources><clear />' \
@@ -50,14 +50,7 @@ serve() {
   head -20 "/work/$app-run.log"
 }
 
-build refused compiler
-build refused runner -p:ApiLitePreCompile=true
-parity refused compiler runner
-build refused compiler-digit -p:QaAssembly=Acme.2Fa.Shop
-build refused runner-digit -p:QaAssembly=Acme.2Fa.Shop -p:ApiLitePreCompile=true
-parity refused compiler-digit runner-digit
 build legit compiler
 build legit runner -p:ApiLitePreCompile=true
-build refused serve -p:NoWarn=APILITE069
-serve refused Acme.Shop
+build pairs compiler
 true

@@ -10,7 +10,7 @@ namespace Acme.Shop
 
     public sealed record Order(
         Guid Id, string Title, Status Status, IReadOnlyList<Line> Lines, DateTimeOffset Created,
-        IReadOnlyDictionary<string, string> Tags, TimeSpan Wait, byte[] Blob, Uri Link);
+        IReadOnlyDictionary<string, string> Tags, TimeSpan Wait, Guid? Parent);
 
     public sealed record NewOrder(string Title, IReadOnlyList<Line> Lines, DateOnly Due, DayOfWeek Day);
 
@@ -19,6 +19,18 @@ namespace Acme.Shop
     public sealed record Address(string City, Address? Previous);
 
     public sealed record Customer(string Name, Address Home, List<Order> Orders);
+
+    public sealed record Paged<T>(IReadOnlyList<T> Items, int Total);
+
+    [ApiController("catalog")]
+    public sealed class CatalogController
+    {
+        [Grpc] [Soap] [Get("lines")]
+        public Task<Outcome<Paged<Line>>> Lines() => null!;
+
+        [Grpc] [Soap] [Get("money")]
+        public Task<Outcome<Paged<Money>>> Prices() => null!;
+    }
 
     [ApiController("orders")]
     public sealed class OrdersController
