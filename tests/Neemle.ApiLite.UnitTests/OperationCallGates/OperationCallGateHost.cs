@@ -170,7 +170,8 @@ internal static class OperationCallGateHost
                 private static Task<Outcome<int>> Ran() => OperationScript.Current.Answer(1);
 
                 [McpTool("m.note", Description = "note", Mask = "No such note", EntryMask = "No such entry")]
-                [Grpc] [RequirePermission("notes.write")] [AuditPermissionDenial("note", "write")] [Get("n/{noteId}")]
+                [Grpc] [RequirePermission("notes.write")] [Get("n/{noteId}")]
+                [AuditPermissionDenial("note", "write", EntityIdRouteParameter = "noteId")]
                 public Task<Outcome<int>> Note() => Ran();
             }
         }
