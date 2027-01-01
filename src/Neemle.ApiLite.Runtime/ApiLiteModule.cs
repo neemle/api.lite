@@ -51,7 +51,6 @@ public static class ApiLiteRegistry
     private static readonly List<ApiLiteMcpHostRegistration> mcpHosts = [];
     private static readonly List<ApiLiteProtocolModule> protocolModules = [];
 
-    // One per assembly and surface: each protocol registers from its own generated file.
     public static void RegisterProtocol(ApiLiteProtocolModule module)
     {
         lock (Gate)

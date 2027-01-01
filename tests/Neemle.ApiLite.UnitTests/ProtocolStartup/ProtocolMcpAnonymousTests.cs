@@ -10,15 +10,12 @@ using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241 AC7 (threat T13 of APIL-223): configuring only a new surface ends the legacy rule for MCP too, so an MCP
-// endpoint whose tools are all public answers an anonymous POST that got 401 before. This pins what it answers.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolMcpAnonymousTests
 {
     private const string Call = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"t.who"}}""";
 
-    // The host's own authenticator, which knows no caller of these requests.
     private sealed class Nobody : IAuthenticator
     {
         internal int Asked;
@@ -84,7 +81,7 @@ public sealed class ProtocolMcpAnonymousTests
     }
 
     [Theory(DisplayName = "[SEC][APIL-241 AC7] with only a new surface configured a public tool answers the anonymous "
-        + "POST, and the host's authenticator is not asked")]
+        + "POST, and the host's authenticator is not asked (threat T13 of APIL-223)")]
     [InlineData(AuthSurface.Grpc)]
     [InlineData(AuthSurface.Soap)]
     [InlineData(AuthSurface.WebSocket)]

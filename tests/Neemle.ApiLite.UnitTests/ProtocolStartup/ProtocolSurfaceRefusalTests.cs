@@ -4,8 +4,6 @@ using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241 AC1 (threat T1 of APIL-223): a protected protocol surface with no provider stops start-up. Auth.X.None() is
-// refused by AuthStartup.Refusals and an unconfigured surface by ApiLiteExtensions.Missing, so each feed is held.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolSurfaceRefusalTests
@@ -24,7 +22,8 @@ public sealed class ProtocolSurfaceRefusalTests
     [InlineData(AuthSurface.Soap)]
     [InlineData(AuthSurface.WebSocket)]
     public void A_protected_surface_with_no_provider_stops_start_up(AuthSurface surface) =>
-        Assert.Equal(Missing + Unregistered + surface + ".Use(provider)", Start(Build(_ => { }), Guarded(surface)));
+        Assert.Equal(
+            Missing + Unregistered + surface + ".Use(provider)", StartRefusal(Build(_ => { }), Guarded(surface)));
 
     [Theory(DisplayName = "[SEC][APIL-241 AC1] a protected surface set to None() stops start-up")]
     [InlineData(AuthSurface.Grpc)]
@@ -33,7 +32,7 @@ public sealed class ProtocolSurfaceRefusalTests
     public void A_protected_surface_set_to_none_stops_start_up(AuthSurface surface) =>
         Assert.Equal(
             Cannot + $"- Auth.{surface} has no provider but 1 protected actions need a caller: Orders.Get.",
-            Start(Build(options => options.Auth.On(surface).None()), Guarded(surface)));
+            StartRefusal(Build(options => options.Auth.On(surface).None()), Guarded(surface)));
 
     [Theory(DisplayName = "[SEC][APIL-241 AC1] with REST configured a registered authenticator does not serve the "
         + "protocol surface, and start-up stops")]
@@ -46,7 +45,7 @@ public sealed class ProtocolSurfaceRefusalTests
             + "registered IAuthenticator serves a surface only while no surface is configured, and "
             + $"Auth.{surface} is not. Call options.Auth.{surface}.UseRegisteredAuthenticator() to use it there, or "
             + $"add an IAuthenticationProvider with options.Auth.{surface}.Use(provider)",
-            Start(
+            StartRefusal(
                 Build(options => options.Auth.Rest.Use(new StubProvider("r")), typeof(IAuthenticator)),
                 Guarded(surface)));
 
@@ -57,14 +56,15 @@ public sealed class ProtocolSurfaceRefusalTests
     public void Another_surfaces_provider_does_not_serve(AuthSurface surface, AuthSurface other) =>
         Assert.Equal(
             Missing + Unregistered + surface + ".Use(provider)",
-            Start(Build(options => options.Auth.On(other).Use(new StubProvider("o"))), Guarded(surface)));
+            StartRefusal(Build(options => options.Auth.On(other).Use(new StubProvider("o"))), Guarded(surface)));
 
     [Theory(DisplayName = "[APIL-241 AC1] a protected surface with a provider starts")]
     [InlineData(AuthSurface.Grpc)]
     [InlineData(AuthSurface.Soap)]
     [InlineData(AuthSurface.WebSocket)]
     public void A_surface_with_a_provider_starts(AuthSurface surface) =>
-        Assert.Null(Start(Build(options => options.Auth.On(surface).Use(new StubProvider("p"))), Guarded(surface)));
+        Assert.Null(StartRefusal(
+            Build(options => options.Auth.On(surface).Use(new StubProvider("p"))), Guarded(surface)));
 
     [Theory(DisplayName = "[APIL-241 AC1] a host with its own authenticator and no Auth configuration starts, and the "
         + "mapping holds that authenticator as the surface's provider")]
@@ -78,7 +78,7 @@ public sealed class ProtocolSurfaceRefusalTests
             surface, "ProtocolAsm", [Protected("Orders.Get")],
             map: mapping => providers = [.. mapping.Authentication.On(surface).Providers.Select(p => p.Name)]);
 
-        Assert.Null(Start(Build(_ => { }, typeof(IAuthenticator)), module));
+        Assert.Null(StartRefusal(Build(_ => { }, typeof(IAuthenticator)), module));
 
         Assert.Equal(["bearer"], providers);
     }
@@ -93,7 +93,7 @@ public sealed class ProtocolSurfaceRefusalTests
         var restricted = new ApiLiteRequirement(typeof(IAuthenticator), "Orders.Get") { Schemes = "nope" };
         var site = $"- Auth.{surface}: Orders.Get declares [Authorize(Scheme = \"nope\")]; ";
 
-        var refused = Start(
+        var refused = StartRefusal(
             Build(options => options.Auth.Use(new StubProvider("a"))),
             Module(surface, "ProtocolAsm", [restricted]));
 
@@ -117,7 +117,7 @@ public sealed class ProtocolSurfaceRefusalTests
             options.Auth.On(surface).Use(new StubProvider("p"));
         });
 
-        var refused = Start(routes, Module(surface, "ProtocolAsm", [restricted]));
+        var refused = StartRefusal(routes, Module(surface, "ProtocolAsm", [restricted]));
 
         Assert.Equal(
             Cannot + $"- Auth.{surface}: Orders.Get declares [Authorize(Scheme = \"r\")]; "
