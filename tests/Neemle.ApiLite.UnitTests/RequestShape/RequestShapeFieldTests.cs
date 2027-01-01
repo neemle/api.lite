@@ -72,11 +72,11 @@ public sealed class RequestShapeFieldTests
         var fields = RequestShapeFixture.Read(Compilation, "Save").Fields;
 
         var id = Assert.Single(fields, field => field.Name == "id");
-        Assert.Equal(("id", "guid"), (id.Parameter.Name, id.Parameter.QueryType));
+        Assert.Equal(("id", "guid"), (id.Parameter!.Name, id.Parameter.QueryType));
         Assert.Null(id.Member);
-        Assert.True(Assert.Single(fields, field => field.Name == "search").Parameter.Optional);
+        Assert.True(Assert.Single(fields, field => field.Name == "search").Parameter!.Optional);
         var others = Assert.Single(fields, field => field.Name == "others");
-        Assert.Equal("draft", others.Parameter.Name);
+        Assert.Equal("draft", others.Parameter!.Name);
         Assert.Equal("[@Line]", WireShapeFixture.Spelt(others.Member!.Value));
     }
 
