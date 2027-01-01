@@ -365,7 +365,6 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         return new ServiceNeeds(needs, types, restricted);
     }
 
-    // What a module or a host asks for, before the sites are grouped by service.
     private sealed record ServiceNeeds(
         List<(string Service, string Site)> Needs, Dictionary<string, CsType> Types,
         List<(string Site, string Schemes)> Restricted);
