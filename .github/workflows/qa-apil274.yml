@@ -1,0 +1,38 @@
+name: qa-apil274
+
+on:
+  push:
+    branches:
+      - qa-apil274-probe
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, runtime-trim, runtime-aot, action-aot, wrong-token, no-call, grpc-added, grpc-added-marker]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the variant
+        run: bash qa/variant.sh "${{ matrix.variant }}"
+      - name: Protocol probe with marked actions, NativeAOT
+        run: bash tests/AotProtocolProbe/run.sh
+
+  shell:
+    name: reviewer tests against gate mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the three reviewer tests per variant
+        run: bash qa/shell.sh
