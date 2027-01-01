@@ -20,7 +20,7 @@ internal sealed class RequiredMembers
         "System.Text.Json.Serialization.JsonRequiredAttribute", "Neemle.JsonLite.JsonLiteRequiredAttribute",
     ];
 
-    private static readonly SymbolDisplayFormat Annotated = SymbolDisplayFormat.FullyQualifiedFormat
+    internal static readonly SymbolDisplayFormat Annotated = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     private readonly OpenApiWireSettings wire;
@@ -53,7 +53,7 @@ internal sealed class RequiredMembers
             ? wrapped.TypeArguments[0]
             : type;
 
-    private static bool AllowsNull(ITypeSymbol type) =>
+    internal static bool AllowsNull(ITypeSymbol type) =>
         type.IsValueType
             ? type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             : type.NullableAnnotation != NullableAnnotation.NotAnnotated;
@@ -175,12 +175,12 @@ internal sealed class RequiredMembers
     // initializer, or what the constructor assigns to it; null and default! are no value. The codec of the default JSON
     // path sets every init-only member, so an initializer of one is lost there, and what a constructor assigns to one
     // does not survive both paths. A member of a referenced assembly cannot be read, so none is assumed lost.
-    private bool HasDefault(INamedTypeSymbol owner, ISymbol member)
+    internal bool HasDefault(INamedTypeSymbol owner, ISymbol member)
     {
         var type = OpenApiBodySchema.TypeOf(member);
         if (member is IPropertySymbol property
             && WireMembers.Parameter(property, owner, host, wire.SystemTextJson) is { } bound)
-            return bound.HasExplicitDefaultValue && (type.IsValueType || bound.ExplicitDefaultValue is not null);
+            return Defaulted(bound, type);
         if (member.DeclaringSyntaxReferences.IsEmpty) return true;
         var initOnly = member is IPropertySymbol { SetMethod.IsInitOnly: true };
         if (initOnly && !wire.SystemTextJson) return false;
@@ -238,6 +238,15 @@ internal sealed class RequiredMembers
         var empty = value.IsKind(SyntaxKind.NullLiteralExpression)
             || value.IsKind(SyntaxKind.DefaultLiteralExpression)
             || value.IsKind(SyntaxKind.DefaultExpression);
-        return !empty || (type.IsValueType && !suppressed);
+        return !empty || (!EmptyIsNoValue(type) && !suppressed);
     }
+
+    // Where null or default written as a default stands for no value: a reference type, a Nullable<T> and the
+    // wrappers of the library. In any other value type default is a value.
+    private static bool EmptyIsNoValue(ITypeSymbol type) =>
+        !type.IsValueType || type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+        || Wrapper(type) is not null;
+
+    internal static bool Defaulted(IParameterSymbol bound, ITypeSymbol type) =>
+        bound.HasExplicitDefaultValue && (!EmptyIsNoValue(type) || bound.ExplicitDefaultValue is not null);
 }
