@@ -1,0 +1,55 @@
+name: apil240-mutants
+
+on:
+  push:
+    branches:
+      - apil240-mutants
+
+permissions:
+  contents: read
+
+jobs:
+  mutant:
+    name: ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - control
+          - minimum-skipped
+          - maximum-skipped
+          - absent-route-as-zero
+          - absent-query-as-zero
+          - arguments-before-permission
+          - required-route-accepted
+          - decimal-rule-dropped
+          - required-catch-all-accepted
+          - gate-token-not-compared
+          - route-default-dropped
+          - query-names-cased
+          - differing-routes-accepted
+          - router-rule-accepted
+          - empty-optional-accepted
+          - route-rules-skipped
+          - empty-optional-not-compared
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: python3 -I .github/apil240-mutate.py ${{ matrix.mutant }}
+      - name: Build the mutant
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Run the operation call tests, red for every mutant but the control
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" \
+            --filter "FullyQualifiedName~Tests.OperationCall|Review~APIL-240"
