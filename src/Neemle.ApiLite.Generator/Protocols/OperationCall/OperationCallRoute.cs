@@ -24,7 +24,8 @@ internal sealed record OperationCallRoute(
         var optional = marks.EndsWith("?", StringComparison.Ordinal);
         var parts = Outside(optional ? marks.Substring(0, marks.Length - 1) : marks, '=');
         var fallback = parts.Count > 1 ? Unescaped(string.Join("=", parts.Skip(1))) : null;
-        string[] constraints = [.. Outside(parts[0], ':').Where(x => x.Length > 0)];
+        string[] constraints =
+            [.. Outside(parts[0], ':').Where(x => x.Length > 0).Select(x => x.ToLowerInvariant())];
         var open = fallback is not null || declaration.StartsWith("*", StringComparison.Ordinal);
         var required = !optional && (constraints.Contains("required") || !open);
         return new OperationCallRoute(name, required, fallback, [.. constraints]);

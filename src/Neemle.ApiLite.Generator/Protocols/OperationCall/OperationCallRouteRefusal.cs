@@ -37,7 +37,8 @@ internal static class OperationCallRouteRefusal
         foreach (var token in OperationCallRoute.All(action.Route))
         {
             if (ReadAs(token.Name, action, plan) is not { } read) continue;
-            if (token.Constraints.FirstOrDefault(x => x != read && x != "required") is { } constraint)
+            var checkedAs = read is "dateonly" or "string" ? "required" : read;
+            if (token.Constraints.FirstOrDefault(x => x != checkedAs && x != "required") is { } constraint)
                 return "its route constrains '" + token.Name + "' with '" + constraint + "', which only REST's "
                     + "router checks; check the value in the action instead, or remove the marker";
         }
