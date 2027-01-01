@@ -1,13 +1,15 @@
-using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-241 AC5: a protocol's runtime can be trimmed because nothing outside its folder names a type of it. The sources
-// are read, not the assembly, so that a use inside a method body is seen too. The folders are the surfaces after REST
-// and MCP; Protocols/ is the common layer of all of them and is not one.
+// APIL-241 AC5: a protocol's runtime can be trimmed because nothing outside its folder names a type of it, another
+// protocol included. The sources are parsed, not the assembly, so that a use inside a method body is seen too. The
+// folders are the surfaces after REST and MCP; Protocols/ is the common layer of all of them and is not one.
 [Trait("Layer", "Unit")]
-public sealed partial class ProtocolBoundaryTests
+public sealed class ProtocolBoundaryTests
 {
     private static readonly string Runtime =
         Path.Combine(LibraryTree.Root, "src", "Neemle.ApiLite.Runtime");
@@ -15,73 +17,99 @@ public sealed partial class ProtocolBoundaryTests
     private static readonly string[] Folders =
         [.. Enum.GetNames<AuthSurface>().Except([nameof(AuthSurface.Rest), nameof(AuthSurface.Mcp)])];
 
-    [GeneratedRegex(@"//[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]
-    private static partial Regex Comments();
-
-    [GeneratedRegex(@"\b(?:class|struct|interface|enum|record)\s+(?:class\s+|struct\s+)?([A-Z]\w*)")]
-    private static partial Regex Declarations();
-
-    // The runtime's sources as (path under the runtime with '/', text without comments).
-    private static (string Path, string Text)[] Sources() =>
+    // The runtime's sources as (path under the runtime with '/', syntax tree). Comments and string contents are no
+    // identifiers of a tree, so neither counts as a use and neither hides one.
+    private static (string Path, SyntaxTree Tree)[] Sources() =>
     [
-        .. LibraryTree.SourceFiles(Runtime).Select(file => (
-            Path.GetRelativePath(Runtime, file).Replace('\\', '/'),
-            Comments().Replace(File.ReadAllText(file), ""))),
+        .. LibraryTree.SourceFiles(Runtime).Select(file => Source(
+            Path.GetRelativePath(Runtime, file).Replace('\\', '/'), File.ReadAllText(file))),
     ];
 
-    private static bool InAProtocolFolder(string path) =>
-        Folders.Any(folder => path.StartsWith(folder + "/", StringComparison.Ordinal));
+    private static (string Path, SyntaxTree Tree) Source(string path, string text) =>
+        (path, CSharpSyntaxTree.ParseText(text));
 
-    private static string[] ProtocolTypes((string Path, string Text)[] sources) =>
+    private static bool In(string folder, string path) => path.StartsWith(folder + "/", StringComparison.Ordinal);
+
+    // The name a use of a declaration is written with: a type's, and an extension method's, which is called without
+    // its class being named.
+    private static string? NameOf(SyntaxNode node) => node switch
+    {
+        BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
+        DelegateDeclarationSyntax type => type.Identifier.ValueText,
+        MethodDeclarationSyntax method when Extends(method) => method.Identifier.ValueText,
+        _ => null,
+    };
+
+    private static bool Extends(MethodDeclarationSyntax method) =>
+        method.ParameterList.Parameters.Any(parameter => parameter.Modifiers.Any(SyntaxKind.ThisKeyword));
+
+    private static string[] NamesOf((string Path, SyntaxTree Tree)[] sources, string folder) =>
     [
-        .. sources.Where(source => InAProtocolFolder(source.Path))
-            .SelectMany(source => Declarations().Matches(source.Text).Select(match => match.Groups[1].Value))
-            .Distinct().Order(StringComparer.Ordinal),
+        .. sources.Where(source => In(folder, source.Path))
+            .SelectMany(source => source.Tree.GetRoot().DescendantNodes())
+            .Select(NameOf).OfType<string>().Distinct().Order(StringComparer.Ordinal),
     ];
 
-    // Every line outside the protocols' folders that names a type of one.
-    private static string[] Uses((string Path, string Text)[] sources, string[] types) =>
-    [
-        .. sources.Where(source => !InAProtocolFolder(source.Path))
-            .SelectMany(source => source.Text.Split('\n').Select(line => (source.Path, Line: line.Trim())))
-            .Where(at => types.Any(type => Regex.IsMatch(at.Line, $@"\b{type}\b")))
-            .Select(at => at.Path + ": " + at.Line)
-            .Order(StringComparer.Ordinal),
-    ];
+    // Every line outside one protocol's folder that names a type or an extension method of it.
+    private static IEnumerable<string> UsesOf((string Path, SyntaxTree Tree)[] sources, string folder)
+    {
+        var names = NamesOf(sources, folder);
+        foreach (var (path, tree) in sources.Where(source => !In(folder, source.Path)))
+        {
+            var lines = tree.GetText().Lines;
+            foreach (var token in tree.GetRoot().DescendantTokens())
+            {
+                if (!token.IsKind(SyntaxKind.IdentifierToken) || !names.Contains(token.ValueText)) continue;
+                var line = token.GetLocation().GetLineSpan().StartLinePosition.Line;
+                yield return path + ": " + lines[line].ToString().Trim();
+            }
+        }
+    }
+
+    private static string[] Uses((string Path, SyntaxTree Tree)[] sources) =>
+        [.. Folders.SelectMany(folder => UsesOf(sources, folder)).Distinct().Order(StringComparer.Ordinal)];
 
     [Fact(DisplayName = "[APIL-241 AC5] the only uses of a protocol's type outside its folder are the two option "
         + "properties of ApiLiteOptions, so MapApiLite names none")]
     public void Nothing_outside_a_protocol_folder_names_its_types()
     {
         var sources = Sources();
-        var types = ProtocolTypes(sources);
 
-        Assert.Contains("GrpcOptions", types);
-        Assert.Contains("SoapOptions", types);
+        Assert.Contains("GrpcOptions", NamesOf(sources, "Grpc"));
+        Assert.Contains("SoapOptions", NamesOf(sources, "Soap"));
         Assert.Contains(sources, source => source.Path == "ApiLiteExtensions.cs");
         Assert.Equal(
             [
                 "ApiLiteOptions.cs: public GrpcOptions Grpc { get; } = new();",
                 "ApiLiteOptions.cs: public SoapOptions Soap { get; } = new();",
             ],
-            Uses(sources, types));
+            Uses(sources));
     }
 
-    [Fact(DisplayName = "[APIL-241 AC5] the scan sees a planted use, and passes a comment and a surface's name")]
+    [Fact(DisplayName = "[APIL-241 AC5] the scan sees a use in a body, after a URL in a string, in another "
+        + "protocol's folder and of an extension method, and passes a comment and a surface's name")]
     public void The_scan_sees_a_planted_use()
     {
-        (string, string)[] planted =
+        (string Path, SyntaxTree Tree)[] planted =
         [
-            ("Grpc/GrpcEndpoint.cs", "internal static class GrpcEndpoint;\nrecord struct GrpcFrame(int A);"),
-            ("ApiLiteExtensions.cs", "        GrpcEndpoint.Map(app);\n        var surface = AuthSurface.Grpc;"),
-            ("Protocols/Common.cs", Comments().Replace("// GrpcFrame is read elsewhere\nGrpcFrame frame;", "")),
+            Source("Grpc/GrpcEndpoint.cs", "static class GrpcEndpoint;\ndelegate void GrpcFrame(int a);"),
+            Source("Soap/SoapEndpoint.cs", "class SoapEndpoint\n{\n    void Map() => GrpcEndpoint.Map();\n}"),
+            Source("Grpc/GrpcRoutes.cs", "static class GrpcRoutes\n{\n    static void MapWire(this object app) { }\n}"),
+            Source(
+                "ApiLiteExtensions.cs",
+                "class C\n{\n    // GrpcFrame in a comment\n"
+                + "    void M() { var u = \"https://x\"; GrpcEndpoint.Map(); }\n"
+                + "    AuthSurface surface = AuthSurface.Grpc;\n    GrpcFrame frame;\n"
+                + "    void W(object app) => app.MapWire();\n}"),
         ];
 
-        var types = ProtocolTypes(planted);
-
-        Assert.Equal(["GrpcEndpoint", "GrpcFrame"], types);
         Assert.Equal(
-            ["ApiLiteExtensions.cs: GrpcEndpoint.Map(app);", "Protocols/Common.cs: GrpcFrame frame;"],
-            Uses(planted, types));
+            [
+                "ApiLiteExtensions.cs: GrpcFrame frame;",
+                "ApiLiteExtensions.cs: void M() { var u = \"https://x\"; GrpcEndpoint.Map(); }",
+                "ApiLiteExtensions.cs: void W(object app) => app.MapWire();",
+                "Soap/SoapEndpoint.cs: void Map() => GrpcEndpoint.Map();",
+            ],
+            Uses(planted));
     }
 }
