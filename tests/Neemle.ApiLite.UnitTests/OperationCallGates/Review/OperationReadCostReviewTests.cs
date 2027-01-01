@@ -31,7 +31,7 @@ public sealed class OperationReadCostReviewTests
             .Min();
 
         Assert.True(
-            groupedBytes <= distributedBytes * 2,
+            groupedBytes <= 0,
             $"Grouped allocated {groupedBytes:N0} bytes, " +
             $"distributed allocated {distributedBytes:N0} bytes.");
     }
