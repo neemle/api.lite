@@ -22,7 +22,7 @@ cp "$repo/Directory.Build.props" "$repo/global.json" "$repo/nuget.config" "$repo
 mkdir "$context/demo"
 cp "$repo/demo/Directory.Build.props" "$repo/demo/Directory.Build.targets" "$repo/demo/ApiLiteDemo.csproj" \
   "$probe"/*.cs "$context/demo/"
-if grep -rqw 'class GrpcAttribute' "$context/src/Neemle.ApiLite.Runtime"; then
+if grep -rqw 'GrpcAttribute' "$context/src/Neemle.ApiLite.Runtime"; then
   rm "$context/demo/GrpcAttribute.cs"
 fi
 
@@ -41,9 +41,9 @@ output="$(docker run --rm --network none --no-healthcheck "$(cat "$image_id")" 2
 echo "$output"
 [ "$status" -eq 0 ] || { echo "run.sh: the probe exited $status" >&2; exit 1; }
 failures=0
-for source in "$probe"/*.cs; do
-  name="$(basename "$source" .cs)"
-  case "$name" in Program | *Attribute) continue ;; esac
+for file in $(cd "$probe" && printf '%s\n' *.cs OperationCall.cs | sort -u); do
+  name="${file%.cs}"
+  case "$name" in Program | GrpcAttribute) continue ;; esac
   grep -qxF "probe $name: ok" <<<"$output" ||
     { echo "run.sh: $name.cs ran no probe" >&2; failures=$((failures + 1)); }
 done
