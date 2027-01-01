@@ -104,7 +104,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ReadController(s, ModelDeclarations.Empty);
 
     internal static Controller ReadController(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false,
+        IEnumerable<(IMethodSymbol Method, Operation Operation)>? reads = null)
     {
         var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
         var checks = new BodyChecks(s.ContainingAssembly, wire, list);
@@ -112,7 +113,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var optIn = ReadRoutePrefix(s).OptIn;
 
         var actions = new List<Action>();
-        foreach (var (m, operation) in OperationReader.Read(s, declarations))
+        foreach (var (m, operation) in reads ?? OperationReader.Read(s, declarations))
         {
             var security = operation.Security;
 
@@ -257,7 +258,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
-                ReportPermissionDenialAudit(spc, a, plan);
+                var audited = CheckedDenialAudit(spc, a, plan);
 
                 if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
 
@@ -305,7 +306,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     a.Name,
                     a.Authorize,
                     a.Permission,
-                    DenialAuditEntity.Filed(a, plan),
+                    audited,
                     SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
                     bindings,
@@ -526,12 +527,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private const string AuditNeedsADeclaration =
         "the host declares no [assembly: ApiLiteDenialAudit] service to file the row with";
 
-    private static void ReportPermissionDenialAudit(
+    private static EndpointDenialAudit? CheckedDenialAudit(
         SourceProductionContext spc, Action action, ModelHookPlan? plan)
     {
-        if (DenialAuditRefusal(action, plan) is { } reason)
-            spc.ReportDiagnostic(
-                Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
+        if (DenialAuditRefusal(action, plan) is not { } reason) return DenialAuditEntity.Declared(action, plan);
+        spc.ReportDiagnostic(
+            Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
+        return null;
     }
 
     internal static string? DenialAuditRefusal(Action action, ModelHookPlan? plan) =>

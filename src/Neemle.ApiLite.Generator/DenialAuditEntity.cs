@@ -5,10 +5,12 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class DenialAuditEntity
 {
-    internal static EndpointDenialAudit? Filed(ApiGenerator.Action action, ModelHookPlan? plan)
+    internal static EndpointDenialAudit? Filed(ApiGenerator.Action action, ModelHookPlan? plan) =>
+        ApiGenerator.DenialAuditRefusal(action, plan) is null ? Declared(action, plan) : null;
+
+    internal static EndpointDenialAudit? Declared(ApiGenerator.Action action, ModelHookPlan? plan)
     {
         if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
-        if (ApiGenerator.DenialAuditRefusal(action, plan) is not null) return null;
         var declared = action.PermissionDenialAudits[0];
         return new EndpointDenialAudit(
             declared.EntityType!, declared.Attempted!, Id(declared, plan), Parameter(declared, plan));

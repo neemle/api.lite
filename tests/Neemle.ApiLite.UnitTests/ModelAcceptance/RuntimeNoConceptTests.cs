@@ -56,6 +56,7 @@ public sealed class RuntimeNoConceptTests
     private static readonly string[] Registry =
     [
         "Neemle.ApiLite.ApiLiteRegistry.mcpHosts", "Neemle.ApiLite.ApiLiteRegistry.modules",
+        "Neemle.ApiLite.ApiLiteRegistry.protocolModules",
     ];
 
     private static readonly string[] ConstantTables =
@@ -119,7 +120,7 @@ public sealed class RuntimeNoConceptTests
         Assert.Empty(RuntimeConceptScan.DeclarationUses(Types, Declarations.ToHashSet()));
 
     [Fact(DisplayName = "[APIL-185 AC2] the runtime holds no registry: every static collection or array field is one "
-        + "of the two lists generated code registers its modules and MCP hosts in or a listed table of constants")]
+        + "of the three lists generated code registers its modules and MCP hosts in or a listed table of constants")]
     public void The_runtime_holds_no_registry()
     {
         string[] allowed = [.. Registry, .. ConstantTables];
