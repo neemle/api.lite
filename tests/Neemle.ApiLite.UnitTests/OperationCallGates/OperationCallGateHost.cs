@@ -68,14 +68,14 @@ internal static class OperationCallGateHost
 
             public sealed class Stage(OperationScript script, GateVerdicts verdicts) : IAdmissionStage
             {
-                public Task<bool> AdmitAsync(HttpContext ctx)
+                public ValueTask<bool> AdmitAsync(HttpContext ctx)
                 {
                     var facts = Facts.Of(ctx);
                     script.Log.Add("stage " + facts.TenantId + " " + facts.NoteId + " " + facts.OrgId + " "
                         + facts.JobId + " " + facts.RunId);
-                    if (verdicts.Grants("stage")) return Task.FromResult(true);
+                    if (verdicts.Grants("stage")) return ValueTask.FromResult(true);
                     if (verdicts.StageStatus != 0) ctx.Response.StatusCode = verdicts.StageStatus;
-                    return Task.FromResult(false);
+                    return ValueTask.FromResult(false);
                 }
             }
 

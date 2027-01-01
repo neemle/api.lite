@@ -44,9 +44,9 @@ public sealed class OperationCallGateBuildTests
             {
                 private static Task<Outcome<int>> Ran() => Task.FromResult(Outcome<int>.Ok(1));
 
-                [Grpc] [Get("t/{tenantId}/notes")] [Get("notes")] public Task<Outcome<int>> Listed() => Ran();
+                [Grpc] [Get("t/{tenantId}/notes")] [Put("notes")] public Task<Outcome<int>> Listed() => Ran();
 
-                [Soap] [Get("t/{tenantId}/x")] [Get("o/{orgId}/x")] public Task<Outcome<int>> Either() => Ran();
+                [Soap] [Get("t/{tenantId}/x")] [Put("o/{orgId}/x")] public Task<Outcome<int>> Either() => Ran();
 
                 [Grpc] [Get("t/{tenantId}/same")] [Put("t/{tenantId}/other")]
                 public Task<Outcome<int>> Same() => Ran();

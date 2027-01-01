@@ -704,10 +704,10 @@ the two names and refuses what no protocol can carry. The message names the meth
 - the method carries no `[Get]`, `[Post]`, `[Put]` or `[Delete]`, so it is no REST action;
 - REST maps no action of the method's class: the class carries no `[ApiController]`, or it is a record;
 - the `ApiLiteJson` build property is `stj`. A protocol stands on the json.lite path, the default;
-- the routes of the action ask about different models (`[Get("{tenantId}/notes")]` beside `[Get("notes")]`, or beside
+- the routes of the action ask about different models (`[Get("{orderId}/notes")]` beside `[Put("notes")]`, or beside
   a route that names another model): a protocol request has no route, so it cannot say which of them it means;
-- another field of the request has the name of the id the model gate asks about, as a body member `TenantId` of an
-  action routed `{tenantId}` has: one request cannot carry both.
+- another field of the request has the name of the id the model gate asks about, as a body member `OrderId` of an
+  action routed `{orderId}` has: one request cannot carry both.
 
 The last two concern the protocols alone: REST serves such an action.
 
