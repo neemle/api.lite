@@ -68,8 +68,8 @@ public sealed class EquivalentDefaultedIntegerReviewTests
 
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
 
-        Assert.Single(OperationCallFixture.Files(run).Where(name =>
-            name.StartsWith("RoutesController_Pages_", StringComparison.Ordinal)));
+        Assert.Single(OperationCallFixture.Files(run), name =>
+            name.StartsWith("RoutesController_Pages_", StringComparison.Ordinal));
 
         var assembly = GeneratedFixture.Load(run);
         var method = OperationCallFixture.Find(
