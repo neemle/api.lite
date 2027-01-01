@@ -14,7 +14,7 @@ internal static class CurrentUserEmit
         b.ActorEnter.Length > 0 || a.CallArgs.Contains(Id) || a.Hook is { } hook && HookTakes(a, hook);
 
     internal static CsStatement Refusal(ArgumentSource source) => EndpointEmit.Refuse(
-        Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", Local, source.User)),
+        Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", Local, source.Caller.User)),
         ValidationResponse.CurrentUserNotGuid, source);
 
     private static bool HookTakes(EndpointAction a, ModelHookPlan hook) =>

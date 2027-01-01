@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -155,6 +156,63 @@ internal static class WireMembers
             || condition.Value is null)
             return null;
         return cache.KindOf(condition.Type!, condition.Value);
+    }
+
+    // The properties the codec writes for a type, inherited ones too, in the order it writes them (json.lite's
+    // Planner.ResolveSlots and TakeIgnoredSlots): an override chain is one slot, read at its root declaration; the
+    // slots of the most derived type come first; a slot an ignore attribute drops, one a member of a more derived type
+    // hides and one with no public getter are not written; and a member that takes a dropped member's JSON name is
+    // written in that member's place.
+    internal static IEnumerable<IPropertySymbol> InWriteOrder(
+        INamedTypeSymbol type, Compilation compilation, ImmutableArray<string> names, SeenMembersCache cache,
+        Func<IPropertySymbol, string> spelled)
+    {
+        var declared = new List<IPropertySymbol>();
+        for (var current = type; current is not null; current = current.BaseType)
+            declared.AddRange(current.GetMembers().OfType<IPropertySymbol>().Where(IsCandidate));
+        var exposed = new Dictionary<ISymbol, IPropertySymbol>(SymbolEqualityComparer.Default);
+        foreach (var property in declared)
+        {
+            var slot = Chain(property).Last();
+            if (!exposed.ContainsKey(slot)) exposed.Add(slot, property);
+        }
+
+        var placed = new List<IPropertySymbol?>();
+        var dropped = new Dictionary<string, int>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var root in declared.Where(p => !p.IsOverride))
+        {
+            if (!seen.Add(root.Name) || Hidden(type, exposed[root], compilation)) continue;
+            Place(root, spelled(root), Ignore(exposed[root], names, cache), placed, dropped);
+        }
+
+        return placed.OfType<IPropertySymbol>();
+    }
+
+    private static void Place(
+        IPropertySymbol root, string name, IgnoreKind ignore, List<IPropertySymbol?> placed,
+        Dictionary<string, int> dropped)
+    {
+        if (ignore == IgnoreKind.Always)
+        {
+            if (dropped.ContainsKey(name)) return;
+            dropped.Add(name, placed.Count);
+            placed.Add(null);
+        }
+        else if (root.GetMethod?.DeclaredAccessibility != Accessibility.Public) return;
+        else if (dropped.TryGetValue(name, out var at) && placed[at] is null) placed[at] = root;
+        else placed.Add(root);
+    }
+
+    // A member of the name in a more derived type, which the generated code would reach instead of the property.
+    private static bool Hidden(INamedTypeSymbol type, IPropertySymbol declaration, Compilation compilation)
+    {
+        for (var current = type; !SymbolEqualityComparer.Default.Equals(current, declaration.ContainingType);
+             current = current.BaseType!)
+            if (current.GetMembers(declaration.Name)
+                    .Any(member => compilation.IsSymbolAccessibleWithin(member, compilation.Assembly)))
+                return true;
+        return false;
     }
 
     // The properties a type definition declares itself that the codec writes and no ignore attribute always drops.

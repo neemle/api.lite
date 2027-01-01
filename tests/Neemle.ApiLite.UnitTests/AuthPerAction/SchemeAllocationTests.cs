@@ -21,8 +21,6 @@ public sealed class SchemeAllocationTests
         var permitted = true;
         var allocated = long.MaxValue;
 
-        // The smallest of up to five windows: one window may hold bytes that are not the method's, while an allocation
-        // on every call shows in each of them.
         for (var window = 0; window < 5 && allocated != 0; window++)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();

@@ -6,13 +6,16 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class RouteBinding
 {
+    internal sealed record Names(string Local, string Token, string? Held = null);
+
     internal static IEnumerable<CsStatement> Bind(string name, string? queryType, bool required) =>
-        Bind(name, name, queryType, required, EndpointEmit.Rest);
+        Bind(new Names(name, name), queryType, required, EndpointEmit.Rest);
 
     internal static IEnumerable<CsStatement> Bind(
-        string local, string token, string? queryType, bool required, ArgumentSource source, string? held = null)
+        Names names, string? queryType, bool required, ArgumentSource source)
     {
-        var raw = source.Route(token);
+        var (local, token, held) = names;
+        var raw = source.RouteText(token);
         var parsed = "__rt_" + (held ?? token);
         if (queryType is null or "string")
         {
@@ -35,10 +38,10 @@ internal static class RouteBinding
     }
 
     internal static IEnumerable<CsStatement> Audit(string token, ArgumentSource source) =>
-        Bind(EndpointEmit.AuditLocal(token), token, "guid", true, source, "__ev_" + token);
+        Bind(new(EndpointEmit.AuditLocal(token), token, "__ev_" + token), "guid", true, source);
 
     internal static IEnumerable<CsStatement> Id(string local, string token, string idType, ArgumentSource source) =>
-        Bind(local, token, Kind(idType), true, source);
+        Bind(new(local, token), Kind(idType), true, source);
 
     internal static string Refusal(string token, string queryType) =>
         $"route parameter '{token}' must be a valid {queryType}";
