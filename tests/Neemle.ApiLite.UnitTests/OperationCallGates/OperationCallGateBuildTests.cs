@@ -73,6 +73,41 @@ public sealed class OperationCallGateBuildTests
         }
         """;
 
+    private const string Unfiled = """
+        #nullable enable
+        using System;
+        using System.Threading.Tasks;
+        using Neemle.ApiLite;
+        using Neemle.ApiLite.Declarations;
+
+        [assembly: ApiLiteModel("noteId", typeof(Guid), typeof(Shop.Access), Reach = nameof(Shop.Access.Reach),
+            Permission = nameof(Shop.Access.Permitted))]
+        [assembly: ApiLiteDenialAudit(typeof(Shop.Trail), nameof(Shop.Trail.Record))]
+
+        namespace Shop
+        {
+            public sealed class Access
+            {
+                public Task<bool> Reach(Guid caller, Guid id) => Task.FromResult(true);
+                public Task<bool> Permitted(Guid caller, Guid id, string permission) => Task.FromResult(false);
+            }
+
+            public sealed class Trail
+            {
+                public Task Record(Guid actor, string entityType, Guid entityId, string attempted, Guid noteId) =>
+                    Task.CompletedTask;
+            }
+
+            [Authorize]
+            [ApiController("notes")]
+            public sealed class Notes
+            {
+                [Grpc] [RequirePermission("notes.write")] [AuditPermissionDenial("", "write")] [Get("{noteId}")]
+                public Task<Outcome<int>> Written() => Task.FromResult(Outcome<int>.Ok(1));
+            }
+        }
+        """;
+
     private static readonly Lazy<GeneratorCompileHarness.Outcome> Run = new(() => Generate(
         Source, BuildProperties.None, new ProtocolGenerator(), new JsonCodecGenerator(), new ApiGenerator()));
 
@@ -100,5 +135,19 @@ public sealed class OperationCallGateBuildTests
         var calls = Files(Run.Value).Select(x => x[..x.LastIndexOf('_')]);
 
         Assert.Equal(["Routes_Neither", "Routes_Same"], calls);
+    }
+
+    [Fact(DisplayName = "[APIL-238 AC4] a denial audit declaration REST refuses is its build error, and the call of "
+        + "that action files nothing")]
+    public void A_refused_audit_declaration_is_not_filed_by_a_call()
+    {
+        var run = Generate(
+            Unfiled, BuildProperties.None, new ProtocolGenerator(), new JsonCodecGenerator(), new ApiGenerator());
+
+        Assert.Equal("APILITE018", Assert.Single(run.Diagnostics).Id);
+        var call = run.Result.Results.SelectMany(x => x.GeneratedSources)
+            .Single(x => x.HintName.StartsWith(Prefix, StringComparison.Ordinal)).SourceText.ToString();
+        Assert.Contains("Permitted", call, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trail", call, StringComparison.Ordinal);
     }
 }

@@ -85,18 +85,16 @@ public sealed class OperationCallGateOrderTests
         Assert.DoesNotContain("controller", call.Log);
     }
 
-    [Theory(DisplayName = "[APIL-238 AC4] a refused permission is filed once as the declared denial audit, with the "
+    [Fact(DisplayName = "[APIL-238 AC4] a refused permission is filed once as the declared denial audit, with the "
         + "endpoint's actor, type, id, attempted operation and model ids")]
-    [InlineData("Written", "00000000-0000-0000-0000-000000000000")]
-    [InlineData("Note", OperationCallGateRun.Note)]
-    public async Task A_refused_permission_is_filed(string action, string entity)
+    public async Task A_refused_permission_is_filed()
     {
-        var request = Of(action) with { Refuse = "permission" };
+        var request = Of("Written") with { Refuse = "permission" };
 
         var rest = await Rest(request);
         var call = await Call(request);
 
-        var row = "audit " + User + " note " + entity + " write " + Tenant + " " + Note;
+        var row = "audit " + User + " note " + Guid.Empty + " write " + Tenant + " " + Note;
         Assert.Equal([row], call.Log.Where(x => x.StartsWith("audit ", StringComparison.Ordinal)));
         Assert.Equal([row], rest.Log.Where(x => x.StartsWith("audit ", StringComparison.Ordinal)));
     }
