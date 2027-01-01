@@ -20,8 +20,8 @@ internal static class OperationCallEmit
                 Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type(OperationCallAnswer.Type)), Method)
             .Internal().Static().Async()
             .Parameter(Cs.Type("global::Microsoft.AspNetCore.Http.HttpContext"), "ctx")
-            .Parameter(Cs.Type("global::Neemle.ApiLite.OperationRequest"), "__request")
-            .Parameter(Cs.Type("global::System.Threading.CancellationToken"), "__ct")
+            .Parameter(Cs.Type("global::Neemle.ApiLite.OperationRequest"), "request")
+            .Parameter(Cs.Type("global::System.Threading.CancellationToken"), "ct")
             .Body(Steps(settings, call).ToArray()).End()
             .End().Render();
 
@@ -41,7 +41,7 @@ internal static class OperationCallEmit
     {
         var action = call.Action;
         var plan = ModelHooks.Plan(action, declarations);
-        var tokens = Enumerable.Repeat(Cs.Id("__ct"), action.Params.Count).ToArray();
+        var tokens = Enumerable.Repeat(Cs.Id("ct"), action.Params.Count).ToArray();
         return new EndpointAction(
             action.Verb, action.Route, action.Name, action.Authorize, action.Permission,
             DenialAuditEntity.Filed(action, plan), call.Controller.Type, call.Controller.Dependencies,

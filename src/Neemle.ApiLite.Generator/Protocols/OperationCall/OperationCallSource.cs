@@ -7,7 +7,7 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class OperationCallSource
 {
-    private static CsExpression Values => Cs.Id("__request").Member("Values");
+    private static CsExpression Values => Cs.Id("request").Member("Values");
 
     internal static ArgumentSource For(ApiGenerator.Action action) => EndpointEmit.Rest with
     {
