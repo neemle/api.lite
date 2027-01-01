@@ -10,7 +10,9 @@ internal static class OperationCallAnswer
 
     internal const string Type = "global::" + TypeName;
 
-    private static readonly CsExpression Error = Cs.Id("__e");
+    private const string Captured = "error";
+
+    private static readonly CsExpression Error = Cs.Id(Captured);
 
     internal static CsExpression Statuses => EndpointEmit.Global("Neemle.ApiLite.CallStatus");
 
@@ -40,7 +42,7 @@ internal static class OperationCallAnswer
     internal static CsStatement Failure(ApiLiteBindings bindings, Operation.RefusalMask? mask)
     {
         var kind = Result(Mapped(bindings.OutcomeErrorKind), "Text", Error.Member("Message"));
-        var failed = McpToolEmit.Is(Cs.Id("__o").Member("Error"), McpToolEmit.Capture("__e"));
+        var failed = McpToolEmit.Is(Cs.Id("__o").Member("Error"), McpToolEmit.Capture(Captured));
         var answers = mask is null ? new[] { kind } : new[] { Masked(bindings.OutcomeErrorKind, mask), kind };
         return Cs.If(failed, Cs.Body(answers));
     }
