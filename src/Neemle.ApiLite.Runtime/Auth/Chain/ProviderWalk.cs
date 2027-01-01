@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
 
 namespace Neemle.ApiLite;
 
@@ -8,17 +9,73 @@ namespace Neemle.ApiLite;
 // aborted request is Failed, never Anonymous. The bound is per provider and is measured by the TimeProvider alone.
 internal static class ProviderWalk
 {
+    private static readonly object KeptAnswers = new();
+
+    private const string Mark = "apilite-asked";
+
+    internal static void KeepAnswers(HttpContext ctx) =>
+        ctx.Items.TryAdd(
+            KeptAnswers,
+            new Dictionary<IAuthenticationProvider, (ChainOutcome, bool, StringValues)>(
+                ReferenceEqualityComparer.Instance));
+
     internal static async Task<ChainOutcome> RunAsync(
         HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, TimeProvider time,
         ProviderChallenges? challenges = null)
     {
         foreach (var provider in providers)
         {
-            var outcome = await CallAsync(ctx, provider, bound, time, challenges);
+            var outcome = await AskAsync(ctx, provider, bound, time, challenges);
             if (outcome.Verdict != ChainVerdict.Anonymous) return outcome;
         }
 
         return ChainOutcome.Anonymous.With(challenges?.Missing());
+    }
+
+    private static async Task<ChainOutcome> AskAsync(
+        HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
+        ProviderChallenges? challenges)
+    {
+        if (!ctx.Items.TryGetValue(KeptAnswers, out var held)
+            || held is not Dictionary<IAuthenticationProvider, (ChainOutcome, bool, StringValues)> kept)
+        {
+            return await CallAsync(ctx, provider, bound, time, challenges);
+        }
+
+        if (!kept.TryGetValue(provider, out var answer))
+        {
+            kept[provider] = answer = await ObserveAsync(ctx, provider, bound, time, challenges);
+        }
+        else if (ctx.RequestAborted.IsCancellationRequested)
+        {
+            return Broken(provider, challenges);
+        }
+
+        var (outcome, replaces, written) = answer;
+        var headers = ctx.Response.Headers;
+        headers.WWWAuthenticate = replaces ? written : StringValues.Concat(headers.WWWAuthenticate, written);
+        return outcome;
+    }
+
+    private static async Task<(ChainOutcome, bool, StringValues)> ObserveAsync(
+        HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
+        ProviderChallenges? challenges)
+    {
+        var headers = ctx.Response.Headers;
+        var before = headers.WWWAuthenticate;
+        var shown = before.Count == 0 ? before : StringValues.Concat(before, Mark);
+        headers.WWWAuthenticate = shown;
+        var outcome = await CallAsync(ctx, provider, bound, time, challenges);
+        var after = headers.WWWAuthenticate;
+        headers.WWWAuthenticate = before;
+        if (shown.Count == 0) return (outcome, false, after);
+        var (open, text) = (shown.ToString(), after.ToString());
+        var added = (text + ",").StartsWith(open + ",", StringComparison.Ordinal);
+        var written = added
+            ? text[open.Length..].TrimStart(',')
+            : text.Replace(Mark + ",", "", StringComparison.Ordinal).Replace(Mark, "", StringComparison.Ordinal)
+                .Trim(',');
+        return (outcome, !added, written.Length == 0 ? StringValues.Empty : new StringValues(written));
     }
 
     private static async Task<ChainOutcome> CallAsync(

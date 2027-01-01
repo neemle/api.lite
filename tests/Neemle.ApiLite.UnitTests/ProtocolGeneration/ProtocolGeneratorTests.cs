@@ -163,6 +163,7 @@ public sealed class ProtocolGeneratorTests
     }
 
     [Fact(DisplayName = "[APIL-236 803 FULL round 3] the silence check takes one semantic model for a tree")]
+    [Trait("Review", "APIL-236 FULL 3")]
     public void Protocol_silence_check_reuses_the_semantic_model_of_a_tree()
     {
         var members = string.Join("\n", Enumerable.Range(0, 1000).Select(i =>
