@@ -71,5 +71,6 @@ public sealed class ProtocolSignatureTests
     [InlineData("Task<Outcome<string>> Read()")]
     [InlineData("Task Read()")]
     [InlineData("ValueTask Read()")]
+    [InlineData("int[] Read()")]
     public void A_carried_answer_is_not_refused(string signature) => Assert.Empty(Marked(signature));
 }

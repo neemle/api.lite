@@ -36,7 +36,7 @@ public sealed class ProtocolTypeNameTests
     public void A_holder_of_a_differing_type_differs()
     {
         var read = Types(Account + """
-            public sealed record Holder(Account Account);
+            public sealed record Holder(string Tag, Account Account);
             public sealed record Outer(Holder Holder);
             """, """
             [Grpc] [Post("")] public Task<Outcome<List<Outer>>> Add(List<Outer> all) => null!;
