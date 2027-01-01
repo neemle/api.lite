@@ -49,6 +49,21 @@ public static class ApiLiteRegistry
     private static readonly Lock Gate = new();
     private static readonly List<ApiLiteModule> modules = [];
     private static readonly List<ApiLiteMcpHostRegistration> mcpHosts = [];
+    private static readonly List<ApiLiteProtocolModule> protocolModules = [];
+
+    public static void RegisterProtocol(ApiLiteProtocolModule module)
+    {
+        lock (Gate)
+        {
+            protocolModules.RemoveAll(p => p.Assembly == module.Assembly && p.Surface == module.Surface);
+            protocolModules.Add(module);
+        }
+    }
+
+    public static IReadOnlyList<ApiLiteProtocolModule> ProtocolModules
+    {
+        get { lock (Gate) return [.. protocolModules]; }
+    }
 
     public static void Register(ApiLiteModule module)
     {
