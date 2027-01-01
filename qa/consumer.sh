@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -u
-mkdir -p /work/refused /work/legit
+mkdir -p /work/pairs
 for app in pairs; do
   cp /src/qa/common/* "/work/$app/"
   cp /src/qa/$app/Controllers.cs "/work/$app/"
