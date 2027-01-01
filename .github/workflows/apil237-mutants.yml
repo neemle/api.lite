@@ -61,3 +61,32 @@ jobs:
             --results-directory /src/.dev-temp/probe
       - name: Print the lines with an uncovered condition
         run: python3 -I .github/apil237-uncovered.py .dev-temp/probe
+
+  rest-output:
+    name: REST generated output equals main
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 8d12f422f8473524acdd8e3da609718edef053b7
+          path: base
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 9e36ad40686eba5b3f80b8284014b6a92c0ee792
+          path: head
+      - name: Build the demo of both and compare what the generators wrote
+        run: |
+          for tree in base head; do
+            mkdir -p "$tree/.dev-temp/home"
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD/$tree:/src" -w /src \
+              mcr.microsoft.com/dotnet/sdk:10.0 sh -ec '
+                dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+                dotnet build demo/ApiLiteDemo.csproj -c Release -p:EmitCompilerGeneratedFiles=true \
+                  -p:CompilerGeneratedFilesOutputPath=/src/.dev-temp/generated'
+          done
+          find head/.dev-temp/generated -name '*.cs' | sed 's|.*/generated/||' | sort
+          grep -rl 'MapGet\|MapPost' head/.dev-temp/generated
+          diff -r base/.dev-temp/generated head/.dev-temp/generated
