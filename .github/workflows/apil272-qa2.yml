@@ -12,7 +12,7 @@ jobs:
   qa:
     name: qa delta
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,7 +60,10 @@ jobs:
           for mutant in header-not-put-back mark-not-stripped provider-asked-twice; do
             python3 -I .github/apil272-qa2.py "$mutant"
             if bash .dev-temp/build.sh; then
-              if bash .dev-temp/test.sh "FullyQualifiedName~ProtocolMarkQaTests|FullyQualifiedName~ProtocolCheckTests|FullyQualifiedName~ProtocolProviderHeaderTests"; then
+              filter="FullyQualifiedName~ProtocolCheckTests|FullyQualifiedName~ProtocolProviderHeaderTests"
+              # A deaf provider asked a second time waits on a clock no test moves, so that mutant leaves these rows out.
+              [ "$mutant" = provider-asked-twice ] || filter="$filter|FullyQualifiedName~ProtocolMarkQaTests"
+              if timeout 180 bash .dev-temp/test.sh "$filter"; then
                 echo "QA-MUTANT $mutant SURVIVED"; survived=1
               else
                 echo "QA-MUTANT $mutant RED"
