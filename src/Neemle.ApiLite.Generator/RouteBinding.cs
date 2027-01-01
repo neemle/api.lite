@@ -6,8 +6,6 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class RouteBinding
 {
-    // The local a route value is bound to, the token it is sent under, and the local that holds it while it is read
-    // when that is not named after the token.
     internal sealed record Names(string Local, string Token, string? Held = null);
 
     internal static IEnumerable<CsStatement> Bind(string name, string? queryType, bool required) =>
@@ -17,7 +15,7 @@ internal static class RouteBinding
         Names names, string? queryType, bool required, ArgumentSource source)
     {
         var (local, token, held) = names;
-        var raw = source.Route(token);
+        var raw = source.RouteText(token);
         var parsed = "__rt_" + (held ?? token);
         if (queryType is null or "string")
         {

@@ -6,14 +6,10 @@ using Neemle.CSharpComposer.Model;
 
 namespace Neemle.ApiLite.Generator;
 
-// The one builder of what a route, query, [CurrentUser] or [CurrentPat] parameter is bound by, over a source. The
-// refusal of a caller whose identifier is no GUID is not a parameter's own: CurrentUserEmit.Refusal writes it, once,
-// over the same source.
 internal static class ArgumentBinding
 {
     internal sealed record Bound(IEnumerable<CsStatement> Statements, CsExpression Argument);
 
-    // p is a route, query, [CurrentUser] or [CurrentPat] parameter; plan is the action's model gates, or none.
     internal static Bound Of(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source)
     {
         var local = Cs.Id(p.Name);
@@ -28,10 +24,9 @@ internal static class ArgumentBinding
         };
     }
 
-    // A route token a model gate hooks is what the gate already holds; every other one is read from the source.
     private static IEnumerable<CsStatement> Route(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source) =>
         plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken)
-            ? [EndpointEmit.Route(p.Name, source.Gated(plan))]
+            ? [EndpointEmit.Route(p.Name, source.GateHeldId(plan))]
             : RouteBinding.Bind(new(p.Name, p.Name), p.QueryType, p.QueryRequired, source);
 
     private static IEnumerable<CsStatement> Checks(ApiGenerator.AParam p, ArgumentSource source) =>

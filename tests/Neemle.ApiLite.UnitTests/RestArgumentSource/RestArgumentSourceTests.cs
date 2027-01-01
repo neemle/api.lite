@@ -13,15 +13,9 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-270: the route, query, [CurrentUser] and [CurrentPat] steps REST emits, built by the same builder over values
-// that are not from a request. Each row is run twice: through the generated REST endpoint and through a method made of
-// the builder's statements, whose values are plain strings and whose refusal sink returns the text. The two must give
-// the same answer, and the row states it, so that the two cannot agree on a wrong one.
 [Trait("Layer", "Unit")]
 public sealed class RestArgumentSourceTests
 {
-    // Sent is what a caller sent, held outside any request. It answers as the query of a request answers: by name
-    // without case, no text for an absent name.
     private const string Fixture = """
         #nullable enable
         using System;
@@ -120,7 +114,6 @@ public sealed class RestArgumentSourceTests
 
     private const string NotGuid = "the current user's identifier is not a GUID";
 
-    // What the builder is given here: none of it reads a request, and a refusal returns its text.
     private static ArgumentSource Source(CsExpression pat) => new(
         token => Cs.Id("route").Member("Text").Call(Cs.Literal(token)),
         _ => EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Literal(Held)),
@@ -140,12 +133,10 @@ public sealed class RestArgumentSourceTests
         EndpointRuntimeHarness.Build("RestArgumentsServed", Fixture).Load(),
         EndpointRuntimeHarness.BaseServices(Id).BuildServiceProvider()));
 
-    // One assembly for each action: a builder that fails for one parameter kind reds only the rows of that kind.
     private static readonly ConcurrentDictionary<string, Lazy<Assembly>> Built = new(StringComparer.Ordinal);
 
     private static ApiGenerator.Action ActionOf(string name) => Read.Value.Actions.Single(a => a.Name == name);
 
-    // With a plan, the parameter is one the plan's model gate hooks.
     private static string Method(ApiGenerator.Action action, ArgumentSource source, ModelHookPlan? plan)
     {
         var statements = new List<CsStatement>();
@@ -195,7 +186,6 @@ public sealed class RestArgumentSourceTests
     private static Assembly Compile(string name, ArgumentSource source, ModelHookPlan? plan = null) =>
         Emitted(name, Method(ActionOf(name), source, plan));
 
-    // A row's values: none when the name was not sent, and one value for each '&' of the row's text.
     private static string[]? Values(string? sent) => sent?.Split('&');
 
     private static async Task<(int Status, string Text)> Answered(IResult result)
@@ -396,7 +386,6 @@ public sealed class RestArgumentSourceTests
     [InlineData("x", "x", "route parameter 'scopeId' must be a valid guid")]
     public async Task A_gate_id_is_read_from_the_source(string tenant, string scope, string answered)
     {
-        // In REST's order: the denial audit's id is read before the model's.
         var statements = RouteBinding.Audit("scopeId", AsRest)
             .Concat(RouteBinding.Id("__tenantId", "tenantId", "System.Guid", AsRest))
             .ToList();

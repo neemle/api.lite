@@ -33,8 +33,6 @@ internal static class EndpointEmit
     internal static readonly CsExpression Ctx = Cs.Id("ctx");
     private static readonly CsExpression Uid = Cs.Id("__uid");
 
-    // REST's own arguments: the request's route and query values, the caller the authenticator named, no token, and a
-    // refusal answered as 400.
     internal static ArgumentSource Rest { get; } = new(
         RouteValue, HookId, Ctx.Member("Request").Member("Query"), new(Uid, NotNull(CsEmit.Default())),
         text => Respond(Text(Error(text), 400)));
@@ -254,7 +252,6 @@ internal static class EndpointEmit
         throw new System.InvalidOperationException("not one pragma directive: " + text);
     }
 
-    // A route or query parameter, as its [ApiParam] checks read it.
     internal sealed record Constrained(string Name, string Kind, string? QueryType, bool Required, ApiParamDoc? Doc);
 
     internal static IEnumerable<CsStatement> Checks(
