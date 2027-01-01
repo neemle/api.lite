@@ -7,9 +7,6 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-272 AC2 and AC3: the check before the operation is known walks each distinct scheme list until one accepts the
-// caller and stores nothing; what is stored is the walk over the operation's own list; a provider is asked once per
-// request; a refusal before the operation is known carries the first list's challenge.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolCheckTests
@@ -101,7 +98,6 @@ public sealed class ProtocolCheckTests
         await check.RequireAsync(context, "a,b");
         await check.RequireAsync(context, null);
 
-        // With the credential of "a", the check is over before "b" is walked, and no later walk reaches it.
         Assert.Equal((1, credential == "a" ? 0 : 1, 1), (a.Calls, b.Calls, rejecting.Calls));
     }
 
@@ -212,7 +208,6 @@ public sealed class ProtocolCheckTests
         var context = host.Context(Present("a"));
         context.RequestServices = new ServiceCollection().BuildServiceProvider();
 
-        // The list is the open one, so that only the missing authenticator can refuse.
         Assert.NotNull(await check.CheckAsync(context, [null]));
 
         Assert.Equal(ChainVerdict.Failed, ChainStash.Read(context)!.Verdict);
@@ -252,7 +247,6 @@ public sealed class ProtocolCheckTests
         if (credential is not null) context.Request.Headers[HeaderProvider.Header] = credential;
     };
 
-    // The REST surface is given the same providers, so that the host starts.
     private static (ProtocolAuthHost Host, ProtocolAuthentication Check) Grpc(
         params IAuthenticationProvider[] providers)
     {

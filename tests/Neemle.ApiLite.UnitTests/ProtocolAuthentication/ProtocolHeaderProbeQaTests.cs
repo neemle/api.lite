@@ -4,8 +4,6 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-272 QA probes: providers that write their own challenge header, where the kept header of one walk is given again
-// in another walk.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolHeaderProbeQaTests

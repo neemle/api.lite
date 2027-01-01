@@ -4,9 +4,6 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-272 AC1: providers that write the challenge header themselves. A list walked after the check before the
-// operation is known gets what its own providers do, as on REST: nothing another list's provider wrote, and nothing
-// lost.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolProviderHeaderTests
@@ -57,9 +54,6 @@ public sealed class ProtocolProviderHeaderTests
         }
     }
 
-    // What these do depends on what the header holds, which another writer changes; alone, each is answered as on REST.
-    // "prefixes" and "wraps" replace the header with one that holds the header they were shown, which is where the
-    // walk's own mark would stay if it were not taken out.
     [Theory(DisplayName = "[SEC][APIL-272 AC1] the one provider that writes only where there is no header, removes it "
         + "or writes around it, does so as on REST, before the operation is known and after")]
     [InlineData("fills", null)]
@@ -90,7 +84,6 @@ public sealed class ProtocolProviderHeaderTests
         if (application is not null) context.Response.Headers.WWWAuthenticate = application;
     };
 
-    // Passes every request on, after doing to the header what its style says.
     private sealed class Writer(string name, string style) : IAuthenticationProvider
     {
         private readonly string own = name.ToUpperInvariant() + " realm=\"" + name + "\"";

@@ -53,8 +53,6 @@ internal sealed class AuthChainStep : IEndpointFilter
     internal Task RunAsync(HttpContext ctx) =>
         RunAsync(ctx, ctx.GetEndpoint()?.Metadata.GetMetadata<AuthorizeAttribute>()?.Scheme);
 
-    // The same step for a caller that says the action's list itself: a protocol, whose one endpoint serves many
-    // operations.
     internal async Task RunAsync(HttpContext ctx, string? allowed)
     {
         var (listed, challenges) = Listed(allowed);
@@ -69,8 +67,6 @@ internal sealed class AuthChainStep : IEndpointFilter
         }
     }
 
-    // What RunAsync would decide for this list, asked before the operation is known: null when the caller is accepted,
-    // else the outcome to refuse with. No outcome is stored and the request keeps its own services.
     internal async Task<ChainOutcome?> RefusalAsync(HttpContext ctx, string? allowed)
     {
         var (listed, challenges) = Listed(allowed);
@@ -88,20 +84,15 @@ internal sealed class AuthChainStep : IEndpointFilter
         }
     }
 
-    // A refusal before the operation is known: stored as REST stores one, with the facade in force as after REST's
-    // step, so that nothing asked later can name a caller.
     internal void Refuse(HttpContext ctx, ChainOutcome refusal)
     {
         Enter(ctx);
         ChainStash.Write(ctx, refusal);
     }
 
-    // Whether a host with no Auth configuration can serve a list at all: its one provider is named "bearer".
     internal static bool HostMayServe(string? allowed) =>
         allowed is null || SchemeList.Permits(allowed, LegacyAuthenticatorHolder.Scheme);
 
-    // False where the step asks no provider: no IAuthenticator, or a host with no Auth configuration, whose own
-    // authenticator the facade asks later. A host's authenticator is held once for the request.
     private bool Enter(HttpContext ctx)
     {
         var services = ctx.RequestServices;
@@ -131,7 +122,6 @@ internal sealed class AuthChainStep : IEndpointFilter
     private static bool HostAccepts(HttpContext ctx, string? allowed) =>
         HostMayServe(allowed) && LegacyAuthenticatorHolder.Of(ctx)?.Authenticate(ctx) is not null;
 
-    // A principal that names a provider outside the list is no caller of the action.
     private static ChainOutcome Judged(ChainOutcome outcome, string? allowed, ProviderChallenges challenges) =>
         allowed is not null && outcome.Principal is { } principal && !SchemeList.Permits(allowed, principal.Scheme)
             ? ChainOutcome.Failed.With(challenges.Missing())

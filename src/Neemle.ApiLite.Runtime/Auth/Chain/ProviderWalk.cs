@@ -11,11 +11,8 @@ internal static class ProviderWalk
 {
     private static readonly object KeptAnswers = new();
 
-    // Closes a header a provider is asked over, so that what it adds can be told from what it replaces.
     private const string Mark = "apilite-asked";
 
-    // For a request that is walked more than once (a protocol's caller check): from here on a provider is asked once,
-    // and a later walk reads the answer it gave. REST and MCP walk once and keep none.
     internal static void KeepAnswers(HttpContext ctx) =>
         ctx.Items.TryAdd(
             KeptAnswers,
@@ -35,9 +32,6 @@ internal static class ProviderWalk
         return ChainOutcome.Anonymous.With(challenges?.Missing());
     }
 
-    // A kept answer is given again as the provider gave it: the outcome, whose challenge is the provider's own and the
-    // same in every list, and what it did to the WWW-Authenticate header, done again to the header of this walk. On an
-    // aborted request it is Failed, as a provider asked then is.
     private static async Task<ChainOutcome> AskAsync(
         HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
         ProviderChallenges? challenges)
@@ -63,9 +57,6 @@ internal static class ProviderWalk
         return outcome;
     }
 
-    // The provider's answer and what it did to the header: the values it added, or the header it left in place of the
-    // one it found. It is asked over the header as it is, closed by Mark where there is one, and the header is then put
-    // back. Over no header an added value and an assigned one look the same, and are taken as added.
     private static async Task<(ChainOutcome, bool, StringValues)> ObserveAsync(
         HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
         ProviderChallenges? challenges)
@@ -78,7 +69,6 @@ internal static class ProviderWalk
         var after = headers.WWWAuthenticate;
         headers.WWWAuthenticate = before;
         if (shown.Count == 0) return (outcome, false, after);
-        // Compared as one text, so that a value joined on with a comma is an added one too.
         var (open, text) = (shown.ToString(), after.ToString());
         var added = (text + ",").StartsWith(open + ",", StringComparison.Ordinal);
         var written = added

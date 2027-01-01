@@ -5,9 +5,6 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-272 AC1: on each protocol surface, the answer for a credential and an [Authorize(Scheme)] list is REST's, asked
-// before the operation is known (CheckAsync) and once it is (RequireAsync). REST is the oracle: the same providers, the
-// same request, the real MapApiLite.
 [Collection("ApiLiteRegistry")]
 [Trait("Layer", "Unit")]
 public sealed class ProtocolRefusalParityTests
@@ -107,7 +104,6 @@ public sealed class ProtocolRefusalParityTests
 
         var before = await check.CheckAsync(context, [null]);
         AssertSame(rest, context, before);
-        // A protocol stops at a refusal; asked all the same, the answer is the same and no one is asked again.
         var after = await check.RequireAsync(context, null);
 
         AssertSame(rest, context, after);

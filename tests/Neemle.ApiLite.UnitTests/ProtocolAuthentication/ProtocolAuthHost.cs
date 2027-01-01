@@ -8,8 +8,6 @@ using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// A host with one REST action per scheme list, written as the generator writes an [Authorize] action, mapped through
-// the real MapApiLite, and the caller check of a protocol surface built from the same options.
 internal sealed class ProtocolAuthHost
 {
     private readonly ServiceProvider services;
@@ -21,7 +19,6 @@ internal sealed class ProtocolAuthHost
         routes = new Routes(services);
     }
 
-    // Null is an action that names no scheme.
     internal static IReadOnlyList<string?> Lists { get; } = [null, "a", "b", "a,b"];
 
     internal static ProtocolAuthHost Start(
@@ -53,7 +50,6 @@ internal sealed class ProtocolAuthHost
         return context;
     }
 
-    // The REST action of this list, asked with the context it is given.
     internal Task RestAsync(string? list, HttpContext context)
     {
         var endpoint = routes.DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
