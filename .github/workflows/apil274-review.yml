@@ -10,17 +10,27 @@ permissions:
 
 jobs:
   review:
-    name: ${{ matrix.test }}
+    name: ${{ matrix.test }} on ${{ matrix.gate }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        test: [missing-operation, runtime-marker]
+        gate: [105180f88c8400a00935943ad4b949c6969dce1a, HEAD]
+        test:
+          - r1-missing-operation
+          - r1-runtime-marker
+          - r2-marker-reference
+          - r2-retired-placeholder
+          - r2-probe-filename
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The gate under test
+        run: git show "${{ matrix.gate }}:tests/AotProtocolProbe/run.sh" > /tmp/run.sh && cp /tmp/run.sh tests/AotProtocolProbe/run.sh
       - name: Reviewer test, in a container with no network
         run: |
           docker run --rm --network none --user 1000:1000 --workdir /src \
             --mount "type=bind,src=$PWD,dst=/src,readonly" mcr.microsoft.com/dotnet/sdk:10.0 \
-            bash "/src/tests/shell/apil274-review-r1-${{ matrix.test }}.sh"
+            bash "/src/tests/shell/apil274-review-${{ matrix.test }}.sh"

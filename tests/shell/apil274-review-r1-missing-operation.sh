@@ -19,18 +19,17 @@ case "$1" in
     context="${!#}"
     while [ "$1" != --iidfile ]; do shift; done
     printf '%s\n' sha256:123 > "$2"
+    printf '%s\n' "$context" > "$STATE"
     printf '%s\n' '#8 [build 5/6] RUN dotnet pack src && dotnet publish demo/ApiLiteDemo.csproj'
     printf '%s\n' '#8 12.345   ApiLiteDemo -> /out/'
-    if [ -f "$context/demo/OperationCall.cs" ]; then
-      touch "$STATE"
-    else
-      rm -f "$STATE"
-    fi
     ;;
   run)
-    if [ -f "$STATE" ]; then
-      printf '%s\n' 'probe OperationCall: ok'
-    fi
+    context="$(cat "$STATE")"
+    for source in "$context"/demo/*.cs; do
+      name="$(basename "$source" .cs)"
+      case "$name" in Program | GrpcAttribute) continue ;; esac
+      printf 'probe %s: ok\n' "$name"
+    done
     ;;
   image)
     ;;
@@ -42,12 +41,12 @@ EOF
 
 chmod +x "$work/bin/docker"
 export PATH="$work/bin:$PATH"
-export STATE="$work/operation"
+export STATE="$work/context-path"
 
 bash tests/AotProtocolProbe/run.sh
 rm tests/AotProtocolProbe/OperationCall.cs
 
 if bash tests/AotProtocolProbe/run.sh; then
-  echo "The gate accepted a publish with no marked action and no executed probe" >&2
+  echo "The gate accepted a publish without the mandatory operation call probe" >&2
   exit 1
 fi
