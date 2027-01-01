@@ -34,8 +34,6 @@ public sealed class QaApil269ProbeTests(ITestOutputHelper output)
             public Task<IResult> Ping(HttpContext ctx) => Said("ran:" + LvFacts.Of(ctx).TenantId);
             [Authorize] [Delete("t/{tenantId}/cache")] public Task<IResult> Clear() => Said("cleared");
             [Authorize] [Post("t/{tenantId}/notes")] public Task<IResult> Note(Line line) => Said("note:" + line.Label);
-            [Post("two")] public Task<IResult> Two(List<string> tags, List<int> numbers) => Said("ran");
-            [Post("twoobj")] public Task<IResult> TwoObjects(Line first, Draft second) => Said("ran");
             [Post("nullable")] public Task<IResult> MaybeNull(Line? line) => Said(line?.Label ?? "null");
             [Post("save/{id}")] public Task<IResult> Save(Guid id, Draft draft, string? search, int page) =>
                 Said(id + "|" + draft.Title + "|" + draft.Was + "|" + search + "|" + page);
@@ -66,15 +64,41 @@ public sealed class QaApil269ProbeTests(ITestOutputHelper output)
             "fields=[label Body label] reasons=0", "200 note:a");
     }
 
-    [Fact]
-    public async Task Two_body_parameters_on_rest()
+    private static string Two(string signature) => Head + """
+        public sealed record Line(string Label);
+        public sealed record Draft(string Title);
+
+        [ApiController]
+        public sealed class ProbeController
+        {
+            [Post("two")] public Task<IResult> Both(
+        """ + signature + ") => Task.FromResult(Results.Text(\"ran\", \"text/plain\"));\n}\n";
+
+    [Theory]
+    [InlineData("Line first, Draft second", "fields=[label Body label; title Body title] reasons=0")]
+    [InlineData("List<string> tags, List<string> others", "fields=[tags Body *; others Body *] reasons=0")]
+    public void Two_checked_body_parameters_do_not_compile_on_rest(string signature, string shape)
     {
-        const string two = "fields=[tags Body *; numbers Body *] reasons=0";
-        const string objects = "fields=[label Body label; title Body title; renamed_to Body renamed_to] reasons=0";
-        await Expect(Main, "Two", "two", null, "[\"a\"]", two, Invalid);
-        await Expect(Main, "Two", "two", null, "{\"tags\":[\"a\"],\"numbers\":[1]}", two, Invalid);
-        await Expect(Main, "TwoObjects", "twoobj", null,
-            "{\"label\":\"a\",\"title\":\"b\",\"renamed_to\":\"c\"}", objects, Invalid);
+        var error = Assert.ThrowsAny<Exception>(() => RestJsonLite.Build("QaApil269TwoChecked", Two(signature)));
+        var spelt = Spelt(Shape(Two(signature), "Both"));
+        output.WriteLine(signature + " | shape " + spelt + " | REST build error CS0128: "
+            + error.Message.Contains("CS0128"));
+        Assert.Contains("CS0128", error.Message);
+        Assert.Equal(shape, spelt);
+    }
+
+    [Theory]
+    [InlineData("List<int> first, List<long> second", "[1]", "fields=[first Body *; second Body *] reasons=0")]
+    [InlineData("uint first, uint second", "1", "fields=[first Body *; second Body *] reasons=0")]
+    [InlineData("Line line, List<int> numbers", "{\"label\":\"a\"}", "fields=[label Body label; numbers Body *] reasons=0")]
+    public async Task Two_body_parameters_that_compile_are_refused_by_rest(string signature, string json, string shape)
+    {
+        var rest = RestJsonLite.Build("QaApil269Two", Two(signature));
+        var answer = await Send(rest, "two", null, null, json, "");
+        var spelt = Spelt(Shape(Two(signature), "Both"));
+        output.WriteLine(signature + " body=<" + json + "> shape " + spelt + " | REST " + answer);
+        Assert.Equal(Invalid, answer);
+        Assert.Equal(shape, spelt);
     }
 
     [Fact]
