@@ -30,33 +30,15 @@ public static class ApiLiteExtensions
         var services = app.ServiceProvider;
         var options = services.GetService<ApiLiteOptions>()
             ?? throw new InvalidOperationException(
-                "Neemle.ApiLite: MapApiLite() was called without AddApiLite(); call builder.Services.AddApiLite() before builder.Build()");
-        var modules = ApiLiteRegistry.Modules;
-        var hosts = ApiLiteRegistry.McpHosts;
-        if (modules.Count == 0 && hosts.Count == 0)
-            throw new InvalidOperationException(
-                "Neemle.ApiLite: no generated API is registered. The generators run in a project that references the "
-                + "Neemle.ApiLite package directly and declares at least one [ApiController] class");
-        if (hosts.Count > 1)
-            throw new InvalidOperationException(
-                "Neemle.ApiLite: more than one MCP host is registered (" + string.Join(", ", hosts.Select(h => h.Host))
-                + "); MapApiLite serves exactly one");
+                "Neemle.ApiLite: MapApiLite() was called without AddApiLite(); call builder.Services.AddApiLite() "
+                + "before builder.Build()");
+        var (modules, hosts) = Registrations();
+        // A disabled protocol is dropped here: it has no route, requirement, path or check of its surface.
+        var protocols = ApiLiteRegistry.ProtocolModules.Where(p => p.Enabled(options))
+            .OrderBy(p => p.Assembly, StringComparer.Ordinal).ThenBy(p => p.Surface).ToList();
+        var registered = Require(services, options, modules, hosts, protocols);
 
-        var refused = AspNetDelegationStartup.Refusals(
-            options.Auth, services, AuthStartup.Refusals(options.Auth, modules, hosts));
-        if (refused.Count > 0)
-            throw new InvalidOperationException(
-                "Neemle.ApiLite: the authentication providers cannot start:\n" + string.Join("\n", refused.Select(r => "- " + r)));
-
-        var registered = new FacadeAwareServiceCheck(
-            services.GetRequiredService<IServiceProviderIsService>(), services.GetRequiredService<FacadeRegistration>());
-        var missing = Missing(registered, modules, hosts, options.Auth);
-        if (missing.Count > 0)
-            throw new InvalidOperationException(
-                "Neemle.ApiLite: the generated API needs services that are not registered, and none has a default:\n"
-                + string.Join("\n", missing));
-
-        // A host that registered an IAuthenticator and configured no surface is the provider "bearer" on both surfaces
+        // A host that registered an IAuthenticator and configured no surface is the provider "bearer" on every surface
         // (UC-034); its authenticator is asked lazily, not walked.
         if (options.Auth.LegacyApplies && registered.IsService(typeof(IAuthenticator))) options.Auth.SeedLegacy();
 
@@ -64,11 +46,70 @@ public static class ApiLiteExtensions
         var surface = ResponseHeaderSet.Surface(app, options.ResponseHeaders);
 
         MapRest(surface, options, modules);
-        surface.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
+        surface.MapGet(
+            options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
 
         if (hosts.Count == 1) McpEndpoint.Map(surface, hosts[0], options);
+        var mapping = new ProtocolMapping(surface, options, options.Auth);
+        foreach (var protocol in protocols) protocol.Map(mapping);
         return app;
     }
+
+    private static (IReadOnlyList<ApiLiteModule> Modules, IReadOnlyList<ApiLiteMcpHostRegistration> Hosts)
+        Registrations()
+    {
+        var modules = ApiLiteRegistry.Modules;
+        var hosts = ApiLiteRegistry.McpHosts;
+        if (modules.Count == 0 && hosts.Count == 0)
+            throw new InvalidOperationException(
+                "Neemle.ApiLite: no generated API is registered. The generators run in a project that references "
+                + "the Neemle.ApiLite package directly and declares at least one [ApiController] class");
+        if (hosts.Count > 1)
+            throw new InvalidOperationException(
+                "Neemle.ApiLite: more than one MCP host is registered (" + string.Join(", ", hosts.Select(h => h.Host))
+                + "); MapApiLite serves exactly one");
+        return (modules, hosts);
+    }
+
+    // Everything that stops start-up, in the order it is reported. The answer is the service check it asked with.
+    private static FacadeAwareServiceCheck Require(
+        IServiceProvider services, ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules,
+        IReadOnlyList<ApiLiteMcpHostRegistration> hosts, IReadOnlyList<ApiLiteProtocolModule> protocols)
+    {
+        var refused = AspNetDelegationStartup.Refusals(
+            options.Auth, services, AuthStartup.Refusals(options.Auth, modules, hosts, protocols));
+        Refuse("the authentication providers cannot start", [.. refused.Select(r => "- " + r)]);
+
+        var registered = new FacadeAwareServiceCheck(
+            services.GetRequiredService<IServiceProviderIsService>(),
+            services.GetRequiredService<FacadeRegistration>());
+        Refuse(
+            "the generated API needs services that are not registered, and none has a default",
+            Missing(registered, modules, hosts, options.Auth, protocols));
+        Refuse("two registrations claim one path", PathClashes(options, protocols));
+        return registered;
+    }
+
+    private static void Refuse(string what, IReadOnlyList<string> lines)
+    {
+        if (lines.Count > 0)
+            throw new InvalidOperationException($"Neemle.ApiLite: {what}:\n" + string.Join("\n", lines));
+    }
+
+    // One line per path that more than one protocol registration claims, naming each. One registration may name its
+    // path twice (a GET beside a POST). Routing ignores case and a slash at either end.
+    private static IReadOnlyList<string> PathClashes(
+        ApiLiteOptions options, IReadOnlyList<ApiLiteProtocolModule> protocols) =>
+    [
+        .. protocols
+            .SelectMany(p => p.Paths(options)
+                .Select(path => "/" + path.Trim('/'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(path => (Path: path, By: $"{p.Surface} of {p.Assembly}")))
+            .GroupBy(claim => claim.Path, StringComparer.OrdinalIgnoreCase)
+            .Where(path => path.Count() > 1)
+            .Select(path => $"- {path.Key}, claimed by {string.Join(" and ", path.Select(claim => claim.By))}"),
+    ];
 
     // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
     private static void MapRest(
@@ -84,21 +125,27 @@ public static class ApiLiteExtensions
 
     internal static IReadOnlyList<string> Missing(
         IServiceProviderIsService registered, IReadOnlyList<ApiLiteModule> modules,
-        IReadOnlyList<ApiLiteMcpHostRegistration>? hosts = null, ApiLiteAuthOptions? auth = null) =>
+        IReadOnlyList<ApiLiteMcpHostRegistration>? hosts = null, ApiLiteAuthOptions? auth = null,
+        IReadOnlyList<ApiLiteProtocolModule>? protocols = null) =>
     [
         .. modules
             .SelectMany(m => m.Requires.Select(r => (m.Assembly, r, Surface: AuthSurface.Rest)))
-            .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r, Surface: AuthSurface.Mcp))))
+            .Concat((hosts ?? [])
+                .SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r, Surface: AuthSurface.Mcp))))
+            .Concat((protocols ?? []).SelectMany(p => p.Requires.Select(r => (p.Assembly, r, p.Surface))))
             .Where(x => x.r.Schemes is null)
             .Select(x => (x.Assembly, x.r, x.Surface, Present: registered.IsService(x.r.Service)))
             .Select(x => (x.Assembly, x.r, x.Surface, x.Present, Declined: x.Present && DeclinesLegacy(auth, x.r)))
             .Where(x => (!x.Present || x.Declined) && !ProvidedBy(auth, x.r, x.Surface))
             .GroupBy(x => (Service: Spelled(x.r.Service), x.Declined))
             .OrderBy(g => g.Key.Service, StringComparer.Ordinal)
-            .Select(g => $"- {g.Key.Service}, needed by {string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))}. "
+            .Select(g => $"- {g.Key.Service}, needed by "
+                + string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))
+                + ". "
                 + (g.Key.Declined
                     ? DeclinedHint(g.Select(x => x.Surface))
-                    : $"Register an implementation, for example builder.Services.AddSingleton<{g.Key.Service}, YourImplementation>()"
+                    : "Register an implementation, for example "
+                        + $"builder.Services.AddSingleton<{g.Key.Service}, YourImplementation>()"
                         + ProviderHint(auth, g.Select(x => (x.r, x.Surface))))),
     ];
 

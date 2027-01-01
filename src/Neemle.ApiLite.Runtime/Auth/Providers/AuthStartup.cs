@@ -3,15 +3,24 @@ namespace Neemle.ApiLite;
 internal static class AuthStartup
 {
     internal static IReadOnlyList<string> Refusals(
-        ApiLiteAuthOptions auth, IReadOnlyList<ApiLiteModule> modules, IReadOnlyList<ApiLiteMcpHostRegistration> hosts)
+        ApiLiteAuthOptions auth, IReadOnlyList<ApiLiteModule> modules, IReadOnlyList<ApiLiteMcpHostRegistration> hosts,
+        IReadOnlyList<ApiLiteProtocolModule>? protocols = null)
     {
         ApiLiteRequirement[] rest =
             [.. modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)];
         ApiLiteRequirement[] mcp =
             [.. hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])];
 
-        // Nothing declares a requirement for another surface.
-        return Refusals(auth, surface => surface switch { AuthSurface.Rest => rest, AuthSurface.Mcp => mcp, _ => [] });
+        // A protocol's requirements go to the surface its module names.
+        var others = (protocols ?? []).OrderBy(p => p.Assembly, StringComparer.Ordinal)
+            .SelectMany(p => p.Requires.Select(r => (p.Surface, Requirement: r)))
+            .ToLookup(x => x.Surface, x => x.Requirement);
+
+        return Refusals(auth, surface =>
+        [
+            .. surface switch { AuthSurface.Rest => rest, AuthSurface.Mcp => mcp, _ => [] },
+            .. others[surface],
+        ]);
     }
 
     internal static IReadOnlyList<string> Refusals(
