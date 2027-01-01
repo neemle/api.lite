@@ -717,7 +717,8 @@ action or the controller:
   operation name are ASCII XML names, a namespace is an absolute URI of ASCII characters, and a type or field name is an
   XML name;
 - two classes give one service name, or two methods of a class give one operation name;
-- two fields of one gRPC message have one protobuf JSON name, as `order_id` and `orderId` do;
+- two fields of one gRPC message have one protobuf JSON name, as `order_id` and `orderId` do, or two values of one enum
+  are one value name to protobuf, as `mW` and `MW` are;
 - one name is given twice in a gRPC package or a SOAP service: two request or response names, or a type named like one,
   or two types of one name (two closings of a generic type included).
 

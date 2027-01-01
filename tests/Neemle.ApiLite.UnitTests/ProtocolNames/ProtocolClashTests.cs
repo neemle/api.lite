@@ -208,6 +208,23 @@ public sealed class ProtocolClashTests
             Errors(declarations));
     }
 
+    [Fact(DisplayName = "[APIL-273 AC3] enum values of one protobuf value name are refused unless they are one "
+        + "number; SOAP keeps them")]
+    public void Two_values_of_one_protobuf_name_are_refused()
+    {
+        var declarations = """
+            public enum Rate { None = 0, Mbps = 1, MBps = 2 }
+            public enum Alias { None = 0, On = 1, ON = 1 }
+            public sealed record Row(Rate Rate, Alias Alias);
+            """
+            + Controller("OrdersController", Get("[Grpc] [Soap]", returns: "Row"));
+
+        Assert.Equal(
+            [Refused("Shop.OrdersController.Read", "gRPC",
+                "the values 'Mbps' and 'MBps' of the enum Rate are one value name to protobuf, 'Mbps'; rename one")],
+            Errors(declarations));
+    }
+
     [Fact(DisplayName = "[APIL-273 AC3] two enum values that give one name are refused")]
     public void Two_values_of_one_name_are_refused()
     {

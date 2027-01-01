@@ -55,6 +55,8 @@ internal static class ProtocolNames
         return parts[0] + Capitalised(parts.Skip(1));
     }
 
+    internal static string EnumKey(string member) => Capitalised(member.ToLowerInvariant().Split('_'));
+
     internal static bool IsCallName(string protocol, string name) =>
         (protocol == Grpc ? Identifier : AsciiXmlName).IsMatch(name);
 
