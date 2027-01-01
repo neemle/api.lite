@@ -4,6 +4,7 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 [Collection("ApiLiteRegistry")]
+[Trait("Review", "APIL-272 FULL 1")]
 public sealed class ProtocolSpeedReviewTests
 {
     [Fact]
