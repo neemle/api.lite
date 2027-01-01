@@ -130,7 +130,6 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var site = c.Type + "." + a.Name;
         needed.Needs.Add((admissionStage, site));
         if (!a.Authorize) return;
-        needed.Needs.Add(("Neemle.ApiLite.IAuthenticator", site));
         if (a.Schemes is { } schemes) needed.Restricted.Add((RestrictedSite(c, a), schemes));
     }
 

@@ -30,7 +30,7 @@ internal static class ProtocolRegistrationEmit
         IEnumerable<RegistrationGenerator.Seam?> marked)
     {
         var read = marked.OfType<RegistrationGenerator.Seam>().ToList();
-        if (read.Count > 0) spc.AddSource(HintName(protocol.Surface), Render(project, protocol, read));
+        spc.AddSource(HintName(protocol.Surface), Render(project, protocol, read));
     }
 
     private static string Render(
