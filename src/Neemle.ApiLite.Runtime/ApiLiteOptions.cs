@@ -18,6 +18,10 @@ public sealed class ApiLiteOptions
 
     public McpOptions Mcp { get; } = new();
 
+    public GrpcOptions Grpc { get; } = new();
+
+    public SoapOptions Soap { get; } = new();
+
     public ApiLiteAuthOptions Auth { get; } = new();
 
     public IDictionary<string, string> ResponseHeaders { get; } =
