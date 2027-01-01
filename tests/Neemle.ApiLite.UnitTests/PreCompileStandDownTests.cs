@@ -121,7 +121,6 @@ public sealed class PreCompileStandDownTests
     public void A_generator_stands_down(string generator)
     {
         var plain = Default.Value[generator];
-        // The protocol generator writes only for a protocol marker, and the fixture has none.
         if (generator == typeof(ProtocolGenerator).FullName)
             Assert.Equal(new Seen("", ""), plain);
         else

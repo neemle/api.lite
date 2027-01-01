@@ -7,7 +7,6 @@ using static Neemle.ApiLite.Tests.ProtocolFixture;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-236 AC5: the protocol generator under the pre-compile runner.
 [Trait("Layer", "Unit")]
 public sealed class ProtocolRunnerTests : IDisposable
 {
@@ -27,7 +26,6 @@ public sealed class ProtocolRunnerTests : IDisposable
         return path;
     }
 
-    // The runner as the build runs it, with the generators it ships.
     private (int Exit, string Text, string Source) Execute(string source, params string[] options)
     {
         var platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
@@ -65,8 +63,6 @@ public sealed class ProtocolRunnerTests : IDisposable
 
     private static readonly string Unmarked = Orders("[Get(\"one\")] public Task Read() => Task.CompletedTask;");
 
-    // A run in which the protocol generator wrote nothing, reported as if it had read the given compilation: the state
-    // of a marked build the generator has nothing for, which stays reachable whatever it comes to write.
     private (int Exit, string Text) Finish(
         CSharpCompilation read, IReadOnlyList<SyntaxTree> sources, params ISourceGenerator[] generators)
     {

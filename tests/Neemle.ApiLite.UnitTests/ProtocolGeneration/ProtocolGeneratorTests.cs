@@ -4,7 +4,6 @@ using static Neemle.ApiLite.Tests.ProtocolFixture;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-236: what the protocol generator reads and refuses. It writes nothing and says nothing without a marker.
 [Trait("Layer", "Unit")]
 public sealed class ProtocolGeneratorTests
 {

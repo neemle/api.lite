@@ -9,7 +9,6 @@ internal static class RunReport
 {
     const string Reference = "a reference it needs is probably missing from refs.txt";
 
-    // What must be declared for a generator to owe a file, what to say when it wrote none, and the generator.
     static readonly (Func<ApiRun, IReadOnlyList<SyntaxTree>, bool> Declares, string Declared, string Why,
         string Generator)[] Markers =
     {
@@ -17,14 +16,11 @@ internal static class RunReport
             Reference, "Neemle.ApiLite.Generator.ApiGenerator"),
         (Written(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?McpToolHost(?:Attribute)?\b"), "a [McpToolHost] type",
             Reference, "Neemle.ApiLite.Generator.McpToolGenerator"),
-        // Asked of the symbols and not of the text, since other libraries have attributes named Grpc and Soap too, and
-        // of the compilation the run read, since another generator's file may be what binds a marker.
         ((run, _) => ProtocolGenerator.Marks(run.Read), "a [Grpc] or [Soap] method",
             "this package version writes no file for that protocol yet, or a reference it needs is missing from "
             + "refs.txt", "Neemle.ApiLite.Generator.ProtocolGenerator"),
     };
 
-    // A declaration read from the text of the sources.
     static Func<ApiRun, IReadOnlyList<SyntaxTree>, bool> Written(string marker)
     {
         var pattern = new Regex(marker);
@@ -61,7 +57,6 @@ internal static class RunReport
         return failed;
     }
 
-    // A generator that wrote nothing although the sources declare what it is for; the first one is reported.
     static bool Silent(ApiRun run, IReadOnlyList<SyntaxTree> sources, TextWriter output)
     {
         foreach (var (declares, declared, why, generator) in Markers)

@@ -2,9 +2,6 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
 
-// The one build error of the protocols: what cannot be carried, on which protocol and why. Every later refusal of a
-// protocol is this diagnostic with another reason, so no part of a protocol takes an id of its own (the lines of a
-// contract baseline excepted).
 internal static class ProtocolDiagnostics
 {
     internal static readonly DiagnosticDescriptor CannotCarry = new(
