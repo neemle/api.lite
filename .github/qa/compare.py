@@ -4,7 +4,9 @@ def load(folder):
     held = {}
     count = collections.Counter()
     for file in pathlib.Path(folder).iterdir():
-        text = re.sub(r"[0-9a-f]{32}", "G", file.read_text(encoding="utf-8-sig"))
+        # The endpoint class is named after the assembly, which a test names with a random suffix.
+        text = re.sub(r"class \w+Endpoints\b", "class AsmEndpoints", file.read_text(encoding="utf-8-sig"))
+        text = re.sub(r"[0-9a-f]{32}", "G", text)
         key = hashlib.sha256(text.encode()).hexdigest()
         held[key] = text
         count[key] += 1
