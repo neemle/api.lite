@@ -258,7 +258,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
-                ReportPermissionDenialAudit(spc, a, plan);
+                var audited = CheckedDenialAudit(spc, a, plan);
 
                 if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
 
@@ -306,7 +306,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     a.Name,
                     a.Authorize,
                     a.Permission,
-                    DenialAuditEntity.Filed(a, plan),
+                    audited,
                     SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
                     bindings,
@@ -527,12 +527,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private const string AuditNeedsADeclaration =
         "the host declares no [assembly: ApiLiteDenialAudit] service to file the row with";
 
-    private static void ReportPermissionDenialAudit(
+    private static EndpointDenialAudit? CheckedDenialAudit(
         SourceProductionContext spc, Action action, ModelHookPlan? plan)
     {
-        if (DenialAuditRefusal(action, plan) is { } reason)
-            spc.ReportDiagnostic(
-                Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
+        if (DenialAuditRefusal(action, plan) is not { } reason) return DenialAuditEntity.Declared(action, plan);
+        spc.ReportDiagnostic(
+            Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
+        return null;
     }
 
     internal static string? DenialAuditRefusal(Action action, ModelHookPlan? plan) =>
