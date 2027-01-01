@@ -212,7 +212,8 @@ public sealed class ProtocolCheckTests
         var context = host.Context(Present("a"));
         context.RequestServices = new ServiceCollection().BuildServiceProvider();
 
-        Assert.NotNull(await check.CheckAsync(context, ["a"]));
+        // The list is the open one, so that only the missing authenticator can refuse.
+        Assert.NotNull(await check.CheckAsync(context, [null]));
 
         Assert.Equal(ChainVerdict.Failed, ChainStash.Read(context)!.Verdict);
         Assert.Equal(0, a.Calls);
