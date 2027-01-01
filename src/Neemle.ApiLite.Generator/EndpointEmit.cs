@@ -299,7 +299,7 @@ internal static class EndpointEmit
 
         if (isMulti)
             yield return Cs.ForEach(subject, value, Cs.Body(refusals.ToArray()));
-        else if (kind == "query" && !required)
+        else if (!required)
             yield return Cs.If(Is(value, Bound(subject)), Cs.Body(refusals.ToArray()));
         else
             yield return Cs.Block(new[] { Cs.Var(subject, value) }.Concat(refusals).ToArray());
