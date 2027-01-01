@@ -101,7 +101,16 @@ public sealed class OperationCallFileTests : IDisposable
     {
         var run = Run(Overloads);
 
-        Assert.Empty(run.Diagnostics);
+        Assert.Equal(
+            [
+                "APILITE069 Other.OrdersController cannot be carried by SOAP: the classes Other.OrdersController and "
+                    + "Shop.OrdersController both give a service named 'Orders'; rename one, or name it on "
+                    + "[SoapService]",
+                "APILITE069 Shop.OrdersController.Read cannot be carried by gRPC: the methods "
+                    + "Shop.OrdersController.Read() and Shop.OrdersController.Read(System.Threading.CancellationToken) "
+                    + "both give the operation 'Read' of the service 'Orders'; rename one, or name it on [Grpc]",
+            ],
+            run.Diagnostics.Select(d => d.Id + " " + d.GetMessage()).Order(StringComparer.Ordinal));
         var files = Files(run);
         Assert.Equal(
             ["OrdersController_Read", "OrdersController_Read", "OrdersController_Read", "OrdersController_Split"],

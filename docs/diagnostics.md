@@ -71,7 +71,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE053` | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type |
 | `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 | `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
-| `APILITE069` | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, or a protocol marker under ApiLiteJson=stj |
+| `APILITE069` | Error | A protocol cannot carry a declaration: a [Grpc] or [Soap] method with no verb attribute or in a class whose actions REST does not map, a protocol marker under ApiLiteJson=stj, a name the protocol cannot carry or that two declarations give, or a signature it cannot serve |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -707,5 +707,34 @@ the two names and refuses what no protocol can carry. The message names the meth
 
 The report is made at the marker, in the project whose sources carry it, and the pre-compile runner makes the same one.
 
-In pre-compile mode a marked action that nothing refuses ends the build with `PRECOMPILE002` while the package serves no
-protocol, since the generator has no file to write for it.
+A marked REST action is also refused where its declaration or one of its names cannot be carried. The message names the
+action or the controller:
+
+- it returns `IResult` or `IAsyncEnumerable<T>`, takes `HttpContext`, or reads or answers a type REST's JSON codec
+  cannot;
+- a service, operation, package, SOAP namespace, message, type, enum value or field name is no name of the protocol. In
+  gRPC each is a protobuf identifier and each segment of the package starts with a letter; in SOAP a service and an
+  operation name are ASCII XML names, a namespace is an absolute URI of ASCII characters, and a type or field name is an
+  XML name;
+- two classes give one service name, or two methods of a class give one operation name;
+- two fields of one gRPC message have one protobuf JSON name, as `order_id` and `orderId` do, or two values of one enum
+  are one value name to protobuf, as `mW` and `MW` are;
+- one name is given twice in a gRPC package or a SOAP service: two request or response names, or a type named like one,
+  or two types of one name (two closings of a generic type included). An operation or a service is renamed on its
+  marker. No marker names a type: where two types collide, rename one, or declare a type of its own where one is a
+  closing of a generic type.
+
+The names are these. A gRPC package is the assembly name in lower case, each character outside `a-z 0-9 _ .` written
+`_`; a service is the controller class without `Controller`; a method or operation is the action method. A SOAP
+namespace is `urn:<package>:<Service>` and a SOAP action `<namespace>/<Operation>`. A gRPC method has the messages
+`<Service><Method>Request` and `<Service><Method>Response`, a SOAP operation the elements `<Operation>` and
+`<Operation>Response`. A type keeps its own name; where the members of its request and its result side differ, the
+request side is `<Name>Input`. They differ where a member is on one side only, or has another value, default or pinned
+field number; their order and their validation rules do not count. A gRPC enum value is `<Enum>_<Member>`. The optional
+arguments of the markers (`[Grpc(method)]`,
+`[Soap(operation)]`) and of the class attributes `[GrpcService(package, name)]` and
+`[SoapService(namespace, name)]` replace the defaults; these are read by name, and the package ships none of them yet.
+
+In pre-compile mode a project whose marked actions get no operation call ends the build with `PRECOMPILE002`. The
+generator writes that file for a marked action whose class has a public constructor, that answers `Outcome<T>`, takes no
+parameter but a `CancellationToken`, and declares no permission, model gate or model check.
