@@ -1,0 +1,88 @@
+# APIL-241 QA probes. This branch is never merged and has no pull request.
+name: apil241-qa
+
+on:
+  push:
+    branches:
+      - apil241-qa
+
+permissions:
+  contents: read
+
+jobs:
+  probes:
+    name: probes, head against main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: head
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 8d12f422f8473524acdd8e3da609718edef053b7
+          path: main
+      - name: Give main the baseline probe
+        run: |
+          mkdir -p main/tests/Neemle.ApiLite.UnitTests/Apil241Qa
+          cp head/tests/Neemle.ApiLite.UnitTests/Apil241Qa/Apil241QaBaselineProbe.cs \
+            main/tests/Neemle.ApiLite.UnitTests/Apil241Qa/
+      - name: Run the probes
+        run: |
+          probe() {
+            tree="$1"; filter="$2"
+            mkdir -p "$tree/.dev-temp/home" "$tree/.dev-temp/qa"
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -e QA_DIR=/src/.dev-temp/qa \
+              -v "$PWD/$tree:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+              dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+              --logger "console;verbosity=normal" --filter "$filter"
+          }
+          probe main "FullyQualifiedName~Apil241QaBaselineProbe"
+          probe head "FullyQualifiedName~Apil241Qa"
+      - name: Print and compare
+        if: always()
+        run: |
+          echo "=== main lines: $(wc -l < main/.dev-temp/qa/baseline.txt)"
+          echo "=== head lines: $(wc -l < head/.dev-temp/qa/baseline.txt)"
+          echo "=== baseline on head"; cat head/.dev-temp/qa/baseline.txt
+          echo "=== head probes"; cat head/.dev-temp/qa/head.txt
+          echo "=== diff main head (after dropping trace ids)"
+          if diff main/.dev-temp/qa/baseline.txt head/.dev-temp/qa/baseline.txt; then echo "=== IDENTICAL"; fi
+
+  mutant:
+    name: mutant ${{ matrix.mutant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - none
+          - drop-grpc
+          - drop-soap
+          - drop-websocket
+          - off-switch-ignored
+          - disabled-requirement-fed
+          - path-clash-removed
+          - path-case-sensitive
+          - headers-bypassed
+          - names-a-protocol-type
+          - legacy-rest-mcp-only
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply the mutant
+        run: python3 -I .github/apil241-qa-mutate.py ${{ matrix.mutant }}
+      - name: Run the start-up tests
+        run: |
+          mkdir -p .dev-temp/home
+          filter="FullyQualifiedName~ProtocolSurfaceRefusalTests|FullyQualifiedName~ProtocolServiceAndPathTests"
+          filter="$filter|FullyQualifiedName~ProtocolMappingTests|FullyQualifiedName~ProtocolMcpAnonymousTests"
+          filter="$filter|FullyQualifiedName~ProtocolBoundaryTests"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+            --logger "console;verbosity=normal" --filter "$filter"
