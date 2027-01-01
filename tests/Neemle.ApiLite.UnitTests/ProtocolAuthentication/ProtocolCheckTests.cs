@@ -203,6 +203,21 @@ public sealed class ProtocolCheckTests
         Assert.Equal(0, a.Calls);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-272 AC2] a request with no IAuthenticator at all is refused, and no provider is "
+        + "asked")]
+    public async Task No_authenticator_accepts_no_one()
+    {
+        var a = new HeaderProvider("a");
+        var (host, check) = Grpc(a);
+        var context = host.Context(Present("a"));
+        context.RequestServices = new ServiceCollection().BuildServiceProvider();
+
+        Assert.NotNull(await check.CheckAsync(context, ["a"]));
+
+        Assert.Equal(ChainVerdict.Failed, ChainStash.Read(context)!.Verdict);
+        Assert.Equal(0, a.Calls);
+    }
+
     [Fact(DisplayName = "[SEC][APIL-272 AC2] a refusal stands for the rest of the request, and a host's own "
         + "authenticator is not asked after it")]
     public async Task A_refusal_stands()
