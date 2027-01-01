@@ -244,6 +244,10 @@ internal static class ArgumentHost
                 [Grpc] [RequirePermission("notes.read")] [AuditPermissionDenial("tenant", "read",
                     EntityIdRouteParameter = "tenantId")] [Get("t/{tenantId}")]
                 public Task<Outcome<int>> Tenanted(Guid tenantId, int size) => Seen.Ran(tenantId, size);
+
+                [Grpc] [RequirePermission("notes.read")] [AuditPermissionDenial("tenant", "read",
+                    EntityIdRouteParameter = "tenantId")] [Get("t/{tenantId}/v/{view}")]
+                public Task<Outcome<int>> Viewed(Guid tenantId, int size) => Seen.Ran(tenantId, size);
             }
         }
         """;

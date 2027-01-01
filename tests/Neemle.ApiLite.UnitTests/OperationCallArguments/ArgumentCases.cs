@@ -46,6 +46,8 @@ internal static class ArgumentCases
         "GuardedController_Noted" =>
             At(action, "guarded/t/{tenantId}/n/{id}").With("tenantId=" + Guid + "&id=" + Guid + "&size=3"),
         "GuardedController_Tenanted" => At(action, "guarded/t/{tenantId}").With("tenantId=" + Guid + "&size=3"),
+        "GuardedController_Viewed" =>
+            At(action, "guarded/t/{tenantId}/v/{view}").With("tenantId=" + Guid + "&view=a&size=3"),
         _ => throw new InvalidOperationException("no case: " + action),
     };
 
