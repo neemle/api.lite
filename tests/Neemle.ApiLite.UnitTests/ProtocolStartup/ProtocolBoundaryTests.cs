@@ -30,29 +30,36 @@ public sealed class ProtocolBoundaryTests
 
     private static bool In(string folder, string path) => path.StartsWith(folder + "/", StringComparison.Ordinal);
 
-    private static string[] TypesOf((string Path, SyntaxTree Tree)[] sources, string folder) =>
+    // The name a use of a declaration is written with: a type's, and an extension method's, which is called without
+    // its class being named.
+    private static string? NameOf(SyntaxNode node) => node switch
+    {
+        BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
+        DelegateDeclarationSyntax type => type.Identifier.ValueText,
+        MethodDeclarationSyntax method when Extends(method) => method.Identifier.ValueText,
+        _ => null,
+    };
+
+    private static bool Extends(MethodDeclarationSyntax method) =>
+        method.ParameterList.Parameters.Any(parameter => parameter.Modifiers.Any(SyntaxKind.ThisKeyword));
+
+    private static string[] NamesOf((string Path, SyntaxTree Tree)[] sources, string folder) =>
     [
         .. sources.Where(source => In(folder, source.Path))
             .SelectMany(source => source.Tree.GetRoot().DescendantNodes())
-            .Select(node => node switch
-            {
-                BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
-                DelegateDeclarationSyntax type => type.Identifier.ValueText,
-                _ => null,
-            })
-            .OfType<string>().Distinct().Order(StringComparer.Ordinal),
+            .Select(NameOf).OfType<string>().Distinct().Order(StringComparer.Ordinal),
     ];
 
-    // Every line outside one protocol's folder that names a type of it.
+    // Every line outside one protocol's folder that names a type or an extension method of it.
     private static IEnumerable<string> UsesOf((string Path, SyntaxTree Tree)[] sources, string folder)
     {
-        var types = TypesOf(sources, folder);
+        var names = NamesOf(sources, folder);
         foreach (var (path, tree) in sources.Where(source => !In(folder, source.Path)))
         {
             var lines = tree.GetText().Lines;
             foreach (var token in tree.GetRoot().DescendantTokens())
             {
-                if (!token.IsKind(SyntaxKind.IdentifierToken) || !types.Contains(token.ValueText)) continue;
+                if (!token.IsKind(SyntaxKind.IdentifierToken) || !names.Contains(token.ValueText)) continue;
                 var line = token.GetLocation().GetLineSpan().StartLinePosition.Line;
                 yield return path + ": " + lines[line].ToString().Trim();
             }
@@ -68,8 +75,8 @@ public sealed class ProtocolBoundaryTests
     {
         var sources = Sources();
 
-        Assert.Contains("GrpcOptions", TypesOf(sources, "Grpc"));
-        Assert.Contains("SoapOptions", TypesOf(sources, "Soap"));
+        Assert.Contains("GrpcOptions", NamesOf(sources, "Grpc"));
+        Assert.Contains("SoapOptions", NamesOf(sources, "Soap"));
         Assert.Contains(sources, source => source.Path == "ApiLiteExtensions.cs");
         Assert.Equal(
             [
@@ -79,25 +86,28 @@ public sealed class ProtocolBoundaryTests
             Uses(sources));
     }
 
-    [Fact(DisplayName = "[APIL-241 AC5] the scan sees a use in a body, after a URL in a string and in another "
-        + "protocol's folder, and passes a comment and a surface's name")]
+    [Fact(DisplayName = "[APIL-241 AC5] the scan sees a use in a body, after a URL in a string, in another "
+        + "protocol's folder and of an extension method, and passes a comment and a surface's name")]
     public void The_scan_sees_a_planted_use()
     {
         (string Path, SyntaxTree Tree)[] planted =
         [
             Source("Grpc/GrpcEndpoint.cs", "static class GrpcEndpoint;\ndelegate void GrpcFrame(int a);"),
             Source("Soap/SoapEndpoint.cs", "class SoapEndpoint\n{\n    void Map() => GrpcEndpoint.Map();\n}"),
+            Source("Grpc/GrpcRoutes.cs", "static class GrpcRoutes\n{\n    static void MapWire(this object app) { }\n}"),
             Source(
                 "ApiLiteExtensions.cs",
                 "class C\n{\n    // GrpcFrame in a comment\n"
                 + "    void M() { var u = \"https://x\"; GrpcEndpoint.Map(); }\n"
-                + "    AuthSurface surface = AuthSurface.Grpc;\n    GrpcFrame frame;\n}"),
+                + "    AuthSurface surface = AuthSurface.Grpc;\n    GrpcFrame frame;\n"
+                + "    void W(object app) => app.MapWire();\n}"),
         ];
 
         Assert.Equal(
             [
                 "ApiLiteExtensions.cs: GrpcFrame frame;",
                 "ApiLiteExtensions.cs: void M() { var u = \"https://x\"; GrpcEndpoint.Map(); }",
+                "ApiLiteExtensions.cs: void W(object app) => app.MapWire();",
                 "Soap/SoapEndpoint.cs: void Map() => GrpcEndpoint.Map();",
             ],
             Uses(planted));

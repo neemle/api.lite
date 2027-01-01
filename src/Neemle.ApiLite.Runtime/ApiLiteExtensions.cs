@@ -33,7 +33,7 @@ public static class ApiLiteExtensions
                 "Neemle.ApiLite: MapApiLite() was called without AddApiLite(); call builder.Services.AddApiLite() "
                 + "before builder.Build()");
         var (modules, hosts) = Registrations();
-        // A disabled protocol is dropped here: it has no route, requirement, path or check of its surface.
+        // A disabled protocol is dropped here: it has no route, requirement or path, so nothing of it is checked.
         var protocols = ApiLiteRegistry.ProtocolModules.Where(p => p.Enabled(options))
             .OrderBy(p => p.Assembly, StringComparer.Ordinal).ThenBy(p => p.Surface).ToList();
         var registered = Require(services, options, modules, hosts, protocols);
