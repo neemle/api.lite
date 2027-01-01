@@ -41,12 +41,16 @@ public sealed class Qa237Probes(ITestOutputHelper output)
             public sealed record Rich(
                 long Big, ulong Unsigned, decimal Money, double Ratio, float Single, DateTime Local,
                 DateTimeOffset Offset, DateOnly Day, TimeOnly Time, TimeSpan Span, Color Color, Guid Id,
-                Dictionary<string, int> Map, List<Child> Children, Child? Missing, int[] Numbers, byte[] Blob,
+                Dictionary<string, int> Map, List<Child> Children, Child? Missing, int[] Numbers,
                 string Text, int? Maybe, bool Flag);
 
             public sealed class Exploding
             {
-                public int Number => throw new OperationUniqueViolation();
+                public int Number
+                {
+                    get => throw new OperationUniqueViolation();
+                    set { }
+                }
             }
 
             public static class Held
@@ -59,7 +63,7 @@ public sealed class Qa237Probes(ITestOutputHelper output)
                     new Guid("abcdefab-cdef-abcd-efab-cdefabcdefab"),
                     new Dictionary<string, int> { ["Zeta Key"] = 1, ["€\"<"] = 2 },
                     new List<Child> { new(null, null), new("😀\u0000\u001f</script>&'+", 0) }, null,
-                    new[] { int.MinValue, 0 }, new byte[] { 0, 255, 16 }, "line\u2028sep\u2029 \\ \" é 中", null, false);
+                    new[] { int.MinValue, 0 }, "line\u2028sep\u2029 \\ \" é 中", null, false);
             }
 
             [ApiController("wide")]

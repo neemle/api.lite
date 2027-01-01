@@ -38,7 +38,7 @@ status=0
 echo "== diff compiler runner"
 diff -r "$compiler" "$runner" && echo "SAME compiler and runner" || status=1
 echo "== diff base head (operation calls excluded)"
-diff -r -x 'ApiLite.Operation.*' "$base" "$compiler" && echo "SAME base and head" || status=1
+diff -r -x 'Neemle.ApiLite.Generator.ProtocolGenerator' "$base" "$compiler" && echo "SAME base and head" || status=1
 echo "== base file count $(find "$base" -type f | wc -l), endpoints lines $(cat $(find "$compiler" -name 'ApiLite.Endpoints.g.cs') | wc -l)"
 echo "== one operation call, masked"; cat "$(find "$compiler" -name 'ApiLite.Operation.QaController_Denied_*')"
 echo "== one operation call, authorized"; cat "$(find "$compiler" -name 'ApiLite.Operation.QaController_Mine_*')"
