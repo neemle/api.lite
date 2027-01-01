@@ -26,6 +26,7 @@ public sealed class OperationCallArgumentParityTests
     [InlineData("LimitsController_Numbers")]
     [InlineData("LimitsController_Texts")]
     [InlineData("LimitsController_Many")]
+    [InlineData("LimitsController_Ranged")]
     public async Task A_valid_request_is_taken(string action)
     {
         var request = ArgumentCases.Of(action);

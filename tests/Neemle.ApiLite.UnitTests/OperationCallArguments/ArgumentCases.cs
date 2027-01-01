@@ -39,12 +39,15 @@ internal static class ArgumentCases
         "LimitsController_Texts" => At(action, "limits/texts")
             .With("kind=a&code=abc&reference=" + Guid + "&day=2026-01-02&tags=abc"),
         "LimitsController_Many" => At(action, "limits/many").With("many=x"),
+        "LimitsController_Ranged" => At(action, "limits/ranged/{id:int}").With("id=5"),
         "CallersController_Who" => At(action, "callers/who"),
         "CallersController_Subject" => At(action, "callers/subject/{id}").With("id=" + Guid + "&page=1"),
         "GuardedController_Free" => At(action, "guarded/free/{id}").With("id=" + Guid + "&size=3"),
         "GuardedController_Noted" =>
             At(action, "guarded/t/{tenantId}/n/{id}").With("tenantId=" + Guid + "&id=" + Guid + "&size=3"),
         "GuardedController_Tenanted" => At(action, "guarded/t/{tenantId}").With("tenantId=" + Guid + "&size=3"),
+        "GuardedController_Viewed" =>
+            At(action, "guarded/t/{tenantId}/v/{view}").With("tenantId=" + Guid + "&view=a&size=3"),
         _ => throw new InvalidOperationException("no case: " + action),
     };
 

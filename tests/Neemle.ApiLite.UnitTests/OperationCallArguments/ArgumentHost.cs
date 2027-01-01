@@ -192,6 +192,10 @@ internal static class ArgumentHost
                 [Grpc] [Get("many")]
                 public Task<Outcome<int>> Many([ApiParam("many", Values = new[] { "x" })] IReadOnlyList<string> many) =>
                     Seen.Ran(many);
+
+                [Grpc] [Get("ranged/{id:int}")]
+                public Task<Outcome<int>> Ranged([ApiParam("id", Minimum = 1, Maximum = 10)] int id) =>
+                    Seen.Ran(id);
             }
         }
 
@@ -240,6 +244,10 @@ internal static class ArgumentHost
                 [Grpc] [RequirePermission("notes.read")] [AuditPermissionDenial("tenant", "read",
                     EntityIdRouteParameter = "tenantId")] [Get("t/{tenantId}")]
                 public Task<Outcome<int>> Tenanted(Guid tenantId, int size) => Seen.Ran(tenantId, size);
+
+                [Grpc] [RequirePermission("notes.read")] [AuditPermissionDenial("tenant", "read",
+                    EntityIdRouteParameter = "tenantId")] [Get("t/{tenantId}/v/{view}")]
+                public Task<Outcome<int>> Viewed(Guid tenantId, int size) => Seen.Ran(tenantId, size);
             }
         }
         """;
