@@ -66,6 +66,8 @@ internal sealed record WireShape(
 
         internal int? Number { get; init; }
 
+        internal int Place { get; init; }
+
         internal bool Required { get; init; }
 
         internal EquatableArray<Rule> Rules { get; init; } = EquatableArray<Rule>.Empty;
@@ -173,7 +175,7 @@ internal sealed record WireShape(
 
         private ImmutableArray<Member> Members(INamedTypeSymbol type, string id, string path, int depth)
         {
-            var members = new List<Member>();
+            var members = new List<(Member Fact, (int Depth, int Index) At)>();
             var enforced = written ? [] : ValidationGenerator.Enforced(type, compilation.Assembly);
             foreach (var (member, spelt) in written ? Written(type) : Read(type))
                 if (spelt is { } name)
@@ -187,11 +189,30 @@ internal sealed record WireShape(
                         Defaulted = required.HasDefault(type, exposed),
                         Number = WireShapeFacts.NumberOf(type, exposed, compilation.Assembly, wire.SystemTextJson),
                     };
-                    members.Add(written ? fact : Stated(type, id, member, fact, enforced));
+                    members.Add((written ? fact : Stated(type, id, member, fact, enforced), Declared(member)));
                 }
 
-            return [.. members];
+            return Placed(members);
         }
+
+        private static ImmutableArray<Member> Placed(List<(Member Fact, (int Depth, int Index) At)> members)
+        {
+            var order = members.Select(member => member.At).OrderBy(at => at).ToList();
+            return [.. members.Select(member => member.Fact with { Place = order.IndexOf(member.At) })];
+        }
+
+        private static (int Depth, int Index) Declared(ISymbol member)
+        {
+            var first = member;
+            for (var current = member.ContainingType.BaseType; current is not null; current = current.BaseType)
+                first = current.GetMembers(member.Name).FirstOrDefault(Replaceable) ?? first;
+            var depth = 0;
+            for (var current = first.ContainingType.BaseType; current is not null; current = current.BaseType) depth++;
+            return (depth, first.ContainingType.GetMembers().IndexOf(first, 0, SymbolEqualityComparer.Default));
+        }
+
+        private static bool Replaceable(ISymbol member) =>
+            member is IPropertySymbol { IsStatic: false, DeclaredAccessibility: not Accessibility.Private };
 
         // What the OpenAPI document states of a request member. A configured map takes no rules there, and leads to
         // no other type.

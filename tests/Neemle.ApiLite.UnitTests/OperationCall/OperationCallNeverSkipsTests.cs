@@ -75,7 +75,24 @@ public sealed class OperationCallNeverSkipsTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Built = new(() => Load(Source));
+    private static readonly Lazy<Assembly> Built = new(Refused);
+
+    private static Assembly Refused()
+    {
+        var run = Generate(Source, BuildProperties.None, Application());
+
+        Assert.Equal(
+            [
+                "APILITE069 Shop.CheckedController.Contextual cannot be carried by gRPC: it takes the HttpContext "
+                    + "parameter 'context', which only a REST request has; remove the parameter or the marker",
+                "APILITE069 Shop.CheckedController.Sealed cannot be carried by gRPC: it returns IResult, which only "
+                    + "REST can answer; return Task<Outcome<T>> or remove the marker",
+            ],
+            run.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .Select(d => d.Id + " " + d.GetMessage())
+                .Order(StringComparer.Ordinal));
+        return GeneratedFixture.Load(run);
+    }
 
     [Theory(DisplayName = "no operation call runs an action past a check it declares or a value it reads")]
     [InlineData("Permitted", User)]
