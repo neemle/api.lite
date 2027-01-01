@@ -1,6 +1,4 @@
 using System;
-using System.Linq;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -27,10 +25,10 @@ public sealed class ConstraintDiagnosticExpressionReviewTests
 
         Assert.Equal(original, policy.Content);
 
-        Assert.True(Regex.IsMatch("ABC", @"^\D+$"));
-        Assert.False(Regex.IsMatch("ABC", @"^\d+$"));
-        Assert.False(Regex.IsMatch("123", @"^\D+$"));
-        Assert.True(Regex.IsMatch("123", @"^\d+$"));
+        Assert.Matches(@"^\D+$", "ABC");
+        Assert.DoesNotMatch(@"^\d+$", "ABC");
+        Assert.DoesNotMatch(@"^\D+$", "123");
+        Assert.Matches(@"^\d+$", "123");
 
         var source = ArgumentHost.Source.Replace(
             "named/{name:required}/{tag}",
@@ -46,11 +44,11 @@ public sealed class ConstraintDiagnosticExpressionReviewTests
             new JsonCodecGenerator(),
             new ApiGenerator());
 
-        var diagnostic = Assert.Single(run.Diagnostics.Where(d =>
+        var diagnostic = Assert.Single(run.Diagnostics, d =>
             d.Id == "APILITE069"
             && d.GetMessage().Contains(
                 "RoutesController.Named",
-                StringComparison.Ordinal)));
+                StringComparison.Ordinal));
 
         Assert.DoesNotContain(OperationCallFixture.Files(run), name =>
             name.StartsWith(
