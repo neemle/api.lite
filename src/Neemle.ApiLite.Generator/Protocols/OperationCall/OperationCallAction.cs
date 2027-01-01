@@ -12,30 +12,34 @@ internal static class OperationCallAction
     // The text of the REST endpoint's 409; a test holds the two equal.
     internal const string UniqueViolationText = "a record with these values already exists";
 
-    internal static CsStatement Controller(OperationCallModel call) =>
-        Cs.Var("__c", McpToolEmit.New(
-            EndpointEmit.GlobalType(call.Action.Controller), [.. call.Action.Dependencies.Select(Service)]));
-
-    internal static CsExpression Service(string type) =>
-        McpToolEmit.Generic(
-            EndpointEmit.Ctx.Member("RequestServices").Member("GetRequiredService"), EndpointEmit.GlobalType(type))
-            .Call();
-
-    internal static IEnumerable<CsStatement> Invoke(ApiLiteBindings bindings, OperationCallModel call)
+    // The controller first, then the action on it.
+    internal static IEnumerable<CsStatement> Statements(ApiLiteBindings bindings, OperationCallModel call)
     {
-        var tokens = Enumerable.Repeat(Cs.Id("__ct"), call.Action.Tokens).ToArray();
+        var action = Called(call);
         var run = new[]
         {
-            Cs.Var("__o", Cs.Id("__c").Member(call.Action.Method).Call(tokens).Await()),
+            Cs.Var("__o", EndpointEmit.ActionCall(action)),
             OperationCallAnswer.Failure(bindings, call.Mask),
             OperationCallAnswer.Value(call.ResultType),
         };
-        return bindings.UniqueViolationCatch.Length == 0 ? run : [Caught(bindings.UniqueViolationCatch, run)];
+        var caught = bindings.UniqueViolationCatch.Length == 0 ? run : [Caught(bindings.UniqueViolationCatch, run)];
+        return [EndpointEmit.Controller(action), .. caught];
+    }
+
+    // The action as the endpoint's writer takes one: its controller, its name and what it is handed. Only those are
+    // read by the two statements the call shares with the endpoint.
+    private static EndpointAction Called(OperationCallModel call)
+    {
+        var tokens = Enumerable.Repeat(Cs.Id("__ct"), call.Action.Tokens).ToArray();
+        return new EndpointAction(
+            "", "", call.Action.Method, call.Authorize, null, null, call.Action.Controller, call.Action.Dependencies,
+            [], tokens, null, null);
     }
 
     private static CsStatement Caught(string clause, CsStatement[] run)
     {
-        var conflict = Cs.Body(OperationCallAnswer.Refusal("Conflict", Cs.Literal(UniqueViolationText)));
+        var status = OperationCallAnswer.Statuses.Member("Conflict");
+        var conflict = Cs.Body(OperationCallAnswer.Refusal(status, Cs.Literal(UniqueViolationText)));
         return Cs.Try(Cs.Body(run), new Values<CsCatch>(new[] { EndpointEmit.Catch(clause, conflict) }));
     }
 }

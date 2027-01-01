@@ -167,7 +167,7 @@ public sealed class OperationCallFileTests : IDisposable
             Assert.DoesNotContain(banned, text, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[APIL-237 AC6] the pre-compile runner writes the calls the compiler does, byte for byte")]
+    [Fact(DisplayName = "[APIL-237 AC6] the pre-compile runner writes the calls the compiler does, text for text")]
     public void The_runner_writes_what_the_compiler_writes()
     {
         string[] options = ["AssemblyName=Shop", "Nullable=enable", "ApiLiteUniqueViolationCatch=" + Catch];

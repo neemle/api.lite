@@ -7,7 +7,7 @@ namespace Neemle.ApiLite.Tests;
 
 // APIL-237: no operation call passes over what its action declares. An action is not run for a request that carries
 // nothing and a caller whom every declared check refuses. It holds with no call written for the action, which is how it
-// is before APIL-238, 239 and 240 add their steps, and with a call that refuses, which is how it is after.
+// is before APIL-238, 239 and 240 add their steps, and with a call that answers a refusal, which is how it is after.
 [Trait("Layer", "Unit")]
 public sealed class OperationCallNeverSkipsTests
 {
@@ -101,7 +101,9 @@ public sealed class OperationCallNeverSkipsTests
             var context = Context(script, user, services => services
                 .AddSingleton<IAuthorizer>(new EndpointRuntimeHarness.StubAuthorizer(false))
                 .AddSingleton(assembly.GetType("Shop.Tenants", true)!));
-            await Record.ExceptionAsync(() => Call(assembly, name, context));
+            var result = await Call(assembly, name, context);
+
+            Assert.NotEqual(CallStatus.Ok, result.Status);
         }
 
         Assert.DoesNotContain("action", script.Log);

@@ -35,7 +35,6 @@ internal static class OperationCallEmit
     private static IEnumerable<CsStatement> Steps(ApiLiteBindings bindings, OperationCallModel call) =>
     [
         .. OperationCallCaller.Statements(bindings, call),
-        OperationCallAction.Controller(call),
-        .. OperationCallAction.Invoke(bindings, call),
+        .. OperationCallAction.Statements(bindings, call),
     ];
 }
