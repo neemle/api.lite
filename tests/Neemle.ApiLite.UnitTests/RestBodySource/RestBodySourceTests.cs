@@ -119,4 +119,11 @@ public sealed class RestBodySourceTests
     [InlineData("Maybe", "null", "error:request body required", "error:request body required")]
     public Task A_context_reads_bytes_alike(string action, string body, string first, string listed) =>
         Both(action, body, first, listed, stj: true);
+
+    [Theory(DisplayName = "[APIL-271] AC3 a context that matches names without case finds no required member missing "
+                          + "in bytes that spell it in another case, as in a request")]
+    [InlineData("Make", """{"NAME":"ab","COUNT":1,"STEP":2,"TONE":1}""")]
+    [InlineData("Keep", """{"TITLE":"t"}""")]
+    public Task Names_are_matched_without_case_as_in_a_request(string action, string body) =>
+        Both(action, body, "ok:", "ok:", stj: true);
 }

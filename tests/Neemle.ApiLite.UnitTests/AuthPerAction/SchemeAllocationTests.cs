@@ -19,15 +19,21 @@ public sealed class SchemeAllocationTests
             SchemeList.Permits(schemes, principalScheme);
 
         var permitted = true;
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var allocated = long.MaxValue;
 
-        for (var i = 0; i < iterations; i++)
-            permitted &= SchemeList.Permits(
-                schemes,
-                principalScheme);
+        // The smallest of up to five windows: one window may hold bytes that are not the method's, while an allocation
+        // on every call shows in each of them.
+        for (var window = 0; window < 5 && allocated != 0; window++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
 
-        var allocated =
-            GC.GetAllocatedBytesForCurrentThread() - before;
+            for (var i = 0; i < iterations; i++)
+                permitted &= SchemeList.Permits(
+                    schemes,
+                    principalScheme);
+
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
 
         Assert.True(permitted);
         Assert.Equal(0L, allocated);
