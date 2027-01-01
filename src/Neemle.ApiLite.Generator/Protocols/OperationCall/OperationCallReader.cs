@@ -23,11 +23,11 @@ internal static class OperationCallReader
             : null;
     }
 
-    // One for each verb of the method.
+    // One for each verb of the method. No other method of the controller is read.
     private static List<Operation> Operations(IMethodSymbol method, ModelDeclarations declarations) =>
-        OperationReader.Read(method.ContainingType, declarations)
+        OperationReader.VerbActions(method.ContainingType)
             .Where(x => SymbolEqualityComparer.Default.Equals(x.Method, method))
-            .Select(x => x.Operation)
+            .Select(x => OperationReader.Read(x.Method, x.Verb, x.RawRoute, x.Route, declarations))
             .ToList();
 
     // The action answers with the bound Outcome, takes nothing a caller sends or authentication supplies, and declares

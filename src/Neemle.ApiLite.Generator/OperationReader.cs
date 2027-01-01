@@ -41,7 +41,8 @@ internal static class OperationReader
         (Argument(tool, "EntryMask").Value as string ?? "").Trim(),
         [.. Listed(Argument(tool, "PublishedRefusals")).Select(x => x.Value as string ?? "")]);
 
-    private static Operation Read(
+    // The operation of one verb of a method, for a reader that holds the method and needs no other of the controller.
+    internal static Operation Read(
         IMethodSymbol method, string verb, string rawRoute, string route, ModelDeclarations declarations)
     {
         var tokens = Tokens(route);
