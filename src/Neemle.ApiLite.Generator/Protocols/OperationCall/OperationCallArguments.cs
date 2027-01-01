@@ -31,9 +31,8 @@ internal static class OperationCallArguments
         var unrefused = parameter.QueryType is null or "string" || !parameter.QueryRequired;
         if (token.Required && unrefused) yield return OperationCallGates.Required(parameter.Name, source);
         if (token.Constraints.Contains("decimal")) yield return Decimal(parameter.Name, source);
-        var checkedBy = token.Constraints.FirstOrDefault(x => x != "required");
-        if (!token.Required && checkedBy is not null)
-            yield return SentEmpty(parameter.Name, checkedBy, source);
+        if (token.RuleOnEmpty(parameter.QueryRequired) is { } rule)
+            yield return SentEmpty(parameter.Name, rule, source);
     }
 
     private static CsStatement SentEmpty(string name, string kind, ArgumentSource source)
