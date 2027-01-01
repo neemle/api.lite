@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
 using static Neemle.ApiLite.Tests.ProtocolStartupFixture;
 
@@ -225,7 +226,7 @@ public sealed class Apil241QaHeadProbe
         foreach (var path in paths) await Ask(client, "headers " + path, QaKit.Get(path));
         using var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = true;
-        var uri = new UriBuilder(host.BaseAddress) { Scheme = "ws", Path = "/socket" }.Uri;
+        var uri = new UriBuilder(host!.BaseAddress) { Scheme = "ws", Path = "/socket" }.Uri;
         await socket.ConnectAsync(uri, CancellationToken.None);
         var tag = socket.HttpResponseHeaders!.TryGetValue("X-Host-Tag", out var values)
             ? string.Join(",", values)

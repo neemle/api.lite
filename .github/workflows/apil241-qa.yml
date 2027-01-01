@@ -76,6 +76,8 @@ jobs:
           persist-credentials: false
       - name: Apply the mutant
         run: python3 -I .github/apil241-qa-mutate.py ${{ matrix.mutant }}
+      - name: Leave the probes out of the mutant build
+        run: rm -r tests/Neemle.ApiLite.UnitTests/Apil241Qa
       - name: Run the start-up tests
         run: |
           mkdir -p .dev-temp/home
