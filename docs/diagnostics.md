@@ -735,5 +735,6 @@ arguments of the markers (`[Grpc(method)]`,
 `[Soap(operation)]`) and of the class attributes `[GrpcService(package, name)]` and
 `[SoapService(namespace, name)]` replace the defaults; these are read by name, and the package ships none of them yet.
 
-In pre-compile mode a marked action that nothing refuses ends the build with `PRECOMPILE002` while the package serves no
-protocol, since the generator has no file to write for it.
+In pre-compile mode a project whose marked actions get no operation call ends the build with `PRECOMPILE002`. The
+generator writes that file for a marked action whose class has a public constructor, that answers `Outcome<T>`, takes no
+parameter but a `CancellationToken`, and declares no permission, model gate or model check.
