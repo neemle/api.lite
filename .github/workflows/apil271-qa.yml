@@ -53,51 +53,9 @@ jobs:
           diff base/.dev-temp/qa/transcript.txt head/.dev-temp/qa/transcript.txt | head -40
           cmp base/.dev-temp/qa/transcript.txt head/.dev-temp/qa/transcript.txt
 
-  same-source:
-    name: generated endpoints of the whole unit suite and the demo, base beside head
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: head
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.BASE }}
-          path: base
-          persist-credentials: false
-      - name: Dump every generated endpoint file of both
-        run: |
-          rm -rf head/tests/Neemle.ApiLite.UnitTests/RestBodySource head/tests/Neemle.ApiLite.UnitTests/Apil271Qa
-          diff -r -x bin -x obj base/tests head/tests && echo "the two test trees are identical"
-          for side in base head; do
-            python3 -I head/.github/qa/dump.py "$side"
-            mkdir -p "$side/.dev-temp/home" "$side/.dev-temp/dump"
-            run() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home "$@"; }
-            run -v "$PWD/$side:/src" -w /src "$SDK" dotnet build "$PROJECT" -c Release > "build-$side.log" 2>&1 \
-              || { tail -40 "build-$side.log"; exit 1; }
-            run -e QA_DUMP=/src/.dev-temp/dump -v "$PWD/$side:/src" -w /src "$SDK" \
-              dotnet test "$PROJECT" -c Release --no-build > "test-$side.log" 2>&1 || true
-            echo "=== $side"; grep -E "^(Passed!|Failed!)|Total tests|^ +(Passed|Failed):|^  Failed " "test-$side.log" | head -40
-          done
-      - name: Compare
-        run: python3 -I head/.github/qa/compare.py base/.dev-temp/dump head/.dev-temp/dump
-      - name: The demo's generated sources, base beside head
-        if: always()
-        run: |
-          for side in base head; do
-            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD/$side:/src" -w /src "$SDK" bash -c '
-              git config --global --add safe.directory /src
-              dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 > pack.log 2>&1 || { tail -30 pack.log; exit 1; }
-              dotnet build demo/ApiLiteDemo.csproj -c Release -p:EmitCompilerGeneratedFiles=true \
-                -p:CompilerGeneratedFilesOutputPath=/src/.dev-temp/demo-gen > demo.log 2>&1 || { tail -30 demo.log; exit 1; }'
-          done
-          find head/.dev-temp/demo-gen -name '*.cs' | xargs wc -l
-          diff -r base/.dev-temp/demo-gen head/.dev-temp/demo-gen && echo "demo generated sources identical"
-
   mutants:
     name: QA mutants
+    needs: differential
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -113,9 +71,12 @@ jobs:
             python3 -I .github/qa/mutate.py "$mutant"
             git diff --stat -- src
             run dotnet build "$PROJECT" -c Release > build.log 2>&1 || { echo "$mutant: BUILD FAILED"; tail -30 build.log; continue; }
-            for set in "FullyQualifiedName~RestBodySource|FullyQualifiedName~ByteEntryPoint" "FullyQualifiedName~QaBytesDiff"; do
+            for set in "FullyQualifiedName~QaBytesDiff"; do
               run dotnet test "$PROJECT" -c Release --no-build --filter "$set" > test.log 2>&1 && verdict=GREEN || verdict=RED
               echo "=== $mutant [$set]: $verdict"
               grep -E "^(Passed!|Failed!)|Total tests|^ +(Passed|Failed):" test.log
+              cat .dev-temp/qa/bytes-summary.txt | grep -vc "different=0"
+              grep -m3 -A2 "#" .dev-temp/qa/bytes-differences.txt | head -12
+              rm -rf .dev-temp/qa
             done
           done

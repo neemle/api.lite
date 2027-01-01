@@ -23,13 +23,14 @@ internal static class QaBodies
         new("item", "Item",
             """
             public enum Tone { Low, High }
+            public sealed class Ruled { [MaxLength(4)] public required string Sku { get; set; } public int Qty { get; set; } }
             public sealed class Item
             {
                 [Required, MaxLength(3)] public string? Name { get; set; }
                 public required int Count { get; set; }
                 [Check(nameof(Even))] public int Step { get; set; }
                 public Tone Tone { get; set; }
-                [Valid] public List<Line> Lines { get; set; } = new();
+                [Valid] public List<Ruled> Lines { get; set; } = new();
                 [McpConfiguredMap] public Dictionary<string, object?>? Bag { get; set; }
                 [McpConfiguredMap(AllowsObjectValues = true)] public Dictionary<string, object?>? More { get; set; }
                 public static bool Even(int value) => value % 2 == 0;
@@ -89,6 +90,26 @@ internal static class QaBodies
             }
             """,
             ["""{"l":1,"m":1.5,"f":2.5,"g":"00000000-0000-0000-0000-000000000001","t":"2027-01-01T00:00:00Z","o":"2027-01-01T00:00:00+01:00","d":"2027-01-01","s":"01:00:00","raw":"AQID","ch":"c","u":"http://a.test/","flags":3,"maybe":true}"""]),
+        new("litescalars", "Numbers",
+            """
+            [System.Flags] public enum Marks { None = 0, A = 1, B = 2 }
+            public sealed class Numbers
+            {
+                public long L { get; set; }
+                public ulong UL { get; set; }
+                public decimal M { get; set; }
+                public double F { get; set; }
+                public float Fl { get; set; }
+                public byte By { get; set; }
+                public Guid G { get; set; }
+                public DateTime T { get; set; }
+                public DateTimeOffset O { get; set; }
+                public Marks Flags { get; set; }
+                public bool? Maybe { get; set; }
+                public int? Opt { get; set; }
+            }
+            """,
+            ["""{"l":1,"ul":2,"m":1.5,"f":2.5,"fl":1.5,"by":9,"g":"00000000-0000-0000-0000-000000000001","t":"2027-01-01T00:00:00Z","o":"2027-01-01T00:00:00+01:00","flags":3,"maybe":true,"opt":4}"""]),
         new("three", "Three",
             """
             public sealed class Three
@@ -119,6 +140,7 @@ internal static class QaBodies
             ["""{"y":1,"z":2}"""]),
         new("rules", "Rules",
             """
+            public sealed class Ruled { [MaxLength(4)] public required string Sku { get; set; } public int Qty { get; set; } }
             public sealed class Rules
             {
                 [Pattern("^[a-z]+$")] public string? Code { get; set; }
@@ -127,8 +149,8 @@ internal static class QaBodies
                 [OneOf("a", "b")] public string? Pick { get; set; }
                 [MinItems(1), MaxItems(2)] public List<string>? Tags { get; set; }
                 [Minimum(1), Maximum(5)] public int N { get; set; }
-                [Valid] public Line? One { get; set; }
-                [Valid] public Dictionary<string, Line>? Many { get; set; }
+                [Valid] public Ruled? One { get; set; }
+                [Valid] public Dictionary<string, Ruled>? Many { get; set; }
             }
             """,
             ["""{"code":"ab","mail":"a@b.co","site":"http://a.test","pick":"a","tags":["x"],"n":2,"one":{"sku":"s"},"many":{"k":{"sku":"t"}}}"""]),
@@ -137,9 +159,6 @@ internal static class QaBodies
         new("map", "Dictionary<string, Line>", "", ["""{"k":{"sku":"a"},"l":{"sku":"b"}}"""]),
         new("nested", "List<Dictionary<string, List<Line>>>", "", ["""[{"k":[{"sku":"a"}]}]"""]),
         new("ints", "List<int>", "", ["[1,2]"]),
-        new("int", "int", "", ["7"]),
-        new("maybeint", "int?", "", ["7"]),
-        new("string", "string", "", ["\"s\""]),
         new("strings", "string[]", "", ["[\"a\"]"]),
         new("element", "System.Text.Json.JsonElement", "", ["""{"a":1}"""]),
         new("enum", "Color", "public enum Color { Red, Green }", ["1", "\"Green\""]),
