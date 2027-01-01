@@ -37,6 +37,7 @@ public sealed partial class ProtocolGenerator : IIncrementalGenerator
         RegisterGrpc(context, grpc);
         RegisterSoap(context, soap);
         RegisterOperationCalls(context, settings, grpc, soap);
+        RegisterNames(context, standDown);
     }
 
     static partial void RegisterGrpc(

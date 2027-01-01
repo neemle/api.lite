@@ -10,7 +10,7 @@ public sealed class OperationCallGateBoundaryTests
 {
     private static readonly Regex Services = new(
         "IAuthorizer|IAdmissionStage|^AdmissionStage$|HasPermissionAsync|AdmitAsync|"
-        + "^(Methods|ParentOf|Reach|Resolve|Question)$");
+        + "^(Methods|ParentOf|Resolve|Question)$");
 
     private static readonly Regex ServiceOfAModel = new(@"\b(Own|Root|model|declared)\??\.Service\b");
 
@@ -83,6 +83,7 @@ public sealed class OperationCallGateBoundaryTests
     [InlineData("class P { object A() => ActionSecurity.PermissionAttribute; }", false, true)]
     [InlineData("class P { string A = \"global::Neemle.ApiLite.AuthorizeAttribute\"; }", false, true)]
     [InlineData("class P { object A(ModelHookPlan p) => p.Own.Token; }", false, false)]
+    [InlineData("class P { void Reach(string type) => Reach(type); }", false, false)]
     public void Every_watched_name_is_seen(string code, bool service, bool security)
     {
         Assert.Equal(service, Named(Services, code).Any());
