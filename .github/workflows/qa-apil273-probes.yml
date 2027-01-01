@@ -1,0 +1,92 @@
+name: qa-apil273-probes
+
+on:
+  push:
+    branches:
+      - qa/apil273-probes
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Print names and diagnostics
+        run: |
+          mkdir -p .dev-temp/home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+            --logger "console;verbosity=detailed" --filter "FullyQualifiedName~QaApil273Probe"
+
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pack, then build and serve a consumer
+        run: |
+          mkdir -p .dev-temp/home "$RUNNER_TEMP/work"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/work/home -v "$PWD:/src:ro" \
+            -v "$RUNNER_TEMP/work:/work" -w /work mcr.microsoft.com/dotnet/sdk:10.0 bash /src/qa/consumer.sh
+
+  protoc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Ask protoc about the names
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq protobuf-compiler
+          bash qa/protoc.sh
+
+  mutant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - input-suffix-dropped
+          - duplicate-operation-accepted
+          - invalid-name-passed-through
+          - duplicate-service-accepted
+          - signature-refusals-dropped
+          - control
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Mutate
+        run: python3 qa/mutate.py "${{ matrix.mutant }}" && git diff --stat
+      - name: Test, red for a mutant and green for the control
+        run: |
+          mkdir -p .dev-temp/home
+          run() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
+              mcr.microsoft.com/dotnet/sdk:10.0 "$@"
+          }
+          run dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+          status=0
+          run dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+            --logger "console;verbosity=normal" --filter "FullyQualifiedName~Neemle.ApiLite.Tests.Protocol" \
+            || status=$?
+          echo "dotnet test exit $status"
+          if [ "${{ matrix.mutant }}" = control ]; then
+            test "$status" -eq 0
+          else
+            test "$status" -ne 0
+          fi
