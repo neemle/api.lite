@@ -12,17 +12,18 @@ internal static class OperationCallAction
     // The text of the REST endpoint's 409; a test holds the two equal.
     internal const string UniqueViolationText = "a record with these values already exists";
 
-    internal static CsStatement Controller(OperationCallModel call) => EndpointEmit.Controller(Called(call));
-
-    internal static IEnumerable<CsStatement> Invoke(ApiLiteBindings bindings, OperationCallModel call)
+    // The controller first, then the action on it.
+    internal static IEnumerable<CsStatement> Statements(ApiLiteBindings bindings, OperationCallModel call)
     {
+        var action = Called(call);
         var run = new[]
         {
-            Cs.Var("__o", EndpointEmit.ActionCall(Called(call))),
+            Cs.Var("__o", EndpointEmit.ActionCall(action)),
             OperationCallAnswer.Failure(bindings, call.Mask),
             OperationCallAnswer.Value(call.ResultType),
         };
-        return bindings.UniqueViolationCatch.Length == 0 ? run : [Caught(bindings.UniqueViolationCatch, run)];
+        var caught = bindings.UniqueViolationCatch.Length == 0 ? run : [Caught(bindings.UniqueViolationCatch, run)];
+        return [EndpointEmit.Controller(action), .. caught];
     }
 
     // The action as the endpoint's writer takes one: its controller, its name and what it is handed. Only those are

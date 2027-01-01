@@ -25,8 +25,7 @@ internal static class OperationCallReader
 
     // One for each verb of the method. No other method of the controller is read.
     private static List<Operation> Operations(IMethodSymbol method, ModelDeclarations declarations) =>
-        OperationReader.VerbActions(method.ContainingType)
-            .Where(x => SymbolEqualityComparer.Default.Equals(x.Method, method))
+        OperationReader.VerbsOf(method, ApiGenerator.ReadRoutePrefix(method.ContainingType))
             .Select(x => OperationReader.Read(x.Method, x.Verb, x.RawRoute, x.Route, declarations))
             .ToList();
 

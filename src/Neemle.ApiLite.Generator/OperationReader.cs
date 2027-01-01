@@ -15,14 +15,23 @@ internal static class OperationReader
     internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route,
         ImmutableHashSet<string> Tokens)> VerbActions(INamedTypeSymbol controller)
     {
-        var (optIn, globalPrefix, controllerPrefix) = ApiGenerator.ReadRoutePrefix(controller);
-        foreach (var method in controller.GetMembers().OfType<IMethodSymbol>())
+        var prefix = ApiGenerator.ReadRoutePrefix(controller);
+        return controller.GetMembers().OfType<IMethodSymbol>().SelectMany(method => VerbsOf(method, prefix));
+    }
+
+    // The verbs of one method, under its controller's route prefix: no other method of the controller is looked at.
+    internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route,
+        ImmutableHashSet<string> Tokens)> VerbsOf(
+        IMethodSymbol method, (bool OptIn, string GlobalPrefix, string CtrlPrefix) prefix)
+    {
         foreach (var attribute in method.GetAttributes())
         {
             var verb = VerbOf(attribute);
             if (verb is null || attribute.ConstructorArguments.Length == 0) continue;
             var rawRoute = attribute.ConstructorArguments[0].Value as string ?? "/";
-            var route = optIn ? ApiGenerator.CombineRoute(globalPrefix, controllerPrefix, rawRoute) : rawRoute;
+            var route = prefix.OptIn
+                ? ApiGenerator.CombineRoute(prefix.GlobalPrefix, prefix.CtrlPrefix, rawRoute)
+                : rawRoute;
             yield return (method, verb, rawRoute, route, Tokens(route));
         }
     }
