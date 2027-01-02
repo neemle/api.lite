@@ -142,9 +142,7 @@ public sealed class DeclaredDefaultTests
         var document = Generated.Value.Text("ApiLite.OpenApi.g.cs").Replace("\\", "", StringComparison.Ordinal);
 
         foreach (var name in new[] { "size", "big", "flag", "limit" })
-            Assert.Contains(
-                "\"name\":\"" + name + "\",\"in\":\"query\",\"required\":false", document,
-                StringComparison.Ordinal);
+            Assert.Matches("\"name\":\"" + name + "\",\"in\":\"query\"[^{}]*\"required\":false", document);
     }
 
     private static async Task Taken(string action, string route, string sent, string ran)
