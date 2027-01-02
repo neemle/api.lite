@@ -20,10 +20,11 @@ internal static class ArgumentBinding
         EndpointDenialAudit? audit)
     {
         var asks = action.Authorize && (plan is not null || action.Permission is not null);
+        if (!asks) return bound with { Statements = [.. bound.Address, .. bound.Statements], Address = [] };
         var keyed = p.Doc is not { HasConstraint: true }
             && string.Equals(audit?.EntityIdParameter, p.Name, StringComparison.OrdinalIgnoreCase);
-        if (!bound.RouteValue || !asks || keyed) return bound;
-        return bound with { Statements = [], Address = [.. bound.Statements] };
+        if (!bound.RouteValue || keyed) return bound;
+        return bound with { Statements = [], Address = [.. bound.Address, .. bound.Statements] };
     }
 
     internal static string? KeyDefault(ApiGenerator.Action action, ModelHookPlan? plan) =>
@@ -68,8 +69,13 @@ internal static class ArgumentBinding
         return new([parsed, .. checks], local) { RouteValue = true };
     }
 
-    private static CsExpression Taken(ApiGenerator.AParam p, CsExpression sent) =>
-        p.Default is { } declared ? DeclaredDefault.Or(sent, declared) : sent;
+    private static CsExpression Taken(ApiGenerator.AParam p, CsExpression sent)
+    {
+        if (p.Default is not { } declared) return sent;
+        return p.TypeFull.EndsWith("?", StringComparison.Ordinal)
+            ? DeclaredDefault.Kept(sent, declared)
+            : DeclaredDefault.Or(sent, declared);
+    }
 
     private static IEnumerable<CsStatement> Checks(ApiGenerator.AParam p, ArgumentSource source) =>
         EndpointEmit.Checks(new(p.Name, p.Kind, p.QueryType, p.QueryRequired, p.Doc), source);

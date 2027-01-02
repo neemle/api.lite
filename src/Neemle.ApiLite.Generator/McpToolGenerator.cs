@@ -966,7 +966,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
                     (RouteValue(action, p) ? routeChecks : bodyChecks)
                         .AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
-                callArgs.Add(Passed(entry.Role, slots[entry.Slot].Expr));
+                var passed = Passed(entry.Role, slots[entry.Slot].Expr);
+                callArgs.Add(entry.Default is null ? passed : Cast(TokenCsType(p.Type), passed));
                 continue;
             }
 
