@@ -19,10 +19,15 @@ internal static class OperationCallGates
     private static IEnumerable<CsStatement> Gates(
         EndpointAction action, ArgumentSource source, GateQuestions.Refusal denied)
     {
-        if (action.Authorize && action.Hook is { } hook && ModelHooks.Kind(hook.Own.IdType) == IdKind.Text)
+        if (action is { Authorize: true, Hook: { } hook } && Demanded(action, hook))
             yield return Required(hook.Own.Token, source);
         foreach (var statement in EndpointEmit.Gates(action, source, denied)) yield return statement;
     }
+
+    private static bool Demanded(EndpointAction action, ModelHookPlan hook) =>
+        action.KeyDefault is null
+            ? ModelHooks.Kind(hook.Own.IdType) == IdKind.Text
+            : OperationCallRoute.Of(action.Route, hook.Own.Token).Required;
 
     internal static CsStatement Required(string token, ArgumentSource source)
     {
