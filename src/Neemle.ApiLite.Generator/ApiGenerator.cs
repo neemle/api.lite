@@ -321,7 +321,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome && a.OutcomeOkStatus,
                     plan,
                     a.Schemes,
-                    address));
+                    address,
+                    ArgumentBinding.KeyDefault(a, plan)));
             }
         }
 
