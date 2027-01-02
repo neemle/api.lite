@@ -24,7 +24,7 @@ public sealed class BadRouteValueMcpTests
     private static readonly Lazy<ModelMcpRun.Built> Shared = new(() => ModelMcpRun.Compile(
         ModelMcpHosts.Source(Tools.Replace(
             "{MASK}", "Mask = \"Masked\", " + ModelMcpRun.Tool, StringComparison.Ordinal)),
-        true, new ApiGenerator(), new JsonCodecGenerator()));
+        true, new ApiGenerator(), new OpenApiGenerator(), new JsonCodecGenerator()));
 
     [Theory(DisplayName = "[SEC][APIL-240 AC4] an MCP route argument that cannot be read or breaks its rule is "
         + "refused before any permission is asked")]
