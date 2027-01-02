@@ -156,15 +156,15 @@ before these questions. Query and body values keep their order.
 
 **Declared defaults.** A route, query or MCP argument that is not sent takes the default its parameter declares, a
 constant included (`int? page = 5`, `int size = Paging.Size`, `bool flag = true`): on REST, on the MCP tool and on the
-operation call alike. Such a query or MCP argument is not required, and the OpenAPI document and `tools/list` say so; a
-route segment stays `required` in the OpenAPI document, as OpenAPI demands of a path parameter. A value that is sent is
-the one bound; one that cannot be read is refused and is not replaced by the default. For a number, a boolean, a date or
-an id an empty value counts as not sent; a `string` takes an empty text that a query or an argument sends. An empty
-route value handed to the operation call is refused, not defaulted, where the route template requires the segment or
-constrains it (`{id:int?}`), as REST's router would not route it. A default of `null` changes nothing, and a list keeps
-being empty when none is sent. The `[ApiParam]` rules of a query or MCP argument judge what was sent, not the default.
-An MCP argument that a model is asked about is asked about with the default it takes; `tools/list` still publishes it
-optional.
+operation call alike. Such a query or MCP argument is not required, and the OpenAPI document and `tools/list` say so,
+unless the tool itself names the argument in `Required` or `RequiredGroups`, which keeps that demand; a route segment
+stays `required` in the OpenAPI document, as OpenAPI demands of a path parameter. A value that is sent is the one bound;
+one that cannot be read is refused and is not replaced by the default. For a number, a boolean, a date or an id an empty
+value counts as not sent; a `string` takes an empty text that a query or an argument sends. An empty route value handed
+to the operation call is refused, not defaulted, where the route template requires the segment or constrains it
+(`{id:int?}`), as REST's router would not route it. A default of `null` changes nothing, and a list keeps being empty
+when none is sent. The `[ApiParam]` rules of a query or MCP argument judge what was sent, not the default. An MCP
+argument that a model is asked about is asked about with the default it takes; `tools/list` still publishes it optional.
 
 **Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
 sent, and the action does not run. A `double` or a `float` is read only when it is finite: `NaN`, `Infinity`,
