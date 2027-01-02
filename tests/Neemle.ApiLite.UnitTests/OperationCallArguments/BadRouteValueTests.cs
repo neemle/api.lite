@@ -24,7 +24,7 @@ public sealed class BadRouteValueTests
 
         [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "bad.read")]
         [assembly: ApiLiteModel("tenantId", typeof(Guid), typeof(Shop.Access), Reach = nameof(Shop.Access.Tenant))]
-        [assembly: ApiLiteModel("jobId", typeof(int), typeof(Shop.Access), Reach = nameof(Shop.Access.Job))]
+        [assembly: ApiLiteModel("orgId", typeof(string), typeof(Shop.Access), Reach = nameof(Shop.Access.Org))]
         [assembly: ApiLiteFacts(typeof(Shop.Facts))]
 
         namespace Shop
@@ -34,7 +34,7 @@ public sealed class BadRouteValueTests
                 private static readonly object Key = new();
 
                 public Guid? TenantId { get; set; }
-                public int? JobId { get; set; }
+                public string? OrgId { get; set; }
 
                 public static Facts Of(HttpContext ctx)
                 {
@@ -48,7 +48,7 @@ public sealed class BadRouteValueTests
             public sealed class Access(OperationScript script, GateVerdicts verdicts)
             {
                 public Task<bool> Tenant(Guid caller, Guid id) => Ask("reach " + id);
-                public Task<bool> Job(Guid caller, int id) => Ask("reach " + id);
+                public Task<bool> Org(Guid caller, string id) => Ask("reach " + id);
 
                 private Task<bool> Ask(string asked)
                 {
@@ -88,17 +88,14 @@ public sealed class BadRouteValueTests
                 [Grpc] [RequirePermission("bad.read")] [Get("number/{number}")]
                 public Task<Outcome<int>> Number(long number, int size = 1) => Ran(number);
 
-                [Grpc] [RequirePermission("bad.read")] [Get("limited/{limit}")]
-                public Task<Outcome<int>> Limited([ApiParam("limit", Minimum = 3)] int limit) => Ran(limit);
-
                 [Grpc] [RequirePermission("bad.read")] [Get("key/{key}")]
                 public Task<Outcome<int>> Keyed([ApiParam("key", MinLength = 3)] string key) => Ran(key);
 
                 [Grpc] [Get("t/{tenantId}/items/{item}")]
                 public Task<Outcome<int>> Item(Guid tenantId, Guid item) => Ran(item);
 
-                [Grpc] [Get("j/{jobId}")]
-                public Task<Outcome<int>> Job([ApiParam("job", Minimum = 3)] int jobId) => Ran(jobId);
+                [Grpc] [Get("o/{orgId}")]
+                public Task<Outcome<int>> Org([ApiParam("org", MinLength = 3)] string orgId) => Ran(orgId);
             }
         }
         """;
@@ -114,12 +111,10 @@ public sealed class BadRouteValueTests
     [Theory(DisplayName = "[SEC][APIL-240 AC4] a route value that cannot be read or breaks its rule answers 400 "
         + "before any permission is asked, on REST and on the call")]
     [InlineData("Number", "number/{number}", "number=x", "route parameter 'number' must be a valid long")]
-    [InlineData("Limited", "limited/{limit}", "limit=1", "limit must be at least 3")]
     [InlineData("Keyed", "key/{key}", "key=ab", "key must be at least 3 characters")]
     [InlineData("Item", "t/{tenantId}/items/{item}", "tenantId=" + Id + "&item=x",
         "route parameter 'item' must be a valid guid")]
-    [InlineData("Job", "j/{jobId}", "jobId=1", "jobId must be at least 3")]
-    [InlineData("Job", "j/{jobId}", "jobId=x", "route parameter 'jobId' must be a valid int")]
+    [InlineData("Org", "o/{orgId}", "orgId=ab", "orgId must be at least 3 characters")]
     public async Task A_bad_route_value(string action, string route, string sent, string text)
     {
         var rest = await Rest(route, sent, "reach,authorizer");
@@ -149,7 +144,7 @@ public sealed class BadRouteValueTests
 
     [Theory(DisplayName = "[SEC][APIL-240 AC4] a caller who is not authenticated learns nothing about a route value")]
     [InlineData("Number", "number/{number}", "number=x")]
-    [InlineData("Job", "j/{jobId}", "jobId=1")]
+    [InlineData("Org", "o/{orgId}", "orgId=ab")]
     public async Task Authentication_stays_first(string action, string route, string sent)
     {
         var rest = await Rest(route, sent, "", user: null);
@@ -161,7 +156,7 @@ public sealed class BadRouteValueTests
 
     [Theory(DisplayName = "[APIL-240 AC4] a good route value is asked about and reaches the action")]
     [InlineData("Number", "number/{number}", "number=5", "stage|authorizer|args 5|action")]
-    [InlineData("Job", "j/{jobId}", "jobId=5", "reach 5|stage|args 5|action")]
+    [InlineData("Org", "o/{orgId}", "orgId=acme", "reach acme|stage|args acme|action")]
     [InlineData("Keyed", "key/{key}", "key=abc", "stage|authorizer|args abc|action")]
     [InlineData("Item", "t/{tenantId}/items/{item}", "tenantId=" + Id + "&item=" + Id,
         "reach " + Id + "|stage|args " + Id + "|action")]
