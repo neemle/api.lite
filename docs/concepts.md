@@ -659,9 +659,10 @@ In this order, on both surfaces:
    (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
    through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
    `ValidateShape`.
-2. The models. On an action that asks a model or a permission, REST and the operation call first read every value of the
-   route and hold it to its `[ApiParam]` rule: a value that cannot be read, or that the rule refuses, answers `400`
-   before any model, the admission stage or the permission is asked. MCP does the same for the arguments of the route.
+2. The models. On an authenticated action that has a permission, or whose route names a declared model the model gate
+   reads (one that only writes the facts included), REST and the operation call first read every value of the route and
+   hold it to its `[ApiParam]` rule: a value that cannot be read, or that the rule refuses, answers `400` before any
+   model, the admission stage or the permission is asked. MCP does the same for the arguments of the route.
    REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not

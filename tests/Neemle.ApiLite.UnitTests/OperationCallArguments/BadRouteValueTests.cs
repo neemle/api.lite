@@ -86,7 +86,7 @@ public sealed class BadRouteValueTests
                 }
 
                 [Grpc] [RequirePermission("bad.read")] [Get("number/{number}")]
-                public Task<Outcome<int>> Number(long number, int size = 1) => Ran(number);
+                public Task<Outcome<int>> Number([ApiParam("the number")] long number, int size = 1) => Ran(number);
 
                 [Grpc] [RequirePermission("bad.read")] [Get("key/{key}")]
                 public Task<Outcome<int>> Keyed([ApiParam("key", MinLength = 3)] string key) => Ran(key);
