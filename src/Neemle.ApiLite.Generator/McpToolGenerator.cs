@@ -847,6 +847,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 bindings.Add([.. blank, .. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
+                if (mark.Default is not { } fallback) return local;
+                bindings.Add([Cs.Var($"__d{index}", DeclaredDefault.Or(Cs.Id(local), fallback))]);
+                slots[slot] = ($"__d{index}", binder.Helper, false);
                 return local;
             }
             var bound = $"__b{index}";
@@ -961,7 +964,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
                     bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
-                callArgs.Add(Passed(entry.Role, scalar));
+                callArgs.Add(Passed(entry.Role, slots[entry.Slot].Expr));
                 continue;
             }
 
@@ -1320,7 +1323,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                   || boundNames.Any(x => x.Argument == argument && x.Required);
         var carried = scopeArguments.Any(Carried);
         var absent = accesses.Select(x => x.AbsentReason).FirstOrDefault(x => x.Length > 0) ?? "";
-        if (scopeArguments.Count > 0 && !carried && absent.Length == 0)
+        var defaulted = scopeArguments.Any(argument => plan.Entries.Any(
+            x => x.Default is not null && boundNames.Any(b => b.Argument == argument && b.Slot == x.Slot)));
+        if (scopeArguments.Count > 0 && !carried && !defaulted && absent.Length == 0)
         {
             where.Report(spc, ScopeNotCarried, null, List(scopeArguments.Distinct()));
             return null;
