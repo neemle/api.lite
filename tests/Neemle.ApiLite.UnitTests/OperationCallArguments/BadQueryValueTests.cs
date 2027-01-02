@@ -81,10 +81,10 @@ public sealed class BadQueryValueTests
 
     [Theory(DisplayName = "[SEC][APIL-240 AC4] a query value that fails its parse or its rule answers 400 before any "
         + "permission is asked, on REST and on the call")]
-    [InlineData("Free", "free", "size=x", "query parameter 'size' must be a valid int")]
+    [InlineData("Free", "free", "size=x", "query parameter 'size' is required and must be a valid int")]
     [InlineData("Free", "free", "", "query parameter 'size' is required and must be a valid int")]
     [InlineData("Free", "free", "size=1&q=a", "q must be at least 2 characters")]
-    [InlineData("Free", "free", "size=1&size=2", "more than once")]
+    [InlineData("Free", "free", "size=1&q=ab&q=cd", "more than once")]
     [InlineData("Reached", "t/{tenantId}", "tenantId=" + Id + "&page=0", "page must be at least 1")]
     [InlineData("Reached", "t/{tenantId}", "tenantId=" + Id + "&page=x", "query parameter 'page'")]
     public async Task A_bad_query_value(string action, string route, string sent, string text)

@@ -276,15 +276,16 @@ takes no padding there either, with one known limit: an enum written as a number
 JSON codec (`Neemle.JsonLite`) before it is read.
 
 `[ApiParam]` constraints on a route or query parameter are checked by the endpoint and, when the same method is also an
-`[McpTool]`, by the tool, with the endpoint's text in a `Validation` tool error. The tool checks an argument of the
-route before the model, admission and permission questions, and any other argument after them. `Single` there means at
-most one element of the array, a set is checked element by element, and an argument that was not sent is not checked. A
-bound equal to the value is met: a `float` query parameter is compared with the bound rounded to `float`, a `long` or a
-`decimal` one in `decimal` when `decimal` holds the bound. The bound is the `double` the attribute holds, read as on a
-`[Maximum]` body member: a whole number is the integer the `double` holds (2^58 is compared, and written in the refusal
-and the OpenAPI document, as `288230376151711744`), a fraction is its shortest round-trip text. A number that a `double`
-cannot hold, such as `9007199254740993`, is rounded by the compiler before it is read. `ValuesFrom` is checked on
-neither surface. `tools/list` carries no keyword for these `[ApiParam]` constraints.
+`[McpTool]`, by the tool, with the endpoint's text in a `Validation` tool error. A tool that asks a model or a
+permission checks them before its model, admission and permission questions; a tool that asks neither checks an argument
+of the route before admission and a query argument after it. `Single` there means at most one element of the array, a
+set is checked element by element, and an argument that was not sent is not checked. A bound equal to the value is met:
+a `float` query parameter is compared with the bound rounded to `float`, a `long` or a `decimal` one in `decimal` when
+`decimal` holds the bound. The bound is the `double` the attribute holds, read as on a `[Maximum]` body member: a whole
+number is the integer the `double` holds (2^58 is compared, and written in the refusal and the OpenAPI document, as
+`288230376151711744`), a fraction is its shortest round-trip text. A number that a `double` cannot hold, such as
+`9007199254740993`, is rounded by the compiler before it is read. `ValuesFrom` is checked on neither surface.
+`tools/list` carries no keyword for these `[ApiParam]` constraints.
 
 A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
 and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed from the server's clock. A `uuid`,
@@ -661,8 +662,9 @@ In this order, on both surfaces:
    `ValidateShape`.
 2. The models. On an authenticated action that has a permission, or whose route names a declared model the model gate
    reads (one that only writes the facts included), REST and the operation call first read every value of the route and
-   hold it to its `[ApiParam]` rule: a value that cannot be read, or that the rule refuses, answers `400` before any
-   model, the admission stage or the permission is asked. MCP does the same for the arguments of the route.
+   the query and hold it to its `[ApiParam]` rule: a value that cannot be read, is required and not sent, or that the
+   rule refuses, answers `400` before any model, the admission stage or the permission is asked. MCP does the same for
+   those arguments. The body comes after the permission.
    REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
