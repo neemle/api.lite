@@ -17,6 +17,9 @@ internal static class DeclaredDefault
     internal static CsExpression Or(CsExpression sent, string declared) =>
         Cs.Binary(CsOperator.Coalesce, sent, Cs.RawExpression(declared));
 
+    internal static CsExpression Kept(CsExpression sent, string declared) =>
+        McpToolEmit.Conditional(CsEmit.IsNull(sent), Cs.RawExpression(declared), sent);
+
     internal static CsExpression OrWhenEmpty(CsExpression sent, string declared)
     {
         var empty = EndpointEmit.Global("System.String").Member("IsNullOrEmpty").Call(sent);
