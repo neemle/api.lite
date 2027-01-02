@@ -7,12 +7,13 @@ SOURCE = ROOT + "OperationCallSource.cs"
 REFUSAL = ROOT + "OperationCallRouteRefusal.cs"
 ROUTE = ROOT + "OperationCallRoute.cs"
 
-BOUND = "ArgumentBinding.Of(p, plan, source))).ToList();"
+BOUND = "ArgumentBinding.Of(p, plan, source)), action, p, plan, audit);"
 
 
 def without(bound):
     return (ARGUMENTS, BOUND,
-            "ArgumentBinding.Of(p.Doc is { } d ? p with { Doc = d with { %s = null } } : p, plan, source))).ToList();"
+            "ArgumentBinding.Of(p.Doc is { } d ? p with { Doc = d with { %s = null } } : p, plan, source)), "
+            "action, p, plan, audit);"
             % bound)
 
 
@@ -69,7 +70,15 @@ MUTANTS = {
     "empty-optional-accepted": [(ARGUMENTS, "is { } rule)", "is { Length: 0 } rule)")],
     "route-rules-skipped": [
         (ARGUMENTS, BOUND,
-         'ArgumentBinding.Of(p.Kind == "route" ? p with { Doc = null } : p, plan, source))).ToList();'),
+         'ArgumentBinding.Of(p.Kind == "route" ? p with { Doc = null } : p, plan, source)), action, p, plan, audit);'),
+    ],
+    "route-read-after-permission": [
+        ("src/Neemle.ApiLite.Generator/ArgumentBinding.cs", "if (asks && !keyed) return bound;",
+         "if (asks && !keyed && p.Name.Length == 0) return bound;"),
+    ],
+    "mcp-route-rule-after-permission": [
+        ("src/Neemle.ApiLite.Generator/McpToolGenerator.cs", "(RouteValue(action, p) ? routeChecks : bodyChecks)",
+         "(RouteValue(action, p) && p.Name.Length == 0 ? routeChecks : bodyChecks)"),
     ],
     "router-rule-accepted": [(REFUSAL, 'x != checkedAs && x != "required"', "x.Length < 0")],
 }

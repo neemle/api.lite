@@ -34,6 +34,8 @@ jobs:
           - empty-optional-accepted
           - route-rules-skipped
           - empty-optional-not-compared
+          - route-read-after-permission
+          - mcp-route-rule-after-permission
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,4 +54,4 @@ jobs:
             -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
             --logger "console;verbosity=normal" \
-            --filter "(FullyQualifiedName~Tests.OperationCall|Review~APIL-240)&FullyQualifiedName!~NullableRouteBound"
+            --filter "(FullyQualifiedName~Tests.OperationCall|Review~APIL-240|FullyQualifiedName~Tests.BadRouteValue)&FullyQualifiedName!~NullableRouteBound"
