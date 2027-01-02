@@ -26,6 +26,9 @@ internal static class ArgumentBinding
         return bound with { Statements = [], Address = [.. bound.Statements] };
     }
 
+    internal static string? KeyDefault(ApiGenerator.Action action, ModelHookPlan? plan) =>
+        action.Params.FirstOrDefault(p => p.Kind == "route" && Hooked(p, plan))?.Default;
+
     internal static Bound Of(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source)
     {
         var local = Cs.Id(p.Name);
@@ -45,14 +48,16 @@ internal static class ArgumentBinding
     {
         var local = Cs.Id(p.Name);
         var checks = Checks(p, source).ToArray();
-        if (plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken))
-            return Held(p, plan, source, checks);
+        if (plan is not null && Hooked(p, plan)) return Held(p, plan, source, checks);
         var text = p is { QueryType: "string", Default: { } empty }
             ? source with { RouteText = token => DeclaredDefault.OrWhenEmpty(source.RouteText(token), empty) }
             : source;
         var read = RouteBinding.Bind(new(p.Name, p.Name), p.QueryType, p.QueryRequired, text);
         return new(read.Concat(checks), p.QueryType == "string" ? local : Taken(p, local)) { RouteValue = true };
     }
+
+    private static bool Hooked(ApiGenerator.AParam p, ModelHookPlan? plan) =>
+        plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken);
 
     private static Bound Held(
         ApiGenerator.AParam p, ModelHookPlan plan, ArgumentSource source, CsStatement[] checks)

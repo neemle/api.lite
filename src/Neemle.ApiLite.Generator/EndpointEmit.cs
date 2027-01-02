@@ -24,7 +24,8 @@ internal sealed record EndpointAction(
     bool OkStatus = false,
     ModelHookPlan? Hook = null,
     string? Schemes = null,
-    IReadOnlyList<CsStatement>? Address = null);
+    IReadOnlyList<CsStatement>? Address = null,
+    string? KeyDefault = null);
 
 internal sealed record EndpointDenialAudit(
     string EntityType, string Attempted, CsExpression EntityId, string? EntityIdParameter = null);
@@ -125,8 +126,10 @@ internal static class EndpointEmit
         if (a.DenialAudit?.EntityIdParameter is { } entityId)
             foreach (var statement in RouteBinding.Audit(entityId, source)) yield return statement;
         var own = hook.Own;
-        foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType, source))
-            yield return statement;
+        var id = a.KeyDefault is { } declared
+            ? RouteBinding.Id(IdLocal(own.Token), own, declared, source)
+            : RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType, source);
+        foreach (var statement in id) yield return statement;
     }
 
     private static IEnumerable<CsStatement> Permission(ApiLiteBindings b, EndpointAction a) =>
