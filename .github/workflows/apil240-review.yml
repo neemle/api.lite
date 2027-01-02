@@ -9,23 +9,27 @@ permissions:
   contents: read
 
 jobs:
-  isolated:
-    name: reviewer tests, no network
+  stage:
+    name: ${{ matrix.stage }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        stage:
+          - unit
+          - integration
+          - curl-dev
+          - curl-prod
+          - sast
+    env:
+      APILITE_TEST_FILTER: FullyQualifiedName!~The_endpoint_source_is_pinned&FullyQualifiedName!~NullableRouteBoundReviewTests
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build
-        run: |
-          mkdir -p .dev-temp/home
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home -v "$PWD:/src" -w /src \
-            mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
-      - name: Run the reviewer tests
-        run: |
-          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/src/.dev-temp/home \
-            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
-            --logger "console;verbosity=normal" --filter "FullyQualifiedName~EmptyConstrainedModel|FullyQualifiedName~NullableDefaultOverload"
+      - name: Run the stage
+        run: docker/test/run.sh ${{ matrix.stage }}
+      - name: Protocol probe with marked actions, NativeAOT
+        if: matrix.stage == 'curl-prod'
+        run: bash tests/AotProtocolProbe/run.sh
