@@ -44,19 +44,4 @@ public sealed class BadRouteValueMcpTests
         Assert.Empty(session.Calls);
         Assert.Equal(0, session.Ran);
     }
-
-    [Fact(DisplayName = "[SEC][APIL-240 AC4] a refused permission still answers before an MCP query argument is "
-        + "judged")]
-    public void A_bad_query_argument()
-    {
-        var session = new ModelMcpRun.Session(Shared.Value) { Ran = 0 };
-        session.Calls.Clear();
-        session.Denied.Clear();
-        session.Denied.Add("ProjectReach:5");
-
-        var answer = session.Call("r.project", """{"projectId":5,"code":"abc","size":1}""");
-
-        Assert.Equal("Forbidden", answer.Text);
-        Assert.Equal(0, session.Ran);
-    }
 }

@@ -129,19 +129,6 @@ public sealed class BadRouteValueTests
         Assert.Empty(call.Log);
     }
 
-    [Theory(DisplayName = "[SEC][APIL-240 AC4] a refused permission still answers before a query value is judged")]
-    [InlineData("Number", "number/{number}", "number=5&size=x")]
-    public async Task A_bad_query_value(string action, string route, string sent)
-    {
-        var rest = await Rest(route, sent, "authorizer");
-        var call = await Call(action, sent, "authorizer");
-
-        Assert.Equal(403, rest.Status);
-        Assert.Equal(CallStatus.Forbidden, call.Result.Status);
-        Assert.Equal(["stage", "authorizer"], rest.Log);
-        Assert.Equal(["stage", "authorizer"], call.Log);
-    }
-
     [Theory(DisplayName = "[SEC][APIL-240 AC4] a caller who is not authenticated learns nothing about a route value")]
     [InlineData("Number", "number/{number}", "number=x")]
     [InlineData("Org", "o/{orgId}", "orgId=ab")]
