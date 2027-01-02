@@ -26,7 +26,7 @@ internal static class OperationCallArguments
         ApiGenerator.Action action, ApiGenerator.AParam parameter, ArgumentSource source,
         ArgumentBinding.Bound bound) =>
         parameter.Kind == "route"
-            ? bound with { Address = [.. Routed(action, parameter, source)] }
+            ? bound with { Early = [.. Routed(action, parameter, source)] }
             : bound;
 
     private static IEnumerable<CsStatement> Routed(

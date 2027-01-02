@@ -270,7 +270,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var callArgs = new List<CsExpression>();
                 var bindings = new List<CsStatement>();
-                var address = new List<CsStatement>();
+                var early = new List<CsStatement>();
                 foreach (var p in a.Params)
                 {
                     if (p.InertValidation)
@@ -285,7 +285,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                                 spc.ReportDiagnostic(Diagnostic.Create(NonNullableCurrentPat, null, p.Name, a.Name, a.Route));
                             var bound = ArgumentBinding.Placed(
                                 ArgumentBinding.Of(p, plan, EndpointEmit.Rest), a, p, plan, audited);
-                            address.AddRange(bound.Address);
+                            early.AddRange(bound.Early);
                             bindings.AddRange(bound.Statements);
                             callArgs.Add(bound.Argument);
                             continue;
@@ -322,7 +322,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     plan,
                     a.Schemes)
                 {
-                    Address = address,
+                    Early = early,
                     KeyDefault = ArgumentBinding.KeyDefault(a, plan),
                 });
             }

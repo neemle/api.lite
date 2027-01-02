@@ -724,6 +724,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = new List<CsStatement[]>();
         var bodyChecks = new List<CsStatement>();
         var routeChecks = new List<CsStatement>();
+        var argumentChecks = new List<CsStatement>();
         var demandedLists = new HashSet<string>(System.StringComparer.Ordinal);
         var notes = new List<Diagnostic>();
         var callArgs = new List<CsExpression>();
@@ -964,8 +965,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
-                    (RouteValue(action, p) ? routeChecks : bodyChecks)
-                        .AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
+                {
+                    var judged = ArgumentChecks(scalar, p.Name, checkedAs, prose).ToArray();
+                    bodyChecks.AddRange(judged);
+                    argumentChecks.AddRange(judged);
+                    if (RouteValue(action, p)) routeChecks.AddRange(judged);
+                }
                 var passed = Passed(entry.Role, slots[entry.Slot].Expr);
                 callArgs.Add(entry.Default is null ? passed : Cast(TokenCsType(p.Type), passed));
                 continue;
@@ -1445,9 +1450,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
-        body.AddRange(routeChecks);
+        var first = gates.Access.Length + gates.Permission.Length > 0 ? argumentChecks : routeChecks;
+        body.AddRange(first);
         body.AddRange(GateQuestions.InOrder(gates.Access, gates.Admission, gates.Permission));
-        body.AddRange(bodyChecks);
+        body.AddRange(bodyChecks.Where(check => !first.Any(x => ReferenceEquals(x, check))));
         body.AddRange(patReads);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));
