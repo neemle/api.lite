@@ -320,9 +320,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
                     plan,
-                    a.Schemes,
-                    address,
-                    ArgumentBinding.KeyDefault(a, plan)));
+                    a.Schemes)
+                {
+                    Address = address,
+                    KeyDefault = ArgumentBinding.KeyDefault(a, plan),
+                });
             }
         }
 
