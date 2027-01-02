@@ -6,8 +6,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class OperationCallArgumentOrderTests
 {
-    [Theory(DisplayName = "[APIL-240 AC4] a refused permission answers before any value is judged, and an absent one "
-        + "is not reported")]
+    [Theory(DisplayName = "[APIL-240 AC4] a query value that fails, or is required and absent, answers 400 before "
+        + "any permission is asked")]
     [InlineData("GuardedController_Free", "authorizer", "0")]
     [InlineData("GuardedController_Free", "authorizer", "x")]
     [InlineData("GuardedController_Free", "authorizer", null)]
@@ -15,7 +15,7 @@ public sealed class OperationCallArgumentOrderTests
     [InlineData("GuardedController_Noted", "permission", null)]
     [InlineData("GuardedController_Noted", "reach", "x")]
     [InlineData("GuardedController_Tenanted", "permission", "x")]
-    public async Task Permission_answers_first(string action, string refused, string? size)
+    public async Task The_value_answers_first(string action, string refused, string? size)
     {
         var request = ArgumentCases.Of(action) with { Refuse = refused };
         request = size is null ? request.Without("size") : request.Set("size", size);
@@ -23,10 +23,11 @@ public sealed class OperationCallArgumentOrderTests
         var rest = await Rest(request);
         var call = await Call(request);
 
-        Assert.Equal(CallStatus.Forbidden, call.Status);
-        Assert.Equal(ApiHelpers.ForbiddenText, call.Text);
+        Assert.Equal(CallStatus.BadRequest, call.Status);
         Assert.Equal(rest.Status, call.Status);
-        Assert.Equal(rest.Checked, call.Checked);
+        Assert.Equal(rest.Text, call.Text);
+        Assert.Empty(call.Checked);
+        Assert.Empty(rest.Checked);
         Assert.Null(call.Arguments);
         Assert.DoesNotContain("controller", call.Log);
     }
@@ -44,7 +45,7 @@ public sealed class OperationCallArgumentOrderTests
         Assert.Empty(call.Log);
     }
 
-    [Fact(DisplayName = "[APIL-240] a value is judged after permission and before the controller is constructed")]
+    [Fact(DisplayName = "[APIL-240] a value is judged before the permission and the controller")]
     public async Task A_value_is_judged_before_the_controller()
     {
         var request = ArgumentCases.Of("GuardedController_Free").Set("size", "0");
@@ -54,6 +55,6 @@ public sealed class OperationCallArgumentOrderTests
 
         Assert.Equal(CallStatus.BadRequest, call.Status);
         Assert.Equal(rest.Text, call.Text);
-        Assert.Equal(["authorizer args.read"], call.Log);
+        Assert.Empty(call.Log);
     }
 }
