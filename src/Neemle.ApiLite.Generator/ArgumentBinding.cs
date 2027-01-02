@@ -10,9 +10,9 @@ internal static class ArgumentBinding
 {
     internal sealed record Bound(IEnumerable<CsStatement> Statements, CsExpression Argument)
     {
-        internal bool RouteValue { get; init; }
+        internal bool ReadsValue { get; init; }
 
-        internal CsStatement[] Address { get; init; } = [];
+        internal CsStatement[] Early { get; init; } = [];
     }
 
     internal static Bound Placed(
@@ -20,11 +20,11 @@ internal static class ArgumentBinding
         EndpointDenialAudit? audit)
     {
         var asks = action.Authorize && (plan is not null || action.Permission is not null);
-        if (!asks) return bound with { Statements = [.. bound.Address, .. bound.Statements], Address = [] };
+        if (!asks) return bound with { Statements = [.. bound.Early, .. bound.Statements], Early = [] };
         var keyed = p.Doc is not { HasConstraint: true }
             && string.Equals(audit?.EntityIdParameter, p.Name, StringComparison.OrdinalIgnoreCase);
-        if (!bound.RouteValue || keyed) return bound;
-        return bound with { Statements = [], Address = [.. bound.Address, .. bound.Statements] };
+        if (!bound.ReadsValue || keyed) return bound;
+        return bound with { Statements = [], Early = [.. bound.Early, .. bound.Statements] };
     }
 
     internal static string? KeyDefault(ApiGenerator.Action action, ModelHookPlan? plan) =>
@@ -40,7 +40,7 @@ internal static class ArgumentBinding
             "route" => Routed(p, plan, source),
             "query" => new(
                 EndpointEmit.Query(p.Name, p.QueryType!, p.QueryRequired, source).Concat(Checks(p, source)),
-                Taken(p, local)),
+                Taken(p, local)) { ReadsValue = true },
             _ => throw new ArgumentOutOfRangeException(nameof(p), p.Kind, "not a kind this builder binds"),
         };
     }
@@ -54,7 +54,7 @@ internal static class ArgumentBinding
             ? source with { RouteText = token => DeclaredDefault.OrWhenEmpty(source.RouteText(token), empty) }
             : source;
         var read = RouteBinding.Bind(new(p.Name, p.Name), p.QueryType, p.QueryRequired, text);
-        return new(read.Concat(checks), p.QueryType == "string" ? local : Taken(p, local)) { RouteValue = true };
+        return new(read.Concat(checks), p.QueryType == "string" ? local : Taken(p, local)) { ReadsValue = true };
     }
 
     private static bool Hooked(ApiGenerator.AParam p, ModelHookPlan? plan) =>
@@ -66,7 +66,7 @@ internal static class ArgumentBinding
         var local = Cs.Id(p.Name);
         if (checks.Length == 0) return new([EndpointEmit.Route(p.Name, source.GateHeldId(plan))], local);
         var parsed = EndpointEmit.Route(p.Name, Cs.Id(EndpointEmit.IdLocal(plan.Own.Token)));
-        return new([parsed, .. checks], local) { RouteValue = true };
+        return new([parsed, .. checks], local) { ReadsValue = true };
     }
 
     private static CsExpression Taken(ApiGenerator.AParam p, CsExpression sent)

@@ -25,7 +25,7 @@ internal sealed record EndpointAction(
     ModelHookPlan? Hook = null,
     string? Schemes = null)
 {
-    internal IReadOnlyList<CsStatement> Address { get; init; } = [];
+    internal IReadOnlyList<CsStatement> Early { get; init; } = [];
 
     internal string? KeyDefault { get; init; }
 }
@@ -119,8 +119,8 @@ internal static class EndpointEmit
     internal static IEnumerable<CsStatement> Gates(
         EndpointAction a, ArgumentSource source, GateQuestions.Refusal refusal)
     {
-        if (!a.Authorize || a.Hook is not { } hook) return a.Address;
-        return [.. Keys(a, hook, source), .. a.Address, .. GateQuestions.Gate(hook, Source, refusal)];
+        if (!a.Authorize || a.Hook is not { } hook) return a.Early;
+        return [.. Keys(a, hook, source), .. a.Early, .. GateQuestions.Gate(hook, Source, refusal)];
     }
 
     private static IEnumerable<CsStatement> Keys(EndpointAction a, ModelHookPlan hook, ArgumentSource source)
