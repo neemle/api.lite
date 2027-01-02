@@ -723,6 +723,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var bindings = new List<CsStatement[]>();
         var bodyChecks = new List<CsStatement>();
+        var routeChecks = new List<CsStatement>();
         var demandedLists = new HashSet<string>(System.StringComparer.Ordinal);
         var notes = new List<Diagnostic>();
         var callArgs = new List<CsExpression>();
@@ -963,7 +964,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
                     && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
-                    bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
+                    (RouteValue(action, p) ? routeChecks : bodyChecks)
+                        .AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
                 callArgs.Add(Passed(entry.Role, slots[entry.Slot].Expr));
                 continue;
             }
@@ -1442,6 +1444,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
+        body.AddRange(routeChecks);
         body.AddRange(GateQuestions.InOrder(gates.Access, gates.Admission, gates.Permission));
         body.AddRange(bodyChecks);
         body.AddRange(patReads);

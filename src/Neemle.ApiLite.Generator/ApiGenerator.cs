@@ -270,6 +270,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var callArgs = new List<CsExpression>();
                 var bindings = new List<CsStatement>();
+                var address = new List<CsStatement>();
                 foreach (var p in a.Params)
                 {
                     if (p.InertValidation)
@@ -282,7 +283,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "current" or "pat" or "route" or "query":
                             if (p is { Kind: "pat", Nullable: false })
                                 spc.ReportDiagnostic(Diagnostic.Create(NonNullableCurrentPat, null, p.Name, a.Name, a.Route));
-                            var bound = ArgumentBinding.Of(p, plan, EndpointEmit.Rest);
+                            var bound = ArgumentBinding.Placed(
+                                ArgumentBinding.Of(p, plan, EndpointEmit.Rest), a, p, plan, audited);
+                            address.AddRange(bound.Address);
                             bindings.AddRange(bound.Statements);
                             callArgs.Add(bound.Argument);
                             continue;
@@ -317,7 +320,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
                     plan,
-                    a.Schemes));
+                    a.Schemes,
+                    address));
             }
         }
 

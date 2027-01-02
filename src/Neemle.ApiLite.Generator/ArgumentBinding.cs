@@ -8,7 +8,21 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ArgumentBinding
 {
-    internal sealed record Bound(IEnumerable<CsStatement> Statements, CsExpression Argument);
+    internal sealed record Bound(IEnumerable<CsStatement> Statements, CsExpression Argument)
+    {
+        internal CsStatement[] Address { get; init; } = [];
+    }
+
+    internal static Bound Placed(
+        Bound bound, ApiGenerator.Action action, ApiGenerator.AParam p, ModelHookPlan? plan,
+        EndpointDenialAudit? audit)
+    {
+        var asks = action.Authorize && (plan is not null || action.Permission is not null);
+        var keyed = p.Doc is not { HasConstraint: true }
+            && string.Equals(audit?.EntityIdParameter, p.Name, StringComparison.OrdinalIgnoreCase);
+        if (asks && !keyed) return bound;
+        return bound with { Statements = [.. bound.Address, .. bound.Statements], Address = [] };
+    }
 
     internal static Bound Of(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source)
     {
@@ -28,13 +42,24 @@ internal static class ArgumentBinding
     private static Bound Routed(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source)
     {
         var local = Cs.Id(p.Name);
+        var checks = Checks(p, source).ToArray();
         if (plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken))
-            return new([EndpointEmit.Route(p.Name, source.GateHeldId(plan)), .. Checks(p, source)], local);
+            return Held(p, plan, source, checks);
         var text = p is { QueryType: "string", Default: { } empty }
             ? source with { RouteText = token => DeclaredDefault.OrWhenEmpty(source.RouteText(token), empty) }
             : source;
         var read = RouteBinding.Bind(new(p.Name, p.Name), p.QueryType, p.QueryRequired, text);
-        return new(read.Concat(Checks(p, source)), p.QueryType == "string" ? local : Taken(p, local));
+        var argument = p.QueryType == "string" ? local : Taken(p, local);
+        return new([], argument) { Address = [.. read, .. checks] };
+    }
+
+    private static Bound Held(
+        ApiGenerator.AParam p, ModelHookPlan plan, ArgumentSource source, CsStatement[] checks)
+    {
+        var local = Cs.Id(p.Name);
+        if (checks.Length == 0) return new([EndpointEmit.Route(p.Name, source.GateHeldId(plan))], local);
+        var parsed = EndpointEmit.Route(p.Name, Cs.Id(EndpointEmit.IdLocal(plan.Own.Token)));
+        return new([], local) { Address = [parsed, .. checks] };
     }
 
     private static CsExpression Taken(ApiGenerator.AParam p, CsExpression sent) =>

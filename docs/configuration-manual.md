@@ -147,6 +147,13 @@ document states the type of the parameter: `integer` for `int` and `long`, `bool
 `decimal`, and `string` otherwise. Any other type (an enum, a type of your own) does not compile: read it as a `string`
 and convert it in the action.
 
+**Route values and permission.** A route value that cannot be read as its type, or that its `[ApiParam]` rule refuses,
+answers `400` before the application's permission check is asked: a caller who lacks the right gets the same `400`, with
+or without a denial audit. Authentication stays first (`401`). On REST and the operation call this holds for an action
+that asks a model or a permission, and such a value is read before the admission stage too; an action that asks neither
+reads its route values with its other arguments, after the admission stage. On MCP the arguments of the route are judged
+before these questions. Query and body values keep their order.
+
 **Declared defaults.** A route, query or MCP argument that is not sent takes the default its parameter declares,
 a constant included (`int? page = 5`, `int size = Paging.Size`, `bool flag = true`): on REST, on the MCP tool and
 on the operation call alike. Such a parameter is not required, and the OpenAPI document and `tools/list` say so.
