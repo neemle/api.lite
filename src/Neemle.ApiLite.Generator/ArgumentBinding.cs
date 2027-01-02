@@ -48,7 +48,7 @@ internal static class ArgumentBinding
     private static Bound Routed(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source)
     {
         var local = Cs.Id(p.Name);
-        var checks = Checks(p, source).ToArray();
+        var checks = Judged(p, source);
         if (plan is not null && Hooked(p, plan)) return Held(p, plan, source, checks);
         var text = p.QueryType == "string" && p.Default is { } empty
             ? source with { RouteText = token => DeclaredDefault.OrWhenEmpty(source.RouteText(token), empty) }
@@ -75,6 +75,14 @@ internal static class ArgumentBinding
         return p.TypeFull.EndsWith("?", StringComparison.Ordinal)
             ? DeclaredDefault.Kept(sent, declared)
             : DeclaredDefault.Or(sent, declared);
+    }
+
+    private static CsStatement[] Judged(ApiGenerator.AParam p, ArgumentSource source)
+    {
+        var checks = Checks(p, source).ToArray();
+        if (p.Default is null || checks.Length == 0) return checks;
+        var omitted = EndpointEmit.Global("System.String").Member("IsNullOrEmpty").Call(source.RouteText(p.Name));
+        return [Cs.If(Cs.Unary(CsOperator.Not, omitted), Cs.Body(checks))];
     }
 
     private static IEnumerable<CsStatement> Checks(ApiGenerator.AParam p, ArgumentSource source) =>
