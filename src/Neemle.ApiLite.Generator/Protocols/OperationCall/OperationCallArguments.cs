@@ -12,16 +12,21 @@ internal static class OperationCallArguments
     internal static bool Carried(string kind) => kind is "abort" or "current" or "pat" or "route" or "query";
 
     internal static List<ArgumentBinding.Bound> Bind(
-        ApiGenerator.Action action, ModelHookPlan? plan, ArgumentSource source) =>
-        action.Params.Select(p => p.Kind == "abort"
+        ApiGenerator.Action action, ModelHookPlan? plan, ArgumentSource source)
+    {
+        var audit = DenialAuditEntity.Filed(action, plan);
+        ArgumentBinding.Bound One(ApiGenerator.AParam p) => ArgumentBinding.Placed(
+            Present(action, p, source, ArgumentBinding.Of(p, plan, source)), action, p, plan, audit);
+        return action.Params.Select(p => p.Kind == "abort"
             ? new ArgumentBinding.Bound([], Cs.Id(Token))
-            : Present(action, p, source, ArgumentBinding.Of(p, plan, source))).ToList();
+            : One(p)).ToList();
+    }
 
     private static ArgumentBinding.Bound Present(
         ApiGenerator.Action action, ApiGenerator.AParam parameter, ArgumentSource source,
         ArgumentBinding.Bound bound) =>
         parameter.Kind == "route"
-            ? bound with { Statements = [.. Routed(action, parameter, source), .. bound.Statements] }
+            ? bound with { Address = [.. Routed(action, parameter, source), .. bound.Address] }
             : bound;
 
     private static IEnumerable<CsStatement> Routed(

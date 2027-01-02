@@ -23,6 +23,7 @@ public sealed class OperationCallRouteTests
     [InlineData("a/{prefix}-{name:alpha}.{ext?}")]
     [InlineData("a/{{literal}}/{id}")]
     [InlineData("a/{**path:required}")]
+    [InlineData("a/{**id:int}")]
     public void A_token_is_read_as_routing_reads_it(string template)
     {
         var routed = RoutePatternFactory.Parse(template).Parameters
@@ -44,7 +45,7 @@ public sealed class OperationCallRouteTests
 
     private static bool Needed(RoutePatternParameterPart part) =>
         !part.IsOptional && part.Default is null
-        && (!part.IsCatchAll || part.ParameterPolicies.Any(x => x.Content == "required"));
+        && (!part.IsCatchAll || part.ParameterPolicies.Count > 0);
 
     private static string Told(string name, bool required, string? fallback, IEnumerable<string?> constraints) =>
         name + " " + required + " " + (fallback ?? "none") + " " + string.Join(";", constraints);

@@ -6,7 +6,8 @@ internal sealed record Operation(
     Operation.RefusalMask? Refusals)
 {
     internal sealed record Parameter(
-        string Name, string Type, ParameterRole Role, string? QueryType, bool Optional, ApiParamDoc? Doc);
+        string Name, string Type, ParameterRole Role, string? QueryType, bool Optional, ApiParamDoc? Doc,
+        string? Default = null);
 
     internal sealed record Result(string Type, string? Carrier, string? OkTypeName, string? OkType, bool OkStatus);
 

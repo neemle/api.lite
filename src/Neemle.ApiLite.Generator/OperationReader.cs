@@ -67,10 +67,15 @@ internal static class OperationReader
     private static ImmutableHashSet<string> Tokens(string route) =>
         RouteTokenReader.Names(route).ToImmutableHashSet(System.StringComparer.OrdinalIgnoreCase);
 
-    private static Operation.Parameter Parameter(IParameterSymbol parameter, ImmutableHashSet<string> tokens) => new(
-        parameter.Name, parameter.Type.ToDisplayString(), ParameterRoles.Of(parameter, tokens),
-        ParameterRoles.QueryTypeOf(parameter.Type), ParameterRoles.IsOptionalQuery(parameter.Type),
-        ApiParams.Read(parameter));
+    private static Operation.Parameter Parameter(IParameterSymbol parameter, ImmutableHashSet<string> tokens)
+    {
+        var role = ParameterRoles.Of(parameter, tokens);
+        var declared = role is ParameterRole.Route or ParameterRole.Query ? DeclaredDefault.Of(parameter) : null;
+        return new Operation.Parameter(
+            parameter.Name, parameter.Type.ToDisplayString(), role, ParameterRoles.QueryTypeOf(parameter.Type),
+            declared is not null || ParameterRoles.IsOptionalQuery(parameter.Type), ApiParams.Read(parameter),
+            declared);
+    }
 
     private static Operation.Result Result(ITypeSymbol type) => new(
         type.ToDisplayString(), ApiGenerator.OutcomeCarrier(type), ApiGenerator.OutcomeOkTypeName(type),

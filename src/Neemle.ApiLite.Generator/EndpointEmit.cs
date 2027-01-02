@@ -23,7 +23,8 @@ internal sealed record EndpointAction(
     string? OkJsonLiteType = null,
     bool OkStatus = false,
     ModelHookPlan? Hook = null,
-    string? Schemes = null);
+    string? Schemes = null,
+    IReadOnlyList<CsStatement>? Address = null);
 
 internal sealed record EndpointDenialAudit(
     string EntityType, string Attempted, CsExpression EntityId, string? EntityIdParameter = null);
@@ -114,13 +115,18 @@ internal static class EndpointEmit
     internal static IEnumerable<CsStatement> Gates(
         EndpointAction a, ArgumentSource source, GateQuestions.Refusal refusal)
     {
-        if (!a.Authorize || a.Hook is not { } hook) yield break;
+        var address = a.Address ?? [];
+        if (!a.Authorize || a.Hook is not { } hook) return address;
+        return [.. Keys(a, hook, source), .. address, .. GateQuestions.Gate(hook, Source, refusal)];
+    }
+
+    private static IEnumerable<CsStatement> Keys(EndpointAction a, ModelHookPlan hook, ArgumentSource source)
+    {
         if (a.DenialAudit?.EntityIdParameter is { } entityId)
             foreach (var statement in RouteBinding.Audit(entityId, source)) yield return statement;
         var own = hook.Own;
         foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType, source))
             yield return statement;
-        foreach (var statement in GateQuestions.Gate(hook, Source, refusal)) yield return statement;
     }
 
     private static IEnumerable<CsStatement> Permission(ApiLiteBindings b, EndpointAction a) =>
@@ -147,7 +153,7 @@ internal static class EndpointEmit
 
     internal static string AuditLocal(string token) => "__ea_" + token;
 
-    private static string IdLocal(string token) => "__" + token;
+    internal static string IdLocal(string token) => "__" + token;
 
     private static string AccessLocal(string token) => "__" + token + "Access";
 

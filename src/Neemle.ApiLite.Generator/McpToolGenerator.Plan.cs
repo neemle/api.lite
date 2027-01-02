@@ -69,12 +69,16 @@ public sealed partial class McpToolGenerator
     private static ArgumentPlan.Entry Refused(IParameterSymbol p, string refusal) =>
         Supplied(p, ArgumentRole.Refused) with { Refusal = refusal };
 
-    private ArgumentPlan.Entry Single(IParameterSymbol p) =>
-        Supplied(p, RoleOf(p.Type)) with
+    private ArgumentPlan.Entry Single(IParameterSymbol p)
+    {
+        var declared = DeclaredDefault.Of(p);
+        return Supplied(p, RoleOf(p.Type)) with
         {
-            Required = ReadRequires(p.Type),
+            Required = declared is null && ReadRequires(p.Type),
             Nullable = ValidTargets.IsAnnotated(p.Type),
+            Default = declared,
         };
+    }
 
     // The members of a body shape, in its constructor's order; the first one that cannot be taken is the last.
     private IEnumerable<ArgumentPlan.Entry> Body(IParameterSymbol p, INamedTypeSymbol shape, Compilation c)
