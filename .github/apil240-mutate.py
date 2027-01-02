@@ -73,8 +73,8 @@ MUTANTS = {
          'ArgumentBinding.Of(p.Kind == "route" ? p with { Doc = null } : p, plan, source)), action, p, plan, audit);'),
     ],
     "route-read-after-permission": [
-        ("src/Neemle.ApiLite.Generator/ArgumentBinding.cs", "if (!bound.RouteValue || !asks || keyed) return bound;",
-         "if (!bound.RouteValue || !asks || keyed || p.Name.Length > 0) return bound;"),
+        ("src/Neemle.ApiLite.Generator/ArgumentBinding.cs", "if (!bound.RouteValue || keyed) return bound;",
+         "if (!bound.RouteValue || keyed || p.Name.Length > 0) return bound;"),
     ],
     "mcp-route-rule-after-permission": [
         ("src/Neemle.ApiLite.Generator/McpToolGenerator.cs", "(RouteValue(action, p) ? routeChecks : bodyChecks)",
