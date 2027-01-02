@@ -164,7 +164,7 @@ one that cannot be read is refused and is not replaced by the default. For a num
 value counts as not sent; a `string` takes an empty text that a query or an argument sends. An empty route value handed
 to the operation call is refused, not defaulted, where the route template requires the segment or constrains it
 (`{id:int?}`), as REST's router would not route it. A default of `null` changes nothing, and a list keeps being empty
-when none is sent. The `[ApiParam]` rules of a query or MCP argument judge what was sent, not the default. An MCP
+when none is sent. The `[ApiParam]` rules of a route, query or MCP argument judge what was sent, not the default. An MCP
 argument that a model is asked about is asked about with the default it takes; `tools/list` still publishes it optional.
 
 **Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
