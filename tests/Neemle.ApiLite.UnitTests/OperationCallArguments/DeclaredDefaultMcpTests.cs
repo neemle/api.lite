@@ -76,16 +76,15 @@ public sealed class DeclaredDefaultMcpTests
     }
 
     [Fact(DisplayName = "[APIL-240 AC7] tools/list publishes a defaulted argument as optional")]
-    public void A_defaulted_argument_is_published_optional()
+    public async Task A_defaulted_argument_is_published_optional()
     {
         var provider = new ServiceCollection().BuildServiceProvider();
         using var request = JsonDocument.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
 
-        var wire = Shared.Value.Registration.Create(provider)
+        var wire = await Shared.Value.Registration.Create(provider)
             .AnswerAsync(
                 "tools/list", request.RootElement.Clone(), "1", new McpCaller(Guid.NewGuid().ToString()), provider,
-                new ApiLiteOptions())
-            .GetAwaiter().GetResult();
+                new ApiLiteOptions());
 
         using var document = JsonDocument.Parse(wire);
         var schema = document.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
