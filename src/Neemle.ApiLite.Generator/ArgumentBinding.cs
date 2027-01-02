@@ -10,6 +10,8 @@ internal static class ArgumentBinding
 {
     internal sealed record Bound(IEnumerable<CsStatement> Statements, CsExpression Argument)
     {
+        internal bool RouteValue { get; init; }
+
         internal CsStatement[] Address { get; init; } = [];
     }
 
@@ -20,8 +22,8 @@ internal static class ArgumentBinding
         var asks = action.Authorize && (plan is not null || action.Permission is not null);
         var keyed = p.Doc is not { HasConstraint: true }
             && string.Equals(audit?.EntityIdParameter, p.Name, StringComparison.OrdinalIgnoreCase);
-        if (asks && !keyed) return bound;
-        return bound with { Statements = [.. bound.Address, .. bound.Statements], Address = [] };
+        if (!bound.RouteValue || !asks || keyed) return bound;
+        return bound with { Statements = [], Address = [.. bound.Statements] };
     }
 
     internal static Bound Of(ApiGenerator.AParam p, ModelHookPlan? plan, ArgumentSource source)
@@ -49,8 +51,7 @@ internal static class ArgumentBinding
             ? source with { RouteText = token => DeclaredDefault.OrWhenEmpty(source.RouteText(token), empty) }
             : source;
         var read = RouteBinding.Bind(new(p.Name, p.Name), p.QueryType, p.QueryRequired, text);
-        var argument = p.QueryType == "string" ? local : Taken(p, local);
-        return new([], argument) { Address = [.. read, .. checks] };
+        return new(read.Concat(checks), p.QueryType == "string" ? local : Taken(p, local)) { RouteValue = true };
     }
 
     private static Bound Held(
@@ -59,7 +60,7 @@ internal static class ArgumentBinding
         var local = Cs.Id(p.Name);
         if (checks.Length == 0) return new([EndpointEmit.Route(p.Name, source.GateHeldId(plan))], local);
         var parsed = EndpointEmit.Route(p.Name, Cs.Id(EndpointEmit.IdLocal(plan.Own.Token)));
-        return new([], local) { Address = [parsed, .. checks] };
+        return new([parsed, .. checks], local) { RouteValue = true };
     }
 
     private static CsExpression Taken(ApiGenerator.AParam p, CsExpression sent) =>
