@@ -42,7 +42,7 @@ internal sealed record ArgumentPlan(EquatableArray<ArgumentPlan.Entry> Entries)
         ArgumentRole Role, int Ordinal, string Slot, string Name, string Type, string? Member = null,
         bool Required = false, bool Nullable = false, ArgumentDemand Demand = ArgumentDemand.None,
         ApiParamDoc? Doc = null, EquatableArray<ValidationRule> Rules = default, bool Validated = false,
-        string? Refusal = null)
+        string? Refusal = null, string? Default = null)
     {
         internal bool Sent =>
             Role is not (ArgumentRole.Caller or ArgumentRole.Pat or ArgumentRole.Token or ArgumentRole.Refused);

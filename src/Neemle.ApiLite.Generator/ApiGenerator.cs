@@ -143,10 +143,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (role == ParameterRole.Route)
                     return new AParam(p.Name, t, "route", null, QueryType: sent.QueryType,
                         QueryRequired: !sent.Optional, InertValidation: inert, Doc: doc,
-                        ModelToken: ModelBinding.Of(declarations, security.ModelTokens, p));
+                        ModelToken: ModelBinding.Of(declarations, security.ModelTokens, p), Default: sent.Default);
                 var queryType = sent.QueryType!;
                 return new AParam(p.Name, t, "query", null, QueryType: queryType,
-                    QueryRequired: queryType != "multi" && !sent.Optional, InertValidation: inert, Doc: doc);
+                    QueryRequired: queryType != "multi" && !sent.Optional, InertValidation: inert, Doc: doc,
+                    Default: sent.Default);
             }).ToImmutableArray();
 
             var returns = operation.Returns;
@@ -269,6 +270,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var callArgs = new List<CsExpression>();
                 var bindings = new List<CsStatement>();
+                var address = new List<CsStatement>();
                 foreach (var p in a.Params)
                 {
                     if (p.InertValidation)
@@ -281,7 +283,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "current" or "pat" or "route" or "query":
                             if (p is { Kind: "pat", Nullable: false })
                                 spc.ReportDiagnostic(Diagnostic.Create(NonNullableCurrentPat, null, p.Name, a.Name, a.Route));
-                            var bound = ArgumentBinding.Of(p, plan, EndpointEmit.Rest);
+                            var bound = ArgumentBinding.Placed(
+                                ArgumentBinding.Of(p, plan, EndpointEmit.Rest), a, p, plan, audited);
+                            address.AddRange(bound.Address);
                             bindings.AddRange(bound.Statements);
                             callArgs.Add(bound.Argument);
                             continue;
@@ -316,7 +320,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
                     plan,
-                    a.Schemes));
+                    a.Schemes,
+                    address));
             }
         }
 
@@ -746,7 +751,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
         bool Nullable = false, EquatableArray<EndpointEmit.MapValueCheck> Maps = default,
         bool Underlying = false, string? ModelToken = null, bool ValueBody = false,
-        bool RestValidator = false, string? Shape = null);
+        bool RestValidator = false, string? Shape = null, string? Default = null);
 
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>

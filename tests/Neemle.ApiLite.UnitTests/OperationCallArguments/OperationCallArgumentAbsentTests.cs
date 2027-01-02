@@ -32,7 +32,7 @@ public sealed class OperationCallArgumentAbsentTests
     [InlineData("QueriesController_Optional", "i", "args null|'x'|['a','b']|" + ArgumentCases.Guid + "|False")]
     [InlineData("QueriesController_Optional", "s", "args 4|null|['a','b']|" + ArgumentCases.Guid + "|False")]
     [InlineData("QueriesController_Optional", "many", "args 4|'x'|[]|" + ArgumentCases.Guid + "|False")]
-    [InlineData("QueriesController_Defaulted", "page", "args 01/02/2026|null")]
+    [InlineData("QueriesController_Defaulted", "page", "args 01/02/2026|5")]
     [InlineData("RoutesController_Optional", "id", "args ''")]
     [InlineData("RoutesController_Maybe", "number", "args null")]
     [InlineData("RoutesController_Files", "path", "args ''")]

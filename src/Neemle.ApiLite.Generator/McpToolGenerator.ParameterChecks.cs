@@ -6,14 +6,16 @@ using Neemle.CSharpComposer.Model;
 
 namespace Neemle.ApiLite.Generator;
 
-// A method that is both an endpoint and a tool holds a route or query parameter to its [ApiParam] constraints on both:
-// the tool applies the endpoint's conditions to the bound argument and refuses with the endpoint's text. The checks join
-// the body validator's, after authentication, admission and permission, so a refused caller learns nothing.
 public sealed partial class McpToolGenerator
 {
     // Whether the endpoint generator reads an action from the method.
     private static bool HasVerb(IMethodSymbol action) => ApiGenerator.VerbActions(action.ContainingType)
         .Any(read => SymbolEqualityComparer.Default.Equals(read.Method, action));
+
+    private static bool RouteValue(IMethodSymbol action, IParameterSymbol p) =>
+        ApiGenerator.VerbActions(action.ContainingType).Any(read =>
+            SymbolEqualityComparer.Default.Equals(read.Method, action)
+            && ParameterRoles.Of(p, read.Tokens) == ParameterRole.Route);
 
     private IEnumerable<CsStatement> ArgumentChecks(string local, string name, string queryType, ApiParamDoc doc)
     {
