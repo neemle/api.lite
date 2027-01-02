@@ -19,6 +19,9 @@ jobs:
         stage:
           - unit
           - integration
+          - curl-dev
+          - curl-prod
+          - sast
     env:
       APILITE_TEST_FILTER: FullyQualifiedName!~NullableRouteBoundReviewTests
     steps:
