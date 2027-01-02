@@ -653,6 +653,18 @@ public static class RestGoldenFixtureEndpoints
                 await global::Neemle.ApiLite.ApiHelpers.Unauthorized().ExecuteAsync(ctx);
                 return;
             }
+            if (global::Neemle.ApiLite.ApiParamChecks.IsPadded(ctx.Request.RouteValues["number"]?.ToString() ?? ""))
+            {
+                await Results.Text("{\"error\":\"route parameter 'number' must be a valid long\"}", "application/json", null, 400).ExecuteAsync(ctx);
+                return;
+            }
+            var __rv_number = global::System.Int64.TryParse(ctx.Request.RouteValues["number"]?.ToString() ?? "", global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __rt_number) ? __rt_number : (global::System.Int64?)null;
+            if (__rv_number is null)
+            {
+                await Results.Text("{\"error\":\"route parameter 'number' must be a valid long\"}", "application/json", null, 400).ExecuteAsync(ctx);
+                return;
+            }
+            var number = __rv_number.Value;
             if (!await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>().AdmitAsync(ctx))
             {
                 if (global::Neemle.ApiLite.AdmissionRefusal.Unanswered(ctx))
@@ -667,18 +679,6 @@ public static class RestGoldenFixtureEndpoints
                 return;
             }
             var __c = new global::Golden.PlainController();
-            if (global::Neemle.ApiLite.ApiParamChecks.IsPadded(ctx.Request.RouteValues["number"]?.ToString() ?? ""))
-            {
-                await Results.Text("{\"error\":\"route parameter 'number' must be a valid long\"}", "application/json", null, 400).ExecuteAsync(ctx);
-                return;
-            }
-            var __rv_number = global::System.Int64.TryParse(ctx.Request.RouteValues["number"]?.ToString() ?? "", global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __rt_number) ? __rt_number : (global::System.Int64?)null;
-            if (__rv_number is null)
-            {
-                await Results.Text("{\"error\":\"route parameter 'number' must be a valid long\"}", "application/json", null, 400).ExecuteAsync(ctx);
-                return;
-            }
-            var number = __rv_number.Value;
             try
             {
                 var __r = await __c.Purge(number);
@@ -1171,6 +1171,18 @@ public static class RestGoldenFixtureEndpoints
                 await global::Neemle.ApiLite.ApiHelpers.Unauthorized().ExecuteAsync(ctx);
                 return;
             }
+            if (global::Neemle.ApiLite.ApiParamChecks.IsPadded(ctx.Request.RouteValues["tenantId"]?.ToString() ?? ""))
+            {
+                await Results.Text("{\"error\":\"route parameter 'tenantId' must be a valid guid\"}", "application/json", null, 400).ExecuteAsync(ctx);
+                return;
+            }
+            var __rv_tenantId = global::System.Guid.TryParse(ctx.Request.RouteValues["tenantId"]?.ToString() ?? "", out var __rt_tenantId) ? __rt_tenantId : (global::System.Guid?)null;
+            if (__rv_tenantId is null)
+            {
+                await Results.Text("{\"error\":\"route parameter 'tenantId' must be a valid guid\"}", "application/json", null, 400).ExecuteAsync(ctx);
+                return;
+            }
+            var tenantId = __rv_tenantId.Value;
             if (!await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>().AdmitAsync(ctx))
             {
                 if (global::Neemle.ApiLite.AdmissionRefusal.Unanswered(ctx))
@@ -1185,18 +1197,6 @@ public static class RestGoldenFixtureEndpoints
                 return;
             }
             var __c = new global::Golden.SkippedController();
-            if (global::Neemle.ApiLite.ApiParamChecks.IsPadded(ctx.Request.RouteValues["tenantId"]?.ToString() ?? ""))
-            {
-                await Results.Text("{\"error\":\"route parameter 'tenantId' must be a valid guid\"}", "application/json", null, 400).ExecuteAsync(ctx);
-                return;
-            }
-            var __rv_tenantId = global::System.Guid.TryParse(ctx.Request.RouteValues["tenantId"]?.ToString() ?? "", out var __rt_tenantId) ? __rt_tenantId : (global::System.Guid?)null;
-            if (__rv_tenantId is null)
-            {
-                await Results.Text("{\"error\":\"route parameter 'tenantId' must be a valid guid\"}", "application/json", null, 400).ExecuteAsync(ctx);
-                return;
-            }
-            var tenantId = __rv_tenantId.Value;
             global::Golden.Note body;
             if (!global::Microsoft.AspNetCore.Http.HttpRequestJsonExtensions.HasJsonContentType(ctx.Request))
             {
