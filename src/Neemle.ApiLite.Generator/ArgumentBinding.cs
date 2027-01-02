@@ -49,7 +49,7 @@ internal static class ArgumentBinding
         var local = Cs.Id(p.Name);
         var checks = Checks(p, source).ToArray();
         if (plan is not null && Hooked(p, plan)) return Held(p, plan, source, checks);
-        var text = p is { QueryType: "string", Default: { } empty }
+        var text = p.QueryType == "string" && p.Default is { } empty
             ? source with { RouteText = token => DeclaredDefault.OrWhenEmpty(source.RouteText(token), empty) }
             : source;
         var read = RouteBinding.Bind(new(p.Name, p.Name), p.QueryType, p.QueryRequired, text);

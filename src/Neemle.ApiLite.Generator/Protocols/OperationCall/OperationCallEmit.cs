@@ -47,7 +47,10 @@ internal static class OperationCallEmit
         return new EndpointAction(
             action.Verb, action.Route, action.Name, action.Authorize, action.Permission,
             DenialAuditEntity.Filed(action, plan), call.Controller.Type, call.Controller.Dependencies,
-            [.. bound.SelectMany(x => x.Statements)], [.. bound.Select(x => x.Argument)], null, null, Hook: plan,
-            Address: [.. bound.SelectMany(x => x.Address)], KeyDefault: ArgumentBinding.KeyDefault(action, plan));
+            [.. bound.SelectMany(x => x.Statements)], [.. bound.Select(x => x.Argument)], null, null, Hook: plan)
+        {
+            Address = [.. bound.SelectMany(x => x.Address)],
+            KeyDefault = ArgumentBinding.KeyDefault(action, plan),
+        };
     }
 }

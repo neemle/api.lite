@@ -35,6 +35,13 @@ public sealed class DeclaredDefaultKeyTests
             [ApiController("orgs")]
             public sealed class Orgs
             {
+                [Grpc] [Get("off")]
+                public Task<Outcome<int>> Off(bool off = false)
+                {
+                    OperationScript.Current.Log.Add("args " + off);
+                    return OperationScript.Current.Answer(1);
+                }
+
                 [Grpc] [Get("o/{orgId?}")]
                 public Task<Outcome<int>> Read(string orgId = "acme")
                 {
@@ -70,6 +77,23 @@ public sealed class DeclaredDefaultKeyTests
         Assert.Equal(CallStatus.Ok, result.Status);
         Assert.Equal(log.Split('|'), rest.Script.Log);
         Assert.Equal(log.Split('|'), call.Script.Log);
+    }
+
+    [Fact(DisplayName = "[APIL-240 AC7] an omitted flag that defaults to false is false on REST and on the call")]
+    public async Task A_false_default()
+    {
+        var rest = Context();
+        var answer = await OperationCallFixture.Rest(Built.Value, "/api/v1/orgs/off", rest.Context);
+        var call = Context();
+        var method = OperationCallFixture.Find(Built.Value, "Orgs_Off");
+        Assert.NotNull(method);
+        var sent = new OperationRequest(new Dictionary<string, StringValues>(), null);
+        var result = await (Task<CallResult>)method.Invoke(null, [call.Context, sent, CancellationToken.None])!;
+
+        Assert.Equal(200, answer.StatusCode);
+        Assert.Equal(CallStatus.Ok, result.Status);
+        Assert.Equal(["args False", "action"], rest.Script.Log);
+        Assert.Equal(["args False", "action"], call.Script.Log);
     }
 
     private static (OperationScript Script, DefaultHttpContext Context) Context()

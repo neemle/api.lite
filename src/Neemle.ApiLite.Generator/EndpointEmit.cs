@@ -23,9 +23,12 @@ internal sealed record EndpointAction(
     string? OkJsonLiteType = null,
     bool OkStatus = false,
     ModelHookPlan? Hook = null,
-    string? Schemes = null,
-    IReadOnlyList<CsStatement>? Address = null,
-    string? KeyDefault = null);
+    string? Schemes = null)
+{
+    internal IReadOnlyList<CsStatement> Address { get; init; } = [];
+
+    internal string? KeyDefault { get; init; }
+}
 
 internal sealed record EndpointDenialAudit(
     string EntityType, string Attempted, CsExpression EntityId, string? EntityIdParameter = null);
@@ -116,9 +119,8 @@ internal static class EndpointEmit
     internal static IEnumerable<CsStatement> Gates(
         EndpointAction a, ArgumentSource source, GateQuestions.Refusal refusal)
     {
-        var address = a.Address ?? [];
-        if (!a.Authorize || a.Hook is not { } hook) return address;
-        return [.. Keys(a, hook, source), .. address, .. GateQuestions.Gate(hook, Source, refusal)];
+        if (!a.Authorize || a.Hook is not { } hook) return a.Address;
+        return [.. Keys(a, hook, source), .. a.Address, .. GateQuestions.Gate(hook, Source, refusal)];
     }
 
     private static IEnumerable<CsStatement> Keys(EndpointAction a, ModelHookPlan hook, ArgumentSource source)
