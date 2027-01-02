@@ -61,9 +61,9 @@ public sealed class DeclaredDefaultKeyTests
     {
         var rest = Context();
         if (sent is not null) rest.Context.Request.RouteValues["orgId"] = sent;
-        var call = Context();
 
         var answer = await OperationCallFixture.Rest(Built.Value, "/api/v1/orgs/o/{orgId?}", rest.Context);
+        var call = Context();
         var result = await Call(call.Context, sent);
 
         Assert.Equal(200, answer.StatusCode);
