@@ -43,6 +43,21 @@ internal static class RouteBinding
     internal static IEnumerable<CsStatement> Id(string local, string token, string idType, ArgumentSource source) =>
         Bind(new(local, token), Kind(idType), true, source);
 
+    internal static IEnumerable<CsStatement> Id(
+        string local, ModelDeclaration own, string declared, ArgumentSource source)
+    {
+        var raw = source.RouteText(own.Token);
+        if (Kind(own.IdType) is not { } kind)
+        {
+            yield return Cs.Var(local, DeclaredDefault.OrWhenEmpty(raw, declared));
+            yield break;
+        }
+
+        var sent = "__sent_" + own.Token;
+        foreach (var statement in Bind(new(sent, own.Token), kind, false, source)) yield return statement;
+        yield return Cs.Var(local, DeclaredDefault.Or(Cs.Id(sent), declared));
+    }
+
     internal static string Refusal(string token, string queryType) =>
         $"route parameter '{token}' must be a valid {queryType}";
 

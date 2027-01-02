@@ -28,6 +28,21 @@ internal static class RouteTokenReader
         return names;
     }
 
+    internal static IEnumerable<(string Name, string Declaration)> Parameters(string route)
+    {
+        var names = new List<string>();
+        var i = 0;
+        while (i < route.Length)
+        {
+            var next = i + 1;
+            var found = names.Count;
+            if (Doubled(route, i)) next = i + 2;
+            else if (route[i] == '{') next = Parameter(route, i, names);
+            if (names.Count > found) yield return (names[found], route.Substring(i + 1, next - i - 2));
+            i = next;
+        }
+    }
+
     internal static string Template(string route) => Rewritten(route, name => "{" + name + "}");
 
     internal static string Shape(string route) => Rewritten(route, _ => "{}");

@@ -147,6 +147,26 @@ document states the type of the parameter: `integer` for `int` and `long`, `bool
 `decimal`, and `string` otherwise. Any other type (an enum, a type of your own) does not compile: read it as a `string`
 and convert it in the action.
 
+**Route values and permission.** A route value that cannot be read as its type, or that its `[ApiParam]` rule refuses,
+answers `400` before the application's permission check is asked: a caller who lacks the right gets the same `400`, with
+or without a denial audit. Authentication stays first (`401`). On REST and the operation call this holds for an
+authenticated action that has a permission, or whose route names a declared model the model gate reads (one that only
+writes the facts included), and such a value is read before the admission stage too; any other action reads its route
+values with its other arguments, after the admission stage. On MCP the arguments of the route are judged before these
+questions. Query and body values keep their order.
+
+**Declared defaults.** A route, query or MCP argument that is not sent takes the default its parameter declares, a
+constant included (`int? page = 5`, `int size = Paging.Size`, `bool flag = true`): on REST, on the MCP tool and on the
+operation call alike. Such a query or MCP argument is not required, and the OpenAPI document and `tools/list` say so,
+unless the tool itself names the argument in `Required` or `RequiredGroups`, which keeps that demand; a route segment
+stays `required` in the OpenAPI document, as OpenAPI demands of a path parameter. A value that is sent is the one bound;
+one that cannot be read is refused and is not replaced by the default. For a number, a boolean, a date or an id an empty
+value counts as not sent; a `string` takes an empty text that a query or an argument sends. An empty route value handed
+to the operation call is refused, not defaulted, where the route template requires the segment or constrains it
+(`{id:int?}`), as REST's router would not route it. A default of `null` changes nothing, and a list keeps being empty
+when none is sent. The `[ApiParam]` rules of a route, query or MCP argument judge what was sent, not the default. An MCP
+argument that a model is asked about is asked about with the default it takes; `tools/list` still publishes it optional.
+
 **Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
 sent, and the action does not run. A `double` or a `float` is read only when it is finite: `NaN`, `Infinity`,
 `-Infinity` and a number that overflows (`1e999`) cannot be read. A number is written with `.` as its decimal point and
@@ -203,10 +223,10 @@ query parameter sent twice (`?d=1&d=2`).
   refused.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
-  absent or empty value is `null`. A `string?` takes any text.
+  absent or empty value is `null`, or the declared default of the parameter. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A required id, number or date sent as an empty string (required by its type, by `Required` or by
+  `null`, or the declared default of the parameter. A required id, number or date sent as an empty string (required by its type, by `Required` or by
   `RequiredGroups`) answers a `Validation` tool error `<name> is required` and nothing runs. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
   `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it.
 - MCP, a required `Guid`, `int`, `double` or `JsonLiteValue` argument that cannot be read answers a tool error of kind
